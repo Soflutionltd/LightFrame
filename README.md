@@ -1,6 +1,6 @@
 # Lightframe
 
-**The modern CMS + Page Builder built with SvelteKit.** Open source, self-hostable, blazing fast.
+**The modern CMS + Page Builder built with SvelteKit.** Public source code, self-hostable, blazing fast.
 
 Build beautiful websites without code. Drag and drop, publish in one click. Clean HTML/CSS output, PageSpeed 100.
 
@@ -14,7 +14,7 @@ Build beautiful websites without code. Drag and drop, publish in one click. Clea
 - **CMS Built-in** — Blog, dynamic collections, media library, menus. Like WordPress, but modern.
 - **Blazing Fast** — Built on Svelte 5 (#2 fastest JS framework). Sites score 100 on PageSpeed.
 - **Clean Code Output** — Generates semantic HTML/CSS, not obfuscated divs.
-- **Open Source** — Public code under the PolyForm Shield license: free for your sites, your clients' sites and your modules. Self-host or use our cloud. No vendor lock-in.
+- **Public source code** — Public code under the PolyForm Shield license: free for your sites, your clients' sites and your modules. Self-host or use our cloud. No vendor lock-in.
 - **Secure Plugins** — Sandboxed execution via Cloudflare Workers. A broken plugin can never compromise your site.
 - **Edge-First** — Cloudflare D1 + R2 for global ~5ms response times.
 
@@ -161,8 +161,8 @@ LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PH
 ## Development
 
 ```bash
-git clone https://github.com/Soflutionltd/LightFrame.git
-cd LightFrame
+git clone https://github.com/Soflutionltd/lightframe-cms.git
+cd lightframe-cms
 npm install
 cp .dev.vars.example .dev.vars   # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
 npm run db:local                 # local database schema, nothing is created on Cloudflare
@@ -213,7 +213,7 @@ Contributions: `CONTRIBUTING.md` and `CLA.md`. Name and logo: `TRADEMARKS.md`.
 
 - **Website**: [lightframe.pages.dev](https://lightframe.pages.dev)
 - **Download**: [lightframe.pages.dev/download](https://lightframe.pages.dev/download)
-- **GitHub**: [github.com/Soflutionltd/LightFrame](https://github.com/Soflutionltd/LightFrame)
+- **GitHub**: [github.com/Soflutionltd/lightframe-cms](https://github.com/Soflutionltd/lightframe-cms)
 
 ---
 

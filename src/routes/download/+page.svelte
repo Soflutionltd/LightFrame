@@ -263,7 +263,7 @@
           Start Free on Cloud
           <ArrowRight size={18} />
         </a>
-        <a href="https://github.com/Soflutionltd/LightFrame" target="_blank" rel="noopener" class="btn-secondary-lg">
+        <a href="https://github.com/Soflutionltd/lightframe-cms" target="_blank" rel="noopener" class="btn-secondary-lg">
           <Github size={18} />
           View Source
         </a>
@@ -280,7 +280,7 @@
         <a href="/">Home</a>
         <a href="/#features">Features</a>
         <a href="/#pricing">Pricing</a>
-        <a href="https://github.com/Soflutionltd/LightFrame" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Soflutionltd/lightframe-cms" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>

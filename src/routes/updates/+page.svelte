@@ -34,7 +34,7 @@
     });
   }
 
-  const githubHref = 'https://github.com/Soflutionltd/LightFrame';
+  const githubHref = 'https://github.com/Soflutionltd/lightframe-cms';
   const twitterShareHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent('Lightframe — page builder for Svelte')}&url=${encodeURIComponent(githubHref)}`;
 </script>
 
