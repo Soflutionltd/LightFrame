@@ -93,6 +93,14 @@ Versions follow `MAJOR.MINOR.PATCH` and are published by release-please from com
 
 A site marked `"preview": true` in `instances/fleet.json` also receives the work in progress before a release is published: a maintainer deploys the current branch to the test instance (`"recette": true`) first, then to the preview sites, and `main` advances to that commit. Every other site only changes when a release is published, through *Fleet update*. A new instance is never a preview site unless the flag is added by hand.
 
+### Option 3: Deploy the source code in one click
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Soflutionltd/LightFrame)
+
+For developers who want their own copy of the code. Cloudflare copies this repository into your GitHub account, creates the D1 database and the R2 bucket, asks for `BETTER_AUTH_SECRET` (32 characters or more; the other secrets are optional), then builds and deploys. Open the address of your Worker followed by `/setup`. Every push to your copy is deployed again.
+
+This instance follows **your** repository, not the LightFrame releases: the admin shows new versions but does not install them. For a site you keep, use Option 2.
+
 ## Compatible hosting
 
 LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PHP. This makes it faster and lighter than WordPress, but it does **not** run on legacy shared PHP hosting.
