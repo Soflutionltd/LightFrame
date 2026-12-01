@@ -1,0 +1,42 @@
+{
+	"version": "1.7.1",
+	"date": null,
+	"items": [
+		{
+			"title": {
+				"fr": "Code source public",
+				"en": "Public source code",
+				"de": "Öffentlicher Quellcode",
+				"it": "Codice sorgente pubblico",
+				"es": "Código fuente público",
+				"pt": "Código-fonte público"
+			},
+			"text": {
+				"fr": "Le code de LightFrame est maintenant consultable sur GitHub. Chacun peut le lire, signaler un problème ou proposer une amélioration.",
+				"en": "LightFrame’s code can now be read on GitHub. Anyone can read it, report a problem or suggest an improvement.",
+				"de": "Der Code von LightFrame ist jetzt auf GitHub einsehbar. Jeder kann ihn lesen, ein Problem melden oder eine Verbesserung vorschlagen.",
+				"it": "Il codice di LightFrame è ora consultabile su GitHub. Chiunque può leggerlo, segnalare un problema o proporre un miglioramento.",
+				"es": "El código de LightFrame ya se puede consultar en GitHub. Cualquiera puede leerlo, avisar de un problema o proponer una mejora.",
+				"pt": "O código do LightFrame já pode ser consultado no GitHub. Qualquer pessoa pode lê-lo, comunicar um problema ou propor uma melhoria."
+			}
+		},
+		{
+			"title": {
+				"fr": "Lien de téléchargement réparé",
+				"en": "Download link fixed",
+				"de": "Download-Link repariert",
+				"it": "Link di download riparato",
+				"es": "Enlace de descarga reparado",
+				"pt": "Ligação de transferência corrigida"
+			},
+			"text": {
+				"fr": "Le lien direct vers la dernière version de LightFrame affichait une erreur. Il lance de nouveau le téléchargement.",
+				"en": "The direct link to the latest version of LightFrame showed an error. It starts the download again.",
+				"de": "Der direkte Link zur neuesten Version von LightFrame zeigte einen Fehler. Er startet den Download wieder.",
+				"it": "Il link diretto all’ultima versione di LightFrame mostrava un errore. Ora avvia di nuovo il download.",
+				"es": "El enlace directo a la última versión de LightFrame mostraba un error. Vuelve a iniciar la descarga.",
+				"pt": "A ligação direta para a versão mais recente do LightFrame mostrava um erro. Volta a iniciar a transferência."
+			}
+		}
+	]
+}

@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.7.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.7.0...v1.7.1) (2026-12-01)
+
+
+### Corrections
+
+* **nouveautes:** notes de la version, absentes de la 1.7.0 ([2ffa3b6](https://github.com/Soflutionltd/lightframe-internal/commit/2ffa3b638c9a895ca44a378a6b5eaeee37bb0c3e))
+
+## [1.7.0](https://github.com/Soflutionltd/lightframe-internal/compare/v1.6.0...v1.7.0) (2026-12-01)
+
+
+### Nouveautés
+
+* **release:** copie du code pour le dépôt public, sans la flotte ([c81d731](https://github.com/Soflutionltd/lightframe-internal/commit/c81d731473ea726e47db6535051add66cf3c4497))
+
+
+### Corrections
+
+* **deps:** version corrigée de ws pour les outils de développement ([73d37c3](https://github.com/Soflutionltd/lightframe-internal/commit/73d37c399710361b50e413185a0a28d3dafd4dc2))
+* **dev:** les redirections répondaient 500 en développement ([c09a028](https://github.com/Soflutionltd/lightframe-internal/commit/c09a0286d795d7c9ec6232cc79b690af298a3d50))
+* **download:** /download/latest répondait 500 au lieu de rediriger vers l'archive ([4956795](https://github.com/Soflutionltd/lightframe-internal/commit/49567954d947e0ef0eaeee54857871b1ff7e6bdc))
+* **liens:** le dépôt public du code est lightframe-cms ([b76e259](https://github.com/Soflutionltd/lightframe-internal/commit/b76e259932523bf2e9b7a2e22d674ac3924a8764))
+* **liens:** le dépôt public du code s'appelle LightFrame ([1249c56](https://github.com/Soflutionltd/lightframe-internal/commit/1249c56f8b1493844f0702d383dbe81daec38648))
+* **tests:** nom d'un client retiré des exemples du code ([88bd9fb](https://github.com/Soflutionltd/lightframe-internal/commit/88bd9fb8549a649eb8fce44475af19b38aaf925c))
+
 ## [1.6.0](https://github.com/Soflutionltd/LightFrame/compare/v1.5.0...v1.6.0) (2026-12-01)
 
 
