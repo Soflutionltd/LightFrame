@@ -1,0 +1,4013 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"api_slug_taken": "Questo slug è già in uso.",
+	"api_unauthenticated": "Accesso non effettuato.",
+	"appr_activate": "Attiva",
+	"appr_active": "Attivo",
+	"art_all_artists": "Tutti",
+	"art_artists": "Artisti",
+	"art_back": "Torna alle opere",
+	"art_bulk_delete_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Eliminare {count} opera?",
+				"countPlural=other": "Eliminare {count} opere?"
+			}
+		}
+	],
+	"art_choose_image": "Scegli un’immagine.",
+	"art_choose_library": "Scegli dalla libreria media",
+	"art_col_artist": "Artista",
+	"art_col_artwork": "Opera",
+	"art_col_medium": "Tecnica",
+	"art_col_price": "Prezzo",
+	"art_col_year": "Anno",
+	"art_create_failed": "Impossibile creare l’opera.",
+	"art_created": "Opera creata.",
+	"art_currency": "Valuta",
+	"art_delete_failed": "Alcune opere non sono state eliminate.",
+	"art_delete_this_confirm": "Eliminare quest’opera?",
+	"art_deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} opera eliminata.",
+				"countPlural=other": "{count} opere eliminate."
+			}
+		}
+	],
+	"art_deleted_one": "Opera eliminata.",
+	"art_description": "Il catalogo delle opere della galleria, per artista",
+	"art_description_label": "Descrizione",
+	"art_dimensions": "Dimensioni",
+	"art_done": "Fine",
+	"art_drop_rest": "o fai clic",
+	"art_drop_strong": "Trascina un’immagine",
+	"art_edit_title": "Modifica l’opera",
+	"art_editor_description": "Dettagli dell’opera e attribuzione all’artista",
+	"art_empty_hint": "Aggiungi la tua prima opera al catalogo.",
+	"art_empty_title": "Nessuna opera",
+	"art_err_ids": "Ordine non valido: è attesa una lista di identificativi di opere.",
+	"art_err_not_found": "Opera non trovata.",
+	"art_image": "Immagine",
+	"art_image_added": "Immagine aggiunta.",
+	"art_load_failed": "Impossibile caricare le opere.",
+	"art_metric_online": "Opere online",
+	"art_metric_total": "Totale",
+	"art_metric_value": "Valore del catalogo",
+	"art_metrics_label": "Catalogo",
+	"art_no_storage": "Nessuno spazio di archiviazione disponibile.",
+	"art_paste_url": "…o incolla un URL",
+	"art_ph_artist": "Nome dell’artista",
+	"art_ph_description": "Testo di presentazione dell’opera…",
+	"art_ph_medium": "es. Olio su tela",
+	"art_ph_title": "es. Luce del mattino",
+	"art_price_invalid": "Il prezzo deve essere un numero.",
+	"art_publication": "Pubblicazione",
+	"art_remove_image": "Rimuovi",
+	"art_reorder": "Riordina",
+	"art_reorder_failed": "Impossibile salvare l’ordine.",
+	"art_reorder_hint": "Trascina le opere per definire l’ordine di visualizzazione.",
+	"art_replace_image": "Sostituisci l’immagine",
+	"art_saved": "Opera salvata.",
+	"art_search": "Cerca un’opera o un artista…",
+	"art_singular": "Opera",
+	"art_status_published": "Online",
+	"art_status_sold": "Venduta",
+	"art_tab_all": "Tutte",
+	"art_tab_sold": "Vendute",
+	"art_title_required": "Il titolo è obbligatorio.",
+	"art_updated": "Opera aggiornata.",
+	"art_upload_failed": "Impossibile caricare l’immagine.",
+	"auth_account_created": "Account creato. Accedi per entrare nel sito.",
+	"auth_back_to_sign_in": "Torna all’accesso",
+	"auth_backup_code": "Codice di backup",
+	"auth_backup_intro": "2FA attivata. Conserva questi codici di backup in un luogo sicuro: ti permettono di recuperare l’accesso se perdi il telefono.",
+	"auth_cant_scan": "Non riesci a scansionarlo?",
+	"auth_check_inbox": "Controlla la tua casella di posta",
+	"auth_code_send_failed": "Impossibile inviare il codice. L’e-mail potrebbe non essere configurata su questo sito.",
+	"auth_code_sent": "Codice inviato via e-mail. Controlla la tua casella di posta.",
+	"auth_codes_saved": "Ho salvato i miei codici, continua",
+	"auth_confirm_password": "Conferma la password",
+	"auth_continue": "Continua",
+	"auth_copied": "Copiato",
+	"auth_copy_codes": "Copia i codici",
+	"auth_copy_failed": "Copia non riuscita. Seleziona e copia i codici manualmente.",
+	"auth_create_account": "Crea un account",
+	"auth_create_my_account": "Crea il mio account",
+	"auth_creating_account": "Creazione dell’account…",
+	"auth_email_invalid": "Inserisci un indirizzo e-mail valido.",
+	"auth_email_placeholder": "tu@esempio.it",
+	"auth_enable_2fa": "Attiva la 2FA",
+	"auth_enable_failed": "Attivazione non riuscita. Controlla la password.",
+	"auth_err_account_exists": "Esiste già un account con questo indirizzo e-mail.",
+	"auth_err_code_expired": "Questo codice è scaduto. Richiedine uno nuovo.",
+	"auth_err_code_invalid": "Codice non valido. Riprova.",
+	"auth_err_credentials": "E-mail o password non corretti.",
+	"auth_err_generic": "Qualcosa è andato storto. Riprova tra poco.",
+	"auth_err_login_locked": "Troppi tentativi su questo account. Riprova tra {minutes} minuti.",
+	"auth_err_password_length": "Usa da {min} a {max} caratteri.",
+	"auth_err_rate_limited": "Troppi tentativi. Attendi un minuto, poi riprova.",
+	"auth_err_registration_closed": "Le registrazioni sono chiuse su questo sito.",
+	"auth_err_session_expired": "La sessione è scaduta. Accedi di nuovo.",
+	"auth_err_too_many_codes": "Troppi tentativi. Richiedi un nuovo codice.",
+	"auth_err_twofa_required": "Attiva l’autenticazione a due fattori per accedere all’amministrazione.",
+	"auth_forgot_password": "Password dimenticata?",
+	"auth_generating": "Generazione…",
+	"auth_have_account": "Hai già un account?",
+	"auth_hide_password": "Nascondi la password",
+	"auth_invite_account_exists": "Esiste già un account con questo indirizzo: accedi, poi riapri questo link.",
+	"auth_invite_as": "Sei invitato come {role}, con l’indirizzo {email}.",
+	"auth_invite_create_failed": "Impossibile creare l’account. Riprova o chiedi un nuovo invito.",
+	"auth_invite_existing": "Esiste già un account con questo indirizzo. Accedi con quello, poi riapri questo link.",
+	"auth_invite_expired": "Questo invito è scaduto o è già stato usato.",
+	"auth_invite_invalid_body": "Questo link è scaduto, è già stato usato o è stato annullato. Chiedi un nuovo invito a chi te l’ha inviato.",
+	"auth_invite_invalid_title": "Invito non trovato",
+	"auth_invite_join_title": "Unisciti a {site}",
+	"auth_invite_next": "Poi accederai e attiverai l’autenticazione a due fattori.",
+	"auth_invite_page": "Invito",
+	"auth_invite_unavailable": "Inviti non disponibili: questa istanza non ha un database D1.",
+	"auth_invite_wrong_account": "Accedi con {email} per accettare questo invito.",
+	"auth_join_site": "Unisciti al sito",
+	"auth_link_expired_body": "Questo link è scaduto o è già stato usato. Richiedine uno nuovo, valido per {minutes} minuti.",
+	"auth_link_expired_title": "Link scaduto",
+	"auth_links_aria": "Link dell’account",
+	"auth_method_app": "App",
+	"auth_method_email": "Codice via e-mail",
+	"auth_methods_aria": "Metodi di verifica",
+	"auth_min_chars": "Almeno {min} caratteri.",
+	"auth_name_placeholder": "Mario Rossi",
+	"auth_name_required": "Inserisci il tuo nome (massimo {max} caratteri).",
+	"auth_new_password": "Nuova password",
+	"auth_new_password_hint": "Almeno {min} caratteri. Verrai disconnesso ovunque, poi accederai di nuovo.",
+	"auth_new_password_title": "Scegli una nuova password",
+	"auth_password": "Password",
+	"auth_password_changed": "Password modificata. Accedi con la nuova password.",
+	"auth_passwords_mismatch": "Le due password non coincidono.",
+	"auth_qr_alt": "Codice QR per configurare l’autenticazione a due fattori",
+	"auth_redirecting": "Reindirizzamento…",
+	"auth_reset_intro": "Inserisci l’e-mail del tuo account. Ti invieremo un link per scegliere una nuova password.",
+	"auth_reset_not_available": "Il ripristino via e-mail non è disponibile su questo sito.",
+	"auth_reset_page": "Reimposta la password",
+	"auth_reset_sent": "Se esiste un account per {email}, è in arrivo un link per scegliere una nuova password. È valido per {minutes} minuti.",
+	"auth_reset_unavailable_body": "Il ripristino via e-mail non è configurato su questo sito. Chiedi all’amministratore del sito di ripristinare il tuo accesso.",
+	"auth_save_password": "Salva la nuova password",
+	"auth_saving": "Salvataggio…",
+	"auth_scan_qr": "Scansiona questo codice QR con Google Authenticator (o simile), poi inserisci il codice a 6 cifre.",
+	"auth_secure_password_step": "L’autenticazione a due fattori è obbligatoria. Conferma la password per generare la tua chiave.",
+	"auth_secure_title": "Proteggi il tuo account",
+	"auth_security_check_failed": "Controllo di sicurezza non riuscito. Riprova.",
+	"auth_send_email_code": "Ricevi un codice via e-mail",
+	"auth_send_new_link": "Invia un nuovo link",
+	"auth_send_reset_link": "Invia il link",
+	"auth_sending": "Invio…",
+	"auth_show_password": "Mostra la password",
+	"auth_sign_in": "Accedi",
+	"auth_sign_in_subtitle": "Bentornato. Inserisci le tue credenziali per continuare.",
+	"auth_signing_in": "Accesso in corso…",
+	"auth_signup_subtitle": "Inizia a creare siti con Lightframe.",
+	"auth_six_digit_code": "Codice a 6 cifre",
+	"auth_spam_note": "Niente dopo qualche minuto? Controlla la cartella spam, poi riprova.",
+	"auth_totp_unavailable": "Configurazione tramite app non disponibile: il server ha proposto un altro metodo.",
+	"auth_turnstile_failed": "Impossibile caricare il controllo di sicurezza. Disattiva i blocchi dei contenuti, poi ricarica la pagina.",
+	"auth_unavailable": "Autenticazione non disponibile su questa istanza.",
+	"auth_verify": "Verifica",
+	"auth_verify_backup": "Inserisci uno dei tuoi codici di backup.",
+	"auth_verify_otp": "Ricevi un codice a 6 cifre via e-mail, poi inseriscilo qui.",
+	"auth_verify_page": "Verifica",
+	"auth_verify_title": "Verifica in due passaggi",
+	"auth_verify_totp": "Inserisci il codice a 6 cifre della tua app di autenticazione.",
+	"auth_verifying": "Verifica in corso…",
+	"auth_your_name": "Il tuo nome",
+	"bk_archive_building": "Preparazione dell’archivio: {done} di {total}",
+	"bk_archive_download": "Scarica l’archivio",
+	"bk_archive_restore": "Ripristina da un archivio",
+	"bk_archive_sending": "Invio dell’archivio: {done} di {total}",
+	"bk_archive_text": "Un file ZIP con tutte le tabelle del sito e tutti i suoi file. Si ripristina qui, oppure su un’istanza nuova.",
+	"bk_archive_title": "Archivio sul tuo computer",
+	"bk_cancel": "Interrompi",
+	"bk_description": "Tutto il sito, database e file, per rimetterlo in piedi dopo un attacco o un guasto.",
+	"bk_download_done": "Archivio scaricato.",
+	"bk_download_missing": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Archivio scaricato. {count} file eliminato durante la preparazione non è incluso.",
+				"countPlural=other": "Archivio scaricato. {count} file eliminati durante la preparazione non sono inclusi."
+			}
+		}
+	],
+	"bk_err_bucket": "Nome del bucket non valido.",
+	"bk_err_busy": "Su questo sito è già in corso un backup o un ripristino.",
+	"bk_err_cancelled": "Interrotto su richiesta.",
+	"bk_err_confirm": "Spunta la casella di conferma prima di ripristinare.",
+	"bk_err_credentials": "L’ID della chiave e la chiave segreta sono obbligatori.",
+	"bk_err_email": "Indirizzo email non valido.",
+	"bk_err_endpoint": "L’indirizzo del servizio deve iniziare con https:// e non contenere né credenziali né parametri.",
+	"bk_err_file_gone": "File non trovato.",
+	"bk_err_foreign": "Questo backup proviene da un altro sito di questa istanza: si ripristina solo su quello.",
+	"bk_err_frequency": "Frequenza sconosciuta.",
+	"bk_err_guard_failed": "Non è stato possibile salvare lo stato attuale, quindi il ripristino non ha modificato nulla: {reason}",
+	"bk_err_incomplete": "Backup incompleto: manca {item}.",
+	"bk_err_internal": "Errore imprevisto: {detail}",
+	"bk_err_keep": "Il numero di backup conservati deve essere compreso tra 1 e 90.",
+	"bk_err_newer_version": "Questo backup proviene da una versione più recente di Lightframe: aggiorna l’istanza prima di ripristinarlo.",
+	"bk_err_no_s3": "Lo spazio esterno non è configurato.",
+	"bk_err_no_secret": "Il segreto dell’istanza manca o è troppo corto: la chiave dello spazio esterno non può essere protetta.",
+	"bk_err_not_backup": "Questo file non è un backup di Lightframe.",
+	"bk_err_s3_refused": "Lo spazio esterno ha rifiutato l’operazione: {detail}",
+	"bk_err_secret_unreadable": "La chiave dello spazio esterno non è leggibile, probabilmente perché il segreto dell’istanza è cambiato. Inseriscila di nuovo.",
+	"bk_err_stalled": "L’operazione si ferma continuamente al limite del piano Cloudflare di questa istanza e non avanza più. Questo passaggio non ha modificato nulla.",
+	"bk_err_upload_incomplete": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Archivio incompleto: {count} file non è stato ricevuto.",
+				"countPlural=other": "Archivio incompleto: {count} file non sono stati ricevuti."
+			}
+		}
+	],
+	"bk_err_zip_compressed": "Questo archivio è stato ricompresso: usa il file ZIP così come lo ha prodotto Lightframe.",
+	"bk_find_none": "Nessun backup completo in quella posizione.",
+	"bk_find_r2": "Cerca nello spazio del sito",
+	"bk_find_s3": "Cerca nello spazio esterno",
+	"bk_find_text": "Su un’istanza nuova la cronologia è vuota: cerca i backup direttamente in una destinazione.",
+	"bk_find_title": "Trova i backup",
+	"bk_frequency_daily": "Ogni giorno",
+	"bk_frequency_off": "Disattivati",
+	"bk_frequency_weekly": "Ogni settimana",
+	"bk_history_empty": "Ancora nessun backup.",
+	"bk_history_title": "Cronologia",
+	"bk_keep": "Backup completi conservati",
+	"bk_keep_open": "Tieni aperta questa pagina fino alla fine.",
+	"bk_notify": "E-mail in caso di errore",
+	"bk_notify_help": "Avvisato quando un backup programmato non riesce.",
+	"bk_notify_no_email": "L’invio di e-mail non è configurato su questa istanza: non partirà alcun avviso.",
+	"bk_now_r2": "Verso lo spazio del sito",
+	"bk_now_s3": "Verso lo spazio esterno",
+	"bk_now_text": "Scegli il tipo, poi la destinazione. Un backup incrementale diventa completo finché non esiste alcun backup completo.",
+	"bk_now_title": "Esegui il backup ora",
+	"bk_phase_data": "Copia delle tabelle del sito…",
+	"bk_phase_files": "File: {done} di {total}",
+	"bk_phase_finish": "Ultime verifiche…",
+	"bk_phase_guard": "Backup dello stato attuale prima del ripristino…",
+	"bk_phase_restore_data": "Ripristino delle tabelle del sito…",
+	"bk_plan_hint": "Con il piano gratuito di Cloudflare, un backup programmato copia qualche decina di file all’ora. Un sito più grande richiede il piano a pagamento, oppure questa pagina aperta durante il primo backup.",
+	"bk_r2_help": "Nel bucket dell’istanza, fuori dalla portata del pubblico. Protegge da un errore o un guasto, non da una violazione dell’account Cloudflare.",
+	"bk_restore_action": "Ripristina il sito",
+	"bk_restore_confirm": "Ho capito che il contenuto attuale verrà sostituito.",
+	"bk_restore_open": "Ripristina",
+	"bk_restore_text": "Il contenuto attuale del sito sarà sostituito da quello di «{site}» a quella data: pagine, articoli, file, impostazioni e membri. Lo stato attuale viene salvato subito prima, per poter tornare indietro. Nessuno deve modificare il sito durante l’operazione.",
+	"bk_restore_title": "Ripristinare il backup del {date}?",
+	"bk_run_guard": "Backup prima del ripristino",
+	"bk_run_manual": "Backup manuale",
+	"bk_run_restore": "Ripristino",
+	"bk_run_schedule": "Backup programmato",
+	"bk_run_size": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} file · {size}",
+				"countPlural=other": "{count} file · {size}"
+			}
+		}
+	],
+	"bk_run_upload": "Archivio caricato",
+	"bk_running_hint": "Questa pagina fa avanzare l’operazione. Se la chiudi, riprenderà da sola all’ora successiva.",
+	"bk_s3_bucket": "Bucket",
+	"bk_s3_endpoint": "Indirizzo del servizio",
+	"bk_s3_help": "Presso un altro fornitore, compatibile S3 (Backblaze B2, Scaleway, Wasabi, Amazon S3…). È la copia che sopravvive a una violazione.",
+	"bk_s3_key_id": "ID della chiave",
+	"bk_s3_prefix": "Cartella",
+	"bk_s3_prefix_help": "I backup vengono salvati lì. Per ripristinare su un’istanza nuova, indica la stessa cartella.",
+	"bk_s3_region": "Regione",
+	"bk_s3_secret": "Chiave segreta",
+	"bk_s3_secret_help": "Cifrata nel database, mai più mostrata.",
+	"bk_s3_secret_kept": "Salvata, lascia vuoto per mantenerla",
+	"bk_sensitive": "Un backup contiene gli account (password con hash) e le richieste dei visitatori: custodiscilo come le tue credenziali.",
+	"bk_settings_saved": "Impostazioni dei backup salvate.",
+	"bk_settings_text": "I backup completi ricopiano tutto; gli incrementali, più rapidi, aggiungono solo ciò che è cambiato. Ogni backup si ripristina da solo, con un clic.",
+	"bk_settings_title": "Backup programmati",
+	"bk_state_done": "Completato",
+	"bk_state_failed": "Non riuscito",
+	"bk_state_running": "In corso",
+	"bk_target_r2": "Spazio del sito",
+	"bk_target_s3": "Spazio esterno",
+	"bk_test": "Prova lo spazio esterno",
+	"bk_test_ok": "Lo spazio esterno accetta scrittura ed eliminazione.",
+	"bk_unavailable": "I backup richiedono un database D1 e un bucket R2 su questa istanza.",
+	"blog_bulk_delete_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Eliminare {count} articolo?",
+				"countPlural=other": "Eliminare {count} articoli?"
+			}
+		}
+	],
+	"blog_create_failed": "Impossibile creare l’articolo.",
+	"blog_delete_failed": "Alcuni articoli non sono stati eliminati.",
+	"blog_deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} articolo eliminato.",
+				"countPlural=other": "{count} articoli eliminati."
+			}
+		}
+	],
+	"blog_description": "Articoli e bozze del sito",
+	"blog_empty_hint": "Scrivi il tuo primo articolo.",
+	"blog_empty_title": "Nessun articolo",
+	"blog_new": "Nuovo articolo",
+	"blog_search": "Cerca un articolo…",
+	"blog_status_changes": "Modifiche in attesa",
+	"blog_status_published": "Pubblicato",
+	"blog_status_scheduled": "Programmato",
+	"blog_tab_all": "Tutti",
+	"blog_tab_published": "Pubblicati",
+	"blog_updated": "Articolo aggiornato.",
+	"cm_action_failed": "L’azione non è riuscita.",
+	"cm_approve": "Approva",
+	"cm_delete": "Elimina definitivamente",
+	"cm_delete_confirm": "Eliminare definitivamente? Anche le risposte a questi commenti verranno eliminate. L’operazione è irreversibile.",
+	"cm_description": "Commenti lasciati sotto gli articoli, da approvare prima della pubblicazione",
+	"cm_disabled": "I commenti sono chiusi su questo sito: i visitatori non vedono il modulo.",
+	"cm_empty_spam": "Svuota lo spam",
+	"cm_empty_text": "I commenti dei visitatori arrivano in «In attesa»; ricevi un’e-mail per ogni nuovo commento.",
+	"cm_empty_title": "Nessun commento qui",
+	"cm_empty_trash": "Svuota il cestino",
+	"cm_filter_label": "Filtra i commenti",
+	"cm_next": "Successivi",
+	"cm_not_spam": "Non è spam",
+	"cm_on_post": "Su",
+	"cm_open_settings": "Aprili nelle impostazioni",
+	"cm_pages": "Pagine dei commenti",
+	"cm_post_deleted": "articolo eliminato",
+	"cm_previous": "Precedenti",
+	"cm_reply": "Rispondi",
+	"cm_reply_empty": "La risposta è vuota.",
+	"cm_reply_help": "Pubblicata subito con il tuo nome; il commento a cui rispondi viene approvato insieme.",
+	"cm_reply_in": "Risposta in",
+	"cm_reply_label": "La tua risposta a {name}",
+	"cm_reply_long": "La risposta supera i {max} caratteri.",
+	"cm_reply_send": "Pubblica la risposta",
+	"cm_reply_sent": "Risposta pubblicata",
+	"cm_restore": "Ripristina",
+	"cm_spam": "Spam",
+	"cm_staff": "Team",
+	"cm_tab_approved": "Approvati",
+	"cm_tab_pending": "In attesa",
+	"cm_tab_spam": "Spam",
+	"cm_tab_trash": "Cestino",
+	"cm_trash": "Cestino",
+	"cm_unapprove": "Ritira dal sito",
+	"cm_unverified": "Non verificato",
+	"cm_unverified_hint": "La verifica anti-bot non è stata possibile all’invio: controlla che non sia spam.",
+	"cmd_aria": "Palette dei comandi",
+	"cmd_content_unavailable": "Contenuti del sito non disponibili: ricerca limitata ai menu.",
+	"cmd_dark_theme": "Passa al tema scuro",
+	"cmd_group_artworks": "Opere",
+	"cmd_group_create": "Crea",
+	"cmd_group_navigation": "Navigazione",
+	"cmd_group_posts": "Articoli",
+	"cmd_group_preferences": "Preferenze",
+	"cmd_light_theme": "Passa al tema chiaro",
+	"cmd_no_results": "Nessun risultato per «{query}»",
+	"cmd_placeholder": "Digita un comando o cerca…",
+	"coll_add_field": "Aggiungi un campo",
+	"coll_col_data": "Dati",
+	"coll_create_failed": "Impossibile creare la raccolta.",
+	"coll_delete_confirm": "Eliminare la raccolta «{name}»?",
+	"coll_delete_failed": "Impossibile eliminare la raccolta.",
+	"coll_description": "I tuoi tipi di contenuto: prodotti, team, testimonianze e altro",
+	"coll_edit_fields": "Modifica i campi",
+	"coll_empty_hint": "Crea un tipo di contenuto per iniziare.",
+	"coll_empty_title": "Ancora nessuna raccolta",
+	"coll_err_item_not_found": "Elemento non trovato.",
+	"coll_err_not_found": "Raccolta non trovata.",
+	"coll_field_key": "Chiave",
+	"coll_field_label": "Etichetta",
+	"coll_field_type": "Tipo",
+	"coll_fields_failed": "Impossibile salvare i campi.",
+	"coll_fields_of": "Campi: {name}",
+	"coll_items": "Elementi",
+	"coll_key_placeholder": "prezzo",
+	"coll_label_placeholder": "Prezzo",
+	"coll_load_failed": "Impossibile caricare le raccolte.",
+	"coll_menus_link": "Menu di navigazione",
+	"coll_n_fields": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} campo",
+				"countPlural=other": "{count} campi"
+			}
+		}
+	],
+	"coll_n_items": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} elemento",
+				"countPlural=other": "{count} elementi"
+			}
+		}
+	],
+	"coll_name_placeholder": "es. Testimonianze",
+	"coll_new": "Nuova raccolta",
+	"coll_no_items": "Ancora nessun elemento.",
+	"coll_remove_field": "Rimuovi il campo",
+	"coll_save_fields": "Salva i campi",
+	"coll_type_boolean": "Sì / no",
+	"coll_type_date": "Data",
+	"coll_type_image": "Immagine",
+	"coll_type_number": "Numero",
+	"coll_type_rich_text": "Testo formattato",
+	"coll_type_select": "Elenco di scelte",
+	"coll_type_text": "Testo breve",
+	"coll_type_textarea": "Testo lungo",
+	"coll_view_items": "Vedi gli elementi",
+	"collab_err_origin": "Connessione rifiutata: non proviene da questa amministrazione.",
+	"collab_err_unavailable": "La modifica a più mani non è disponibile su questo sito.",
+	"collab_err_websocket": "Questo indirizzo accetta solo la connessione in tempo reale dell’editor.",
+	"collab_notice_forbidden": "Non hai più accesso a questa pagina.",
+	"collab_notice_gone": "Questa pagina è stata eliminata.",
+	"collab_notice_published": "Pagina pubblicata da {name}",
+	"collab_notice_rejected_invalid": "Modifica rifiutata dal server: non è stata applicata.",
+	"collab_notice_rejected_large": "Modifica rifiutata: la pagina supererebbe la dimensione massima.",
+	"collab_notice_save_failed": "Il server non è riuscito a salvare la bozza. Sta riprovando.",
+	"collab_notice_session": "Sessione scaduta: accedi di nuovo per continuare a modificare questa pagina.",
+	"collab_peer_here": "{name} · nella pagina",
+	"collab_peer_on_block": "{name} · modifica {block}",
+	"collab_peers_label": "Persone presenti nella pagina",
+	"collab_peers_more": "+{count}",
+	"common_access_denied": "Accesso negato",
+	"common_actions": "Azioni",
+	"common_cancel": "Annulla",
+	"common_category": "Categoria",
+	"common_close": "Chiudi",
+	"common_content": "Contenuto",
+	"common_copied": "Copiato",
+	"common_copy": "Copia",
+	"common_date": "Data",
+	"common_db_unavailable": "Database non disponibile su questa istanza.",
+	"common_delete": "Elimina",
+	"common_delete_confirm": "Eliminare «{title}»?",
+	"common_delete_failed": "Eliminazione non riuscita.",
+	"common_dismiss": "Ignora",
+	"common_draft": "Bozza",
+	"common_drafts": "Bozze",
+	"common_duplicate": "Duplica",
+	"common_duplicate_failed": "Duplicazione non riuscita.",
+	"common_edit": "Modifica",
+	"common_home_link": "Home di Lightframe",
+	"common_invalid_request": "Richiesta non valida.",
+	"common_loading": "Caricamento…",
+	"common_modified": "Modificato",
+	"common_name": "Nome",
+	"common_no_db": "Modifica impossibile: questa istanza non ha un database D1.",
+	"common_notifications": "Notifiche",
+	"common_page_not_found": "Pagina non trovata",
+	"common_preview": "Anteprima",
+	"common_published": "Pubblicato",
+	"common_quick_edit": "Modifica rapida",
+	"common_remove": "Rimuovi",
+	"common_save": "Salva",
+	"common_save_failed": "Salvataggio non riuscito.",
+	"common_saving": "Salvataggio…",
+	"common_slug": "Slug",
+	"common_status": "Stato",
+	"common_title": "Titolo",
+	"common_untitled": "Senza titolo",
+	"common_update_failed": "Aggiornamento non riuscito.",
+	"dash_action_media": "Libreria media",
+	"dash_action_new_post": "Nuovo articolo",
+	"dash_actions_title": "Azioni rapide",
+	"dash_activity_title": "Attività recente",
+	"dash_description": "Panoramica del sito",
+	"dash_drafts": "Bozze in corso",
+	"dash_first_week": "Prima settimana misurata",
+	"dash_inquiries_title": "Ultime richieste",
+	"dash_inquiry_contact": "Contatto",
+	"dash_kind_page": "Pagina",
+	"dash_kind_post": "Articolo",
+	"dash_n_pageviews": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{formatted} pagina vista",
+				"countPlural=other": "{formatted} pagine viste"
+			}
+		}
+	],
+	"dash_n_views": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{formatted} visualizzazione",
+				"countPlural=other": "{formatted} visualizzazioni"
+			}
+		}
+	],
+	"dash_n_visitors": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{formatted} visitatore",
+				"countPlural=other": "{formatted} visitatori"
+			}
+		}
+	],
+	"dash_new_inquiries": "Nuove richieste",
+	"dash_no_content": "Ancora nessun contenuto.",
+	"dash_no_inquiries": "Ancora nessuna richiesta.",
+	"dash_no_visits": "Nessuna visita misurata questa settimana.",
+	"dash_pages_live": "Pagine online",
+	"dash_posts_live": "Articoli pubblicati",
+	"dash_status_live": "Online",
+	"dash_top_pages": "Pagine più viste",
+	"dash_trend_change": "{change} rispetto alla settimana precedente",
+	"dash_trend_stable": "Stabile rispetto alla settimana precedente",
+	"dash_view_all": "Vedi tutto",
+	"dash_visits_chart": "Visitatori al giorno",
+	"dash_visits_title": "Visitatori, ultimi 7 giorni",
+	"domain_add_at_host": "Aggiungi presso il tuo provider DNS",
+	"domain_alert_change": "{value}. Avviso se cambiano.",
+	"domain_alerts_hint": "Gli avvisi partono via e-mail al proprietario e compaiono nella scheda Sicurezza.",
+	"domain_awaiting_cname": "In attesa del record CNAME",
+	"domain_awaiting_ns": "In attesa del cambio dei name server",
+	"domain_central_unreachable": "Servizio centrale irraggiungibile: {error}",
+	"domain_cert_active": "emesso",
+	"domain_cert_pending": "in emissione",
+	"domain_check_now": "Verifica ora",
+	"domain_checked": "Ultimo controllo il {date}, poi ogni ora.",
+	"domain_checking": "Verifica…",
+	"domain_cname_hint": "La verifica avviene da sola ogni ora, o subito con «Verifica ora». Certificato: {status}.",
+	"domain_col_current": "Valore attuale",
+	"domain_col_name": "Nome",
+	"domain_col_type": "Tipo",
+	"domain_col_value": "Valore",
+	"domain_connect": "Collega il dominio",
+	"domain_connect_text": "Il dominio resta tuo, presso il registrar che preferisci (OVH, Gandi, GoDaddy, Cloudflare…). Il sito sarà servito con un certificato HTTPS e l’indirizzo provvisorio resterà chiuso ai motori di ricerca.",
+	"domain_connect_title": "Collega un dominio",
+	"domain_connecting": "Collegamento…",
+	"domain_copy": "Copia {value}",
+	"domain_copy_col": "Copia",
+	"domain_copy_value": "Copia il valore",
+	"domain_description": "Collega il tuo nome di dominio al sito. Certificato HTTPS automatico, e-mail conservate, monitoraggio ogni ora.",
+	"domain_disconnect": "Scollega",
+	"domain_disconnect_confirm": "Scollego {host} da questo sito.",
+	"domain_disconnect_dns": "I DNS restano gestiti da LightFrame, e-mail comprese.",
+	"domain_disconnect_restore": "I record del vecchio sito vengono rimessi al loro posto.",
+	"domain_disconnect_text": "Il sito non risponderà più su questo dominio e tornerà al suo indirizzo provvisorio.",
+	"domain_disconnect_title": "Scollega {host}",
+	"domain_disconnecting": "Scollegamento…",
+	"domain_err_already": "{host} è già collegato: scollegalo prima di collegarne un altro.",
+	"domain_err_confirm_disconnect": "Spunta la casella per confermare lo scollegamento.",
+	"domain_err_confirm_switch": "Spunta la casella per confermare la sostituzione del vecchio sito.",
+	"domain_err_method": "Scegli un metodo di collegamento.",
+	"domain_err_none": "Nessun dominio collegato a questo sito.",
+	"domain_err_not_fleet": "Questa istanza non fa parte della flotta: collega il dominio in Cloudflare.",
+	"domain_err_not_saved": "Dominio non salvato nel database.",
+	"domain_err_unavailable": "Collegamento del dominio non disponibile su questa istanza.",
+	"domain_err_zone_heavy": "File di zona troppo pesante (250 KB al massimo).",
+	"domain_err_zone_missing": "Aggiungi il file di zona esportato dall’hosting attuale, o incollane il contenuto.",
+	"domain_expiry": "Scadenza",
+	"domain_expiry_on": "Il {date}. Avviso 30 e 7 giorni prima.",
+	"domain_expiry_on_at": "Il {date}, presso {registrar}. Avviso 30 e 7 giorni prima.",
+	"domain_expiry_pending": "Letta una volta al giorno, al prossimo controllo.",
+	"domain_go_live": "Metti il sito online",
+	"domain_http_status": "risposta HTTP {status}",
+	"domain_import": "Importa i record",
+	"domain_importing": "Importazione…",
+	"domain_issue_dns": "DNS pubblico: risposta {status} per {name}.",
+	"domain_issue_iana": "Elenco dei registri (IANA) irraggiungibile: risposta {status}.",
+	"domain_issue_no_rdap": "I domini .{extension} non pubblicano la loro data di scadenza.",
+	"domain_issue_rdap_not_found": "Dominio non trovato nel registro dei domini .{extension}.",
+	"domain_issue_rdap_status": "Registro dei domini .{extension}: risposta {status} per {name}.",
+	"domain_last_error": "Ultimo controllo: {error}",
+	"domain_live": "Online su {host}",
+	"domain_method": "Metodo",
+	"domain_method_cname": "Mantieni i DNS presso il mio provider",
+	"domain_method_cname_text": "Aggiungi un record presso il tuo provider attuale (OVH, GoDaddy, IONOS…), senza cambiare altro. Il sito risponde su www.{root}; {root} viene collegato o reindirizzato a seconda di ciò che il provider consente.",
+	"domain_method_ns": "Lascia gestire il dominio a LightFrame",
+	"domain_method_ns_text": "La soluzione più semplice, con qualsiasi registrar e senza creare account: i record attuali (e-mail comprese) vengono ripresi, poi sostituisci i server dei nomi. Il sito risponde su {root} e www.{root}.",
+	"domain_monitoring": "Monitoraggio",
+	"domain_mx": "Posta (MX)",
+	"domain_name": "Nome di dominio",
+	"domain_nameservers": "Name server",
+	"domain_no_dkim": "Nessuna chiave DKIM trovata: non è visibile pubblicamente. Esporta il file di zona dall’hosting attuale (OVH: Domini, Zona DNS, Modifica in modalità testo) e importalo qui sotto.",
+	"domain_no_mx": "Nessun MX: il dominio non riceve e-mail",
+	"domain_no_records": "Nessun record trovato: importa il file di zona dell’hosting attuale.",
+	"domain_not_enabled": "Il collegamento del dominio non è ancora attivo sul servizio centrale LightFrame.",
+	"domain_ph_root": "esempio.it",
+	"domain_ready": "{host} è pronto: resta da sostituire il vecchio sito",
+	"domain_reason_demo": "Sull’istanza dimostrativa più siti condividono lo stesso indirizzo: un dominio si collega a un’istanza dedicata.",
+	"domain_reason_no_db": "Questa istanza non ha un database D1: il dominio non può essere salvato.",
+	"domain_reason_not_fleet": "Questa istanza non fa parte della flotta LightFrame: collega il dominio al sito dalla dashboard di Cloudflare.",
+	"domain_recommended": "Consigliato",
+	"domain_replace_confirm": "Sostituisco il vecchio sito con questo su {hosts}.",
+	"domain_replace_text": "Questi record inviano ancora {host} al vecchio hosting. Saranno rimossi e conservati qui: uno scollegamento li rimette al loro posto. Le e-mail (MX, SPF, DKIM) non vengono toccate.",
+	"domain_replace_title": "Sostituisci il vecchio sito",
+	"domain_reread": "Riletti al prossimo controllo",
+	"domain_state_aria": "Stato del dominio",
+	"domain_step_ns": "2. Cambia i name server presso il registrar",
+	"domain_step_ns_text": "Sostituisci i server attuali con questi. L’applicazione richiede da qualche minuto a 24 ore; la scheda si aggiorna da sola.",
+	"domain_step_records": "1. Verifica i record ripresi",
+	"domain_step_records_text": "Abbiamo letto i record pubblici di {zone}. Ciò che manca qui smetterà di funzionare al cambio dei server: controlla soprattutto le e-mail (MX, SPF, DKIM, DMARC).",
+	"domain_switching": "Passaggio…",
+	"domain_to_add": "Da mettere",
+	"domain_to_remove": "Da togliere",
+	"domain_uptime": "Disponibilità",
+	"domain_uptime_down": "Nessuna risposta: {reason}.",
+	"domain_uptime_first": "Primo controllo entro l’ora.",
+	"domain_uptime_ok": "Il sito risponde ({ms} ms all’ultimo controllo).",
+	"domain_via_cname": "DNS mantenuti presso il tuo provider (CNAME).",
+	"domain_via_ns": "DNS gestiti da LightFrame.",
+	"domain_view_site": "Visualizza il sito",
+	"domain_zone_file": "File di zona (formato BIND)",
+	"domain_zone_paste": "Oppure incollane il contenuto",
+	"ed_ai_action": "Genera",
+	"ed_ai_empty": "Nessun blocco generato",
+	"ed_ai_failed": "Generazione non riuscita",
+	"ed_ai_hint": "Descrivi la pagina desiderata. L’IA crea blocchi modificabili, aggiunti alla pagina corrente.",
+	"ed_ai_inserted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} blocco generato",
+				"countPlural=other": "{count} blocchi generati"
+			}
+		}
+	],
+	"ed_ai_loading": "Generazione…",
+	"ed_ai_placeholder": "Es.: home page per una galleria d’arte contemporanea, tono sobrio ed elegante…",
+	"ed_ai_suggestion_about": "Pagina «Chi siamo» accogliente per uno studio di ceramica",
+	"ed_ai_suggestion_exhibition": "Pagina di mostra con titolo forte, introduzione e selezione di opere",
+	"ed_ai_suggestion_home": "Home page per una galleria d’arte contemporanea a Parigi",
+	"ed_ai_title": "Genera con l’IA",
+	"ed_back": "Torna alla bacheca",
+	"ed_block_actions": "Azioni del blocco",
+	"ed_block_add": "Aggiungi blocco",
+	"ed_block_copied": "Blocco copiato",
+	"ed_block_drag": "Trascina per spostare",
+	"ed_block_inner": "Blocchi contenuti",
+	"ed_block_unknown": "Widget sconosciuto: {name}",
+	"ed_canvas_empty_body": "Trascina un widget dal pannello di sinistra, oppure fai clic per aggiungerlo.",
+	"ed_canvas_empty_title": "Inizia la tua pagina",
+	"ed_canvas_label": "Area della pagina",
+	"ed_cat_basic": "Base",
+	"ed_cat_content": "Contenuto",
+	"ed_cat_forms": "Moduli",
+	"ed_cat_layout": "Layout",
+	"ed_cat_media": "Media",
+	"ed_cat_navigation": "Navigazione",
+	"ed_collapse": "Comprimi",
+	"ed_conflict_body": "Un’altra persona, o un’altra scheda, ha salvato questa pagina mentre la modificavi. La versione che non tieni resta nella cronologia.",
+	"ed_conflict_keep_mine": "Tieni la mia",
+	"ed_conflict_take_theirs": "Carica la versione salvata",
+	"ed_conflict_title": "Questa pagina è stata modificata altrove",
+	"ed_default_site": "Il mio sito",
+	"ed_device_desktop": "Computer",
+	"ed_device_mobile": "Mobile",
+	"ed_device_tablet": "Tablet",
+	"ed_device_width": "{device} ({width} px)",
+	"ed_doc_title": "Editor - {title} | Lightframe",
+	"ed_err_conflict": "Questa pagina è stata modificata altrove dall’ultima volta che l’hai caricata.",
+	"ed_err_conflict_first": "Risolvi prima il conflitto mostrato in cima alla pagina.",
+	"ed_err_invalid_draft": "Richiesta illeggibile: non contiene una pagina valida.",
+	"ed_err_offline": "Offline: questa azione attende il ritorno della connessione.",
+	"ed_expand": "Espandi",
+	"ed_frame_loading": "Caricamento dell’anteprima…",
+	"ed_frame_title": "Anteprima della pagina",
+	"ed_insert_after": "Dopo {block}",
+	"ed_insert_help": "Fai clic su un widget per inserirlo qui",
+	"ed_insert_inside": "{block} (all’interno)",
+	"ed_insert_into": "Inserisci in",
+	"ed_insert_root": "Radice della pagina",
+	"ed_layers": "Livelli",
+	"ed_layers_empty": "Ancora nessun blocco. Aggiungi un widget per iniziare.",
+	"ed_layers_empty_child": "Vuoto: rilascia qui i blocchi",
+	"ed_live_taken": "Contenuto online ripreso. Salva per sostituire la bozza.",
+	"ed_mobile_add": "Aggiungi",
+	"ed_mobile_back_to_edit": "Torna alla modifica",
+	"ed_mobile_preview": "Anteprima",
+	"ed_mobile_settings": "Impostazioni",
+	"ed_mobile_tools": "Strumenti dell’editor",
+	"ed_move_down": "Sposta giù",
+	"ed_move_up": "Sposta su",
+	"ed_no_backend_publish": "Pubblicazione non disponibile: questa istanza non ha un database D1 scrivibile.",
+	"ed_no_backend_save": "Salvataggio non disponibile: questa istanza non ha un database D1 scrivibile.",
+	"ed_offline_help": "Continua a lavorare: le modifiche partiranno al ritorno della connessione. Tieni aperta questa scheda. La pubblicazione attende fino ad allora.",
+	"ed_page_settings": "Impostazioni della pagina",
+	"ed_preview_link_copied": "Link di anteprima copiato, valido 7 giorni.",
+	"ed_preview_link_copied_unsaved": "Link copiato. Salva perché mostri le ultime modifiche.",
+	"ed_preview_link_failed": "Link di anteprima non disponibile.",
+	"ed_publish_failed": "Pubblicazione non riuscita",
+	"ed_published": "Pagina pubblicata",
+	"ed_redo": "Ripeti (Cmd+Shift+Z)",
+	"ed_restore_failed": "Ripristino non riuscito",
+	"ed_restored": "Versione ripresa nella bozza. Pubblica per metterla online.",
+	"ed_save_failed": "Salvataggio non riuscito",
+	"ed_saved_same": "Bozza salvata, identica all’ultima versione",
+	"ed_saved_version": "Versione salvata nella cronologia",
+	"ed_schedule_failed": "Impossibile salvare la programmazione.",
+	"ed_scheduled": "Pubblicazione programmata",
+	"ed_select_hint": "Seleziona un elemento della pagina per modificarlo.",
+	"ed_share_preview": "Condividi l’anteprima",
+	"ed_state_conflict": "Conflitto",
+	"ed_state_error": "Disconnesso",
+	"ed_state_offline": "Offline",
+	"ed_state_saved": "Salvato",
+	"ed_state_saving": "Salvataggio…",
+	"ed_state_unsaved": "Modifiche non salvate",
+	"ed_tab_block": "Blocco",
+	"ed_tab_history": "Cronologia",
+	"ed_tab_page": "Pagina",
+	"ed_undo": "Annulla (Cmd+Z)",
+	"ed_unscheduled": "Programmazione annullata",
+	"ed_widget_none": "Nessun widget trovato",
+	"ed_widget_search": "Cerca un widget…",
+	"ed_widgets": "Widget",
+	"editors_others": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "un’altra persona",
+				"countPlural=other": "altre {count} persone"
+			}
+		}
+	],
+	"exp_demo": "L’esportazione richiede un database D1: questa istanza è in modalità demo.",
+	"exp_description": "Una copia completa del sito, per salvarlo o spostarlo.",
+	"exp_download": "Scarica il file",
+	"exp_err_no_db": "Esportazione non disponibile: questa istanza non ha un database D1.",
+	"exp_included": "inclusi",
+	"exp_outside_text": "Le richieste dei visitatori (dati personali), i membri e gli inviti, le statistiche, i registri di sicurezza, le chiavi API e la cronologia delle versioni delle pagine. Il file può così circolare senza esporre dati sensibili.",
+	"exp_outside_title": "Cosa resta fuori",
+	"exp_sec_artworks": "Opere",
+	"exp_sec_collections": "Collezioni e i loro elementi",
+	"exp_sec_media": "Media (indirizzi e testi alternativi)",
+	"exp_sec_menus": "Menu",
+	"exp_sec_pages": "Pagine e modelli",
+	"exp_sec_posts": "Articoli",
+	"exp_sec_redirects": "Reindirizzamenti",
+	"exp_settings": "Impostazioni, stili e SEO",
+	"exp_text": "Un unico file con tutti i contenuti, bozze comprese, e le impostazioni del sito. Le immagini non sono nel file: ne conserva l’indirizzo.",
+	"exp_title": "Esporta il sito in JSON",
+	"ext_gallery_all": "Tutte le opere",
+	"ext_gallery_description": "Catalogo di opere e artisti: schede pubbliche delle opere, griglie, indice degli artisti, cronologia delle mostre e dati strutturati per Google.",
+	"ext_gallery_name": "Galleria d’arte",
+	"ext_gallery_nav": "Opere",
+	"ext_gallery_new": "Nuova opera",
+	"ext_shop_description": "Vendita online di prodotti fisici e digitali: catalogo, carrello, pagamento con Stripe o PayPal, ordini, download.",
+	"ext_shop_name": "Negozio",
+	"ext_shop_nav": "Negozio",
+	"extadd_activated": "{name} è attiva. Le sue schermate sono nel menu Estensioni.",
+	"extadd_by": "Di {author}",
+	"extadd_catalog_failed": "Impossibile caricare la libreria di estensioni: {error}",
+	"extadd_description": "Estensioni della libreria Lightframe",
+	"extadd_empty_favorites": "Ancora nessuna preferita. Fai clic sulla stella di un’estensione per ritrovarla qui.",
+	"extadd_empty_featured": "Nessuna estensione in evidenza al momento.",
+	"extadd_empty_recommended": "Nessuna estensione consigliata al momento.",
+	"extadd_empty_search": "Nessuna estensione corrisponde a «{query}».",
+	"extadd_err_invalid": "La libreria di estensioni ha inviato una risposta non valida.",
+	"extadd_favorite_add": "Aggiungi {name} alle preferite",
+	"extadd_favorite_remove": "Rimuovi {name} dalle preferite",
+	"extadd_needs_newer": "Richiede una versione più recente di Lightframe",
+	"extadd_search_label": "Cerca estensioni",
+	"extadd_tab_favorites": "Preferite",
+	"extadd_tab_featured": "In evidenza",
+	"extadd_tab_recommended": "Consigliate",
+	"extadd_tabs_aria": "Sezioni della libreria",
+	"extp_active": "Attiva",
+	"extp_auto_off": "Disattivati",
+	"extp_auto_on": "Attivi",
+	"extp_auto_rules": "Come funzionano gli aggiornamenti automatici",
+	"extp_banner": "È disponibile una nuova versione di Lightframe: {version}.",
+	"extp_built_in": "Integrata in Lightframe",
+	"extp_col_auto": "Aggiornamenti automatici",
+	"extp_col_description": "Descrizione",
+	"extp_col_extension": "Estensione",
+	"extp_core_tagline": "Il cuore del CMS: amministrazione, editor e sito pubblico.",
+	"extp_deactivate": "Disattiva",
+	"extp_description": "Funzioni specifiche di un settore, aggiunte al menu comune",
+	"extp_disable": "Disattiva {name}",
+	"extp_enable": "Attiva {name}",
+	"extp_filter_active": "Attive ({count})",
+	"extp_filter_all": "Tutte ({count})",
+	"extp_filter_empty": "Nessuna estensione in questo elenco.",
+	"extp_filter_inactive": "Inattive ({count})",
+	"extp_filters_aria": "Filtra le estensioni",
+	"extp_inactive": "Inattiva",
+	"extp_intro": "Il menu, la bacheca e l’editor sono gli stessi per tutti i siti. Un’estensione attiva vi aggiunge le sue schermate e i suoi widget. Disattivarla li nasconde, insieme alle sue pagine pubbliche, senza eliminare nulla: i suoi dati tornano così com’erano se la riattivi.",
+	"extp_owner_only": "Solo il proprietario del sito può attivare o disattivare un’estensione.",
+	"extp_see_notes": "Vedi le novità",
+	"extp_update_admin_only": "Solo un amministratore del sito può avviare l’installazione.",
+	"extp_update_shared": "Su questa istanza condivisa, gli aggiornamenti non si avviano da un sito.",
+	"extp_version": "Versione {version}",
+	"extp_with_core": "Aggiornata con Lightframe",
+	"health_domain_connecting": "Collegamento di {host} in corso.",
+	"health_domain_down": [
+		{
+			"declarations": [
+				"input count",
+				"input host",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{host} non risponde più ({count} controllo di fila).",
+				"countPlural=other": "{host} non risponde più ({count} controlli di fila)."
+			}
+		}
+	],
+	"health_domain_expiring": "{host} scade il {date}: rinnovalo.",
+	"health_domain_live": "{host} online.",
+	"health_domain_none": "Nessun dominio collegato: il sito mantiene il suo indirizzo provvisorio.",
+	"health_n_addresses": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} indirizzo",
+				"countPlural=other": "{count} indirizzi"
+			}
+		}
+	],
+	"health_n_visits": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} visita",
+				"countPlural=other": "{count} visite"
+			}
+		}
+	],
+	"health_notfound_label": "Indirizzi non trovati",
+	"health_notfound_missing": [
+		{
+			"declarations": [
+				"input count",
+				"input addresses",
+				"input visits",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{addresses} senza pagina ({visits}): reindirizzalo.",
+				"countPlural=other": "{addresses} senza pagina ({visits}): reindirizzali."
+			}
+		}
+	],
+	"health_notfound_ok": "Nessun indirizzo mancante segnalato di recente.",
+	"health_security_critical": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} problema grave nel controllo del {date}.",
+				"countPlural=other": "{count} problemi gravi nel controllo del {date}."
+			}
+		}
+	],
+	"health_security_ok": "Nulla da segnalare nel controllo del {date}.",
+	"health_security_pending": "Primo controllo automatico in arrivo.",
+	"health_security_warnings": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} punto da verificare nel controllo del {date}.",
+				"countPlural=other": "{count} punti da verificare nel controllo del {date}."
+			}
+		}
+	],
+	"health_speed_score": "Home page su mobile: {score}/100, il {date}.",
+	"health_speed_unmeasured": "Home page non ancora misurata.",
+	"health_speed_unrated": "Google non è riuscito a valutare la home page il {date}.",
+	"health_updates_available": "{latest} disponibile ({installed} installata).",
+	"health_updates_current": "Aggiornato ({version}).",
+	"health_updates_outside": "{version}, fuori dalla flotta: aggiornamenti da installare manualmente.",
+	"health_updates_unknown": "{version}: impossibile verificare l’ultima versione al momento.",
+	"hist_change_added": "Aggiunto",
+	"hist_change_modified": "Modificato",
+	"hist_change_moved": "Spostato",
+	"hist_change_removed": "Rimosso",
+	"hist_compare_head": "Ripristinando questa versione:",
+	"hist_edited_by": "Di {names}",
+	"hist_empty": "Ancora nessuna versione. Ogni salvataggio e ogni pubblicazione ne conservano una (50 al massimo).",
+	"hist_field_binding": "Collegamento · {key}",
+	"hist_field_component": "Tipo di blocco",
+	"hist_field_style": "Stile · {key}",
+	"hist_format_changed": "Formattazione modificata",
+	"hist_identical": "Identica alla bozza.",
+	"hist_intro": "Scegli una versione per vedere cosa cambierebbe il suo ripristino nella bozza. Il sito pubblico cambia solo alla pubblicazione.",
+	"hist_kind_initial": "Prima delle modifiche",
+	"hist_kind_old_live": "Versione online precedente",
+	"hist_kind_pre_revert": "Online prima di un ripristino",
+	"hist_kind_recovery": "Modifiche recuperate",
+	"hist_kind_replaced": "Bozza sostituita",
+	"hist_kind_save": "Versione salvata",
+	"hist_list_label": "Versioni della pagina",
+	"hist_live": "Versione online",
+	"hist_loading": "Caricamento della cronologia…",
+	"hist_restore_action": "Riprendi nella bozza",
+	"hist_restore_denied": "Solo editor e amministratori possono ripristinare una versione.",
+	"hist_sum_added": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} blocco aggiunto",
+				"countPlural=other": "{count} blocchi aggiunti"
+			}
+		}
+	],
+	"hist_sum_modified": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} blocco modificato",
+				"countPlural=other": "{count} blocchi modificati"
+			}
+		}
+	],
+	"hist_sum_moved": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} blocco spostato",
+				"countPlural=other": "{count} blocchi spostati"
+			}
+		}
+	],
+	"hist_sum_removed": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} blocco rimosso",
+				"countPlural=other": "{count} blocchi rimossi"
+			}
+		}
+	],
+	"hist_unavailable": "Cronologia non disponibile.",
+	"imp_batch_failed": "Un lotto non è stato importato; quanto precede è salvato.",
+	"imp_choose": "Scegli il file",
+	"imp_description": "Riprendi un sito esistente con il tuo assistente, oppure un’esportazione di WordPress con reindirizzamento dei vecchi indirizzi",
+	"imp_done": "Importazione terminata",
+	"imp_err_entry": "«{title}»: {reason}",
+	"imp_err_media": "Media {id}: {reason}",
+	"imp_file_help": "In WordPress: Strumenti > Esporta > Tutti i contenuti. Il file .xml viene letto nel browser e non viene inviato così com’è al server.",
+	"imp_found": "2. Contenuti trovati: {title}",
+	"imp_not_wxr": "Questo file non è un’esportazione WordPress (formato WXR).",
+	"imp_notes": "I contenuti il cui indirizzo esiste già vengono saltati: puoi rilanciare l’importazione senza duplicati. I vecchi indirizzi reindirizzano ai nuovi. Nelle pagine la formattazione in linea (grassetto, link) non viene conservata; negli articoli sì.",
+	"imp_opt_comments": "Commenti degli articoli ({n})",
+	"imp_opt_media": "Media, copiati nella libreria ({n})",
+	"imp_opt_pages": "Pagine ({n})",
+	"imp_opt_posts": "Articoli ({n})",
+	"imp_reason_content": "contenuto illeggibile o troppo lungo",
+	"imp_reason_http": "il sito d’origine ha risposto {status}",
+	"imp_reason_slug": "indirizzo non valido",
+	"imp_reason_too_large": "file troppo grande (massimo 15 MB)",
+	"imp_reason_type": "tipo di file non consentito",
+	"imp_reason_url": "indirizzo rifiutato (locale o non valido)",
+	"imp_rep_comments": "Commenti importati: {n}",
+	"imp_rep_errors": "Elementi non importati: {n}",
+	"imp_rep_media": "Media copiati: {n}",
+	"imp_rep_pages": "Pagine importate: {n}",
+	"imp_rep_posts": "Articoli importati: {n}",
+	"imp_rep_skipped": "Già presenti, saltati: {n}",
+	"imp_running": "Importazione in corso…",
+	"imp_start": "Importa",
+	"imp_step_file": "1. File di esportazione",
+	"imp_step_media": "Media",
+	"imp_step_pages": "Pagine",
+	"imp_step_posts": "Articoli",
+	"imp_title": "Importa un sito",
+	"inq_archive": "Archivia",
+	"inq_description": "I contatti ricevuti dal sito: interesse per un’opera, domande, richieste di appuntamento.",
+	"inq_empty_text": "I messaggi inviati dalla pagina di un’opera o dalla pagina contatti appariranno in questo elenco.",
+	"inq_empty_title": "Nessuna richiesta qui",
+	"inq_filter_label": "Filtra le richieste",
+	"inq_mark_answered": "Segna come risposta",
+	"inq_mark_read": "Segna come letta",
+	"inq_no_db": "Questa istanza non ha un database D1: le richieste non possono essere né ricevute né visualizzate.",
+	"inq_status_failed": "Impossibile modificare lo stato.",
+	"inq_subject_exhibition": "Mostra",
+	"inq_tab_all": "Tutte",
+	"inq_tab_answered": "Risposte",
+	"inq_tab_archived": "Archiviate",
+	"inq_tab_new": "Nuove",
+	"inq_tab_read": "Lette",
+	"inq_unverified": "Non verificata",
+	"inq_unverified_hint": "La protezione anti-bot non ha potuto confermare l’invio (servizio irraggiungibile o bloccato dal visitatore). Verifica prima di rispondere.",
+	"inquiry_status_answered": "Risposta",
+	"inquiry_status_archived": "Archiviata",
+	"inquiry_status_new": "Nuova",
+	"inquiry_status_read": "Letta",
+	"kbd_media_library": "Libreria media",
+	"kbd_palette": "Palette dei comandi",
+	"kbd_then_key": "poi un tasto…",
+	"kbd_this_help": "Questo aiuto",
+	"kbd_tip_after": "per cercare tutto.",
+	"kbd_tip_before": "Suggerimento: apri la palette con",
+	"kbd_title": "Scorciatoie da tastiera",
+	"keys_copy_now": "Copia subito questa chiave: non verrà più mostrata.",
+	"keys_create": "Crea una chiave",
+	"keys_create_failed": "Impossibile creare la chiave.",
+	"keys_created": "creata il {date}",
+	"keys_default_name": "Chiave agente",
+	"keys_fallback_name": "Chiave API",
+	"keys_hint": "Chiavi Bearer per l’API {code} e il server MCP. La chiave segreta viene mostrata una sola volta, alla creazione.",
+	"keys_last_used": "ultimo utilizzo {date}",
+	"keys_needs_d1": "Per gestire le chiavi serve un database D1.",
+	"keys_none": "Ancora nessuna chiave.",
+	"keys_revoke": "Revoca",
+	"keys_revoke_confirm": "Revocare questa chiave? Gli agenti che la usano saranno bloccati.",
+	"keys_revoke_failed": "Impossibile revocare la chiave.",
+	"keys_revoked": "revocata",
+	"keys_scopes": "permessi: {scopes}",
+	"keys_site": "Sito (facoltativo)",
+	"keys_title": "Chiavi API",
+	"lang_hint": "Vale per l’amministrazione, su tutti i tuoi dispositivi. I visitatori vedono il sito nella sua lingua.",
+	"lang_invalid": "Scegli una delle lingue disponibili.",
+	"lang_label": "Lingua dell’interfaccia",
+	"lang_save": "Salva la lingua",
+	"lang_unavailable": "Il database degli account non è disponibile: impossibile salvare la lingua.",
+	"mail_backup_body_r2": "Il backup programmato verso lo spazio del sito non è andato a buon fine.",
+	"mail_backup_body_s3": "Il backup programmato verso lo spazio esterno non è andato a buon fine.",
+	"mail_backup_footer": "I dettagli sono nella scheda Backup dell’amministrazione del sito. Il prossimo tentativo avverrà alla scadenza successiva.",
+	"mail_backup_subject": "Backup non riuscito su {site}",
+	"mail_backup_title": "Backup non riuscito",
+	"mail_changed_body": "La password di questo account è appena stata cambiata. Tutte le sessioni aperte sono state chiuse: accedi di nuovo con la nuova password.",
+	"mail_changed_footer": "Se non hai fatto tu questa modifica, richiedi subito un nuovo link da «{label}» e avvisa l’amministratore del sito.",
+	"mail_changed_subject": "La tua password è stata modificata",
+	"mail_changed_title": "Password modificata",
+	"mail_comment_action": "Modera i commenti",
+	"mail_comment_body": "{name} ha lasciato un commento. Sarà visibile solo dopo la tua approvazione.",
+	"mail_comment_subject": "Nuovo commento da approvare: {post}",
+	"mail_inq_email": "E-mail",
+	"mail_inq_name": "Nome",
+	"mail_inq_no_message": "(nessun messaggio)",
+	"mail_inq_page": "Pagina",
+	"mail_inq_phone": "Telefono",
+	"mail_inq_reply": "Rispondi direttamente a questa e-mail per contattare la persona.",
+	"mail_inq_subject": "Nuova richiesta: {label}",
+	"mail_inq_subject_site": "Nuova richiesta da {site}",
+	"mail_inq_title": "Nuova richiesta",
+	"mail_inq_unverified": "[Non verificata] {subject}",
+	"mail_invite_action": "Accetta l’invito",
+	"mail_invite_body": "Questo link è valido per {days} giorni e funziona una sola volta: ti permette di creare il tuo account.",
+	"mail_invite_footer": "Se non ti aspettavi questo invito, ignora questa e-mail: nessun account viene creato senza di te.",
+	"mail_invite_intro": "{inviter} ti invita a unirti a {site} come {role}.",
+	"mail_invite_subject": "Invito a unirti a {site}",
+	"mail_invite_text": "Per creare il tuo account, apri questo link (valido {days} giorni, una sola volta):",
+	"mail_neworder_action": "Apri l’ordine",
+	"mail_neworder_intro": "{customer} ha appena pagato un ordine.",
+	"mail_neworder_subject": "Nuovo ordine n. {number} ({total})",
+	"mail_order_download": "Scarica {title}",
+	"mail_order_footer": "Conservi questa e-mail: dà accesso al suo ordine.",
+	"mail_order_intro": "Grazie per l’ordine, il pagamento è stato ricevuto. Ecco il riepilogo.",
+	"mail_order_intro_downloads": "Grazie per l’ordine, il pagamento è stato ricevuto. I file sono pronti: ogni link è valido 7 giorni, per 5 download.",
+	"mail_order_subject": "Ordine n. {number}: {site}",
+	"mail_order_view": "Vedi il mio ordine",
+	"mail_otp_body": "Inserisci questo codice per confermare l’accesso.",
+	"mail_otp_code_line": "Il tuo codice di accesso LightFrame è: {otp}",
+	"mail_otp_expiry": "Scade tra pochi minuti.",
+	"mail_otp_footer": "Se non hai tentato di accedere, ignora questa e-mail.",
+	"mail_otp_subject": "Il tuo codice di accesso: {otp}",
+	"mail_otp_title": "Codice di accesso",
+	"mail_reset_body": "Qualcuno ha chiesto di reimpostare la password di questo account. Questo link è valido per {minutes} minuti e funziona una sola volta.",
+	"mail_reset_footer": "Se non hai fatto tu questa richiesta, ignora questa e-mail: la password attuale resta valida.",
+	"mail_reset_subject": "Reimposta la tua password",
+	"mail_reset_text": "Per scegliere una nuova password, apri questo link (valido {minutes} minuti, una sola volta):",
+	"mail_sec_footer": "I dettagli sono nella scheda Sicurezza dell’amministrazione del sito. Non riceverai due volte lo stesso avviso nello stesso giorno.",
+	"mail_sec_subject": [
+		{
+			"declarations": [
+				"input count",
+				"input site",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Sicurezza: {count} punto da verificare su {site}",
+				"countPlural=other": "Sicurezza: {count} punti da verificare su {site}"
+			}
+		}
+	],
+	"mail_sec_title": "Controllo di sicurezza",
+	"mail_test_body": "Se leggi questo messaggio, l’invio delle e-mail funziona.",
+	"mail_test_footer": "Inviata da Impostazioni > E-mail.",
+	"mail_test_subject": "E-mail di prova LightFrame",
+	"media_alt_label": "Testo alternativo",
+	"media_alt_of": "Testo alternativo di {name}",
+	"media_alt_replace_confirm": "Sostituire il testo attuale con:\n«{alt}»?",
+	"media_alt_save_failed": "Testo alternativo non salvato.",
+	"media_alt_saved": "Testo alternativo salvato.",
+	"media_alt_suggest": "Suggerisci con l’IA",
+	"media_alt_suggest_for": "Suggerisci un testo alternativo per {name}",
+	"media_col_added": "Aggiunto",
+	"media_col_dimensions": "Dimensioni",
+	"media_col_file": "File",
+	"media_col_size": "Dimensione",
+	"media_copy_failed": "Impossibile copiare l’indirizzo.",
+	"media_copy_url": "Copia l’indirizzo",
+	"media_delete_confirm": "Eliminare questo file?",
+	"media_deleted": "File eliminato.",
+	"media_description": "Carica e gestisci le immagini e i file del sito",
+	"media_drop_rest": "o fai clic per caricarli",
+	"media_drop_strong": "Trascina qui i file",
+	"media_empty_hint": "Carica la tua prima immagine per iniziare.",
+	"media_empty_title": "Nessun file multimediale",
+	"media_err_ai_empty": "Nessuna descrizione proposta.",
+	"media_err_ai_off": "L’IA non è configurata su questa istanza.",
+	"media_err_ai_too_big": "Immagine troppo pesante per un suggerimento (oltre {size}).",
+	"media_err_ai_types": "Suggerimento possibile solo per foto JPEG, PNG, WebP e GIF.",
+	"media_err_alt_invalid": "Testo alternativo non valido.",
+	"media_err_no_file": "Nessun file ricevuto.",
+	"media_err_not_found": "File multimediale non trovato.",
+	"media_err_refused": "File rifiutato: sono accettati solo immagini (JPEG, PNG, GIF, WebP, AVIF, SVG), video (MP4, MOV, WebM) e PDF.",
+	"media_err_storage": "L’archivio multimediale non è disponibile su questa istanza.",
+	"media_err_storage_missing": "File non trovato nell’archivio.",
+	"media_formats": "Formati accettati: {formats}",
+	"media_library": "Libreria multimediale",
+	"media_missing_alt": "Senza testo alternativo",
+	"media_err_variants": "Versioni ridotte rifiutate: misure o file non validi.",
+	"media_sizes_missing": "Dimensioni mancanti",
+	"media_sizes_title": "Creare, per le immagini già online, le dimensioni ridotte servite agli schermi piccoli. Tieni aperta questa scheda durante l’elaborazione.",
+	"media_sizes_running": "Dimensioni: {done} / {total}",
+	"media_sizes_done": "Dimensioni ridotte aggiunte: {count}.",
+	"media_sizes_failed": "Immagini non elaborate: {count}.",
+	"media_n_files": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} file",
+				"countPlural=other": "{count} file"
+			}
+		}
+	],
+	"media_optimize": "Ottimizza le foto",
+	"media_optimize_failed": "Impossibile salvare l’impostazione.",
+	"media_optimize_help": "Al caricamento, le foto JPEG e PNG vengono ridotte a 2560 px e convertite in AVIF o WebP, da due a dieci volte più leggere. Deseleziona per conservare i file originali.",
+	"media_optimize_help_label": "Cosa fa l’ottimizzazione delle foto?",
+	"media_pick": "Scegli",
+	"media_pick_aria": "Scegli un file multimediale",
+	"media_picker_empty": "Nessuna immagine nella libreria.",
+	"media_picker_failed": "Impossibile caricare la libreria.",
+	"media_search": "Cerca un file…",
+	"media_suggestion_unavailable": "Suggerimento non disponibile.",
+	"media_upload": "Carica",
+	"media_upload_failed": "Caricamento non riuscito: {name}.",
+	"media_upload_files": "Carica file",
+	"media_uploaded": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} file aggiunto.",
+				"countPlural=other": "{count} file aggiunti."
+			}
+		}
+	],
+	"media_uploading": "Caricamento…",
+	"media_url_copied": "Indirizzo copiato.",
+	"member_err_already": "Questa persona è già membro del sito.",
+	"member_err_email": "Indirizzo e-mail non valido.",
+	"member_err_forbidden": "Il tuo ruolo non consente di modificare l’accesso di questa persona.",
+	"member_err_not_member": "Questa persona non è membro del sito.",
+	"member_err_role": "Ruolo non consentito.",
+	"member_err_self": "Non puoi modificare il tuo accesso.",
+	"member_err_transfer_admin": "Solo un amministratore del sito può diventarne proprietario: dagli prima questo ruolo.",
+	"member_err_transfer_confirm": "Scrivi il nome esatto del sito per confermare il trasferimento.",
+	"member_err_used": "Questo invito è già stato usato.",
+	"menus_add_link": "Aggiungi un link",
+	"menus_add_sublink": "Aggiungi un sottolink",
+	"menus_create": "Crea",
+	"menus_create_failed": "Impossibile creare il menu.",
+	"menus_delete_confirm": "Eliminare il menu «{name}»?",
+	"menus_delete_failed": "Impossibile eliminare il menu.",
+	"menus_description": "Intestazione, piè di pagina e link di navigazione",
+	"menus_empty_hint": "Crea un menu per organizzare la navigazione del sito.",
+	"menus_empty_title": "Ancora nessun menu",
+	"menus_err_items": "Manca l’elenco dei link.",
+	"menus_err_link": "Il link «{url}» non è ammesso. Usa una pagina del sito (/contact), un’ancora (#top) o un indirizzo https://, mailto: o tel:.",
+	"menus_err_name_slug": "Servono un nome e uno slug.",
+	"menus_err_not_found": "Menu non trovato.",
+	"menus_link_label": "Etichetta",
+	"menus_link_url": "Indirizzo",
+	"menus_links_of": "Link: {name}",
+	"menus_load_failed": "Impossibile caricare i menu.",
+	"menus_move_down": "Sposta giù",
+	"menus_move_up": "Sposta su",
+	"menus_n_links": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} link",
+				"countPlural=other": "{count} link"
+			}
+		}
+	],
+	"menus_name_placeholder": "es. Intestazione",
+	"menus_new": "Nuovo menu",
+	"menus_new_link": "Nuovo link",
+	"menus_remove_link": "Rimuovi il link",
+	"menus_save_failed": "Impossibile salvare il menu.",
+	"nav_add_extension": "Aggiungi estensione",
+	"nav_add_new": "Aggiungi",
+	"nav_all_collections": "Tutte le raccolte",
+	"nav_all_inquiries": "Tutte le richieste",
+	"nav_all_pages": "Tutte le pagine",
+	"nav_all_posts": "Tutti gli articoli",
+	"nav_all_sites": "Tutti i siti",
+	"nav_all_users": "Tutti gli utenti",
+	"nav_appearance": "Aspetto",
+	"nav_aria": "Amministrazione del sito",
+	"nav_backups": "Backup",
+	"nav_categories": "Categorie",
+	"nav_close_menu": "Chiudi il menu",
+	"nav_collapse": "Comprimi la barra laterale",
+	"nav_collections": "Raccolte",
+	"nav_comments": "Commenti",
+	"nav_customize": "Personalizza il menu",
+	"nav_customize_help": "Riordina le sezioni e nascondi quelle che non usi. La scelta vale per il tuo account, su tutti i tuoi siti.",
+	"nav_customize_title": "Il tuo menu",
+	"nav_dashboard": "Bacheca",
+	"nav_domain": "Dominio",
+	"nav_email": "E-mail",
+	"nav_expand": "Espandi la barra laterale",
+	"nav_export": "Esporta",
+	"nav_extensions": "Estensioni",
+	"nav_general": "Generali",
+	"nav_global_styles": "Stili globali",
+	"nav_hide": "Nascondi {name}",
+	"nav_home": "Home",
+	"nav_import": "Importa",
+	"nav_inquiries": "Richieste",
+	"nav_library": "Libreria",
+	"nav_manage_extensions": "Gestisci le estensioni",
+	"nav_media": "Media",
+	"nav_menu_done": "Fatto",
+	"nav_menu_reset": "Menu originale",
+	"nav_menu_save_failed": "Impossibile salvare il menu.",
+	"nav_menus": "Menu",
+	"nav_move_down": "Sposta giù {name}",
+	"nav_move_up": "Sposta su {name}",
+	"nav_my_site": "Il mio sito",
+	"nav_open_builder": "Apri l’editor visivo",
+	"nav_open_menu": "Apri il menu",
+	"nav_overview": "Panoramica",
+	"nav_pages": "Pagine",
+	"nav_posts": "Articoli",
+	"nav_profile": "Profilo",
+	"nav_security": "Sicurezza",
+	"nav_seo": "SEO",
+	"nav_settings": "Impostazioni",
+	"nav_show": "Mostra {name}",
+	"nav_sign_out": "Esci",
+	"nav_speed": "Velocità",
+	"nav_statistics": "Statistiche",
+	"nav_tags": "Tag",
+	"nav_themes": "Temi",
+	"nav_tools": "Strumenti",
+	"nav_translations": "Traduzioni",
+	"nav_updates": "Aggiornamenti",
+	"nav_users": "Utenti",
+	"newsite_back": "Torna alla bacheca",
+	"newsite_create": "Crea il sito",
+	"newsite_desc": "Nome e indirizzo, poi viene creata la home page.",
+	"newsite_err_slug": "Inserisci uno slug valido.",
+	"newsite_form_title": "Crea un sito",
+	"newsite_slug_lead": "Lo slug definisce l’indirizzo pubblico:",
+	"pages_bulk_delete_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Eliminare {count} pagina?",
+				"countPlural=other": "Eliminare {count} pagine?"
+			}
+		}
+	],
+	"pages_bulk_deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} pagina eliminata.",
+				"countPlural=other": "{count} pagine eliminate."
+			}
+		}
+	],
+	"pages_create_failed": "Impossibile creare la pagina.",
+	"pages_deleted": "Pagina eliminata.",
+	"pages_description": "Crea e gestisci le pagine del sito",
+	"pages_duplicated": "Pagina duplicata.",
+	"pages_empty_hint": "Crea la tua prima pagina.",
+	"pages_empty_title": "Nessuna pagina",
+	"pages_homepage": "Home",
+	"pages_new": "Nuova pagina",
+	"pages_search": "Cerca una pagina…",
+	"pages_status_published": "Pubblicata",
+	"pages_status_scheduled": "Programmata",
+	"pages_tab_all": "Tutte",
+	"pages_tab_published": "Pubblicate",
+	"pages_updated": "Pagina aggiornata.",
+	"post_action_failed": "L’azione non è riuscita.",
+	"post_conflict": "Articolo modificato altrove.",
+	"post_conflict_body": "Qualcuno ha salvato questo articolo da quando l’hai aperto. Le tue ultime modifiche non sono salvate.",
+	"post_conflict_keep": "Tieni la mia",
+	"post_conflict_reload": "Carica la sua versione",
+	"post_date_hint": "Vuoto: la data di pubblicazione. Una data futura programma l’articolo: appare sul sito a quell’ora.",
+	"post_date_label": "Data di pubblicazione",
+	"post_discard": "Annulla le modifiche",
+	"post_discard_confirm": "Annullare le modifiche non pubblicate? L’articolo torna alla versione online.",
+	"post_editor_back": "Torna agli articoli",
+	"post_editor_content_placeholder": "Scrivi il tuo articolo…",
+	"post_editor_description": "Contenuto, dettagli e pubblicazione",
+	"post_editor_featured_image": "URL dell’immagine in evidenza",
+	"post_editor_post": "Articolo",
+	"post_editor_publish": "Pubblica",
+	"post_editor_slug_placeholder": "slug-dell-articolo",
+	"post_editor_tags_placeholder": "tag1, tag2",
+	"post_editor_title": "Editor dell’articolo",
+	"post_err_content": "Il contenuto dell’articolo è illeggibile o troppo lungo.",
+	"post_live_hint": "Online. Le tue modifiche restano in bozza finché non clicchi «Aggiorna».",
+	"post_restore": "Ripristina",
+	"post_restored": "Versione ripristinata",
+	"post_restored_draft": "Versione riportata nella bozza: rileggila, poi clicca «Aggiorna».",
+	"post_save_failed": "Non è stato possibile salvare l’articolo. Riproverà alla prossima modifica.",
+	"post_scheduled_for": "Programmato: apparirà il {date}.",
+	"post_unpublished_changes": "Modifiche non pubblicate: il sito mostra ancora la versione online.",
+	"post_update": "Aggiorna",
+	"post_updated": "Articolo aggiornato",
+	"post_version_publish": "Prima dell’aggiornamento",
+	"post_version_restore": "Prima del ripristino",
+	"post_versions": "Versioni",
+	"post_versions_empty": "Ogni aggiornamento conserva qui la versione precedente.",
+	"pp_advanced": "Avanzate",
+	"pp_background": "Sfondo",
+	"pp_center": "Centro",
+	"pp_compact": "Compatto",
+	"pp_custom_color": "Colore personalizzato",
+	"pp_dark": "Scuro",
+	"pp_example": "es. {value}",
+	"pp_example_or": "es. {first} o {second}",
+	"pp_extra_wide": "Molto ampio",
+	"pp_font_size": "Dimensione del testo",
+	"pp_image_placeholder": "Indirizzo dell’immagine…",
+	"pp_inherited": "ereditato",
+	"pp_left": "Sinistra",
+	"pp_light": "Chiaro",
+	"pp_link_placeholder": "Indirizzo del link…",
+	"pp_margin": "Margine (margin)",
+	"pp_no_props": "Questo blocco non ha contenuti da impostare.",
+	"pp_none": "Nessuno",
+	"pp_normal": "Normale",
+	"pp_padding": "Spaziatura esatta (padding)",
+	"pp_radius": "Arrotondamento degli angoli",
+	"pp_right": "Destra",
+	"pp_spacing": "Spaziatura",
+	"pp_style": "Stile",
+	"pp_text_align": "Allineamento del testo",
+	"pp_text_color": "Colore del testo",
+	"pp_white": "Bianco",
+	"pp_wide": "Ampio",
+	"profile_account": "Il tuo account",
+	"profile_description": "Il tuo account e le tue preferenze",
+	"profile_email": "E-mail",
+	"profile_name": "Nome",
+	"profile_open_settings": "Apri le impostazioni dell’account",
+	"profile_role": "Ruolo su questo sito",
+	"profile_title": "Profilo",
+	"ps_home_hint": "Home page: servita alla radice del sito",
+	"ps_homepage": "Home page",
+	"ps_link": "Link",
+	"ps_noindex": "Nascondi ai motori",
+	"ps_noindex_label": "Nascondi la pagina ai motori di ricerca",
+	"ps_redirect_hint": "Pagina online: se il link cambia, quello vecchio reindirizzerà al nuovo.",
+	"ps_seo": "Motori di ricerca (SEO)",
+	"ps_seo_description": "Meta description",
+	"ps_seo_description_placeholder": "Riassunto mostrato sotto il titolo nei risultati di ricerca.",
+	"ps_seo_image": "Immagine di condivisione",
+	"ps_seo_image_placeholder": "URL dell’immagine (social network)",
+	"ps_seo_title": "Titolo SEO",
+	"ps_seo_title_placeholder": "Titolo mostrato in Google",
+	"ps_slug_placeholder": "chi-siamo",
+	"ps_title": "Titolo della pagina",
+	"ps_title_placeholder": "Es. Chi siamo",
+	"ps_type": "Tipo di pagina",
+	"ps_type_about": "Chi siamo",
+	"ps_type_contact": "Contatti",
+	"ps_type_hint": "Indica ai motori che cosa presenta la pagina (profilo di un artista, di un autore…).",
+	"ps_type_page": "Pagina",
+	"ps_type_person": "Profilo (persona)",
+	"ps_visibility": "Visibilità",
+	"ps_visibility_label": "Visibilità della pagina",
+	"pub_confirm_action": "Pubblica ora",
+	"pub_confirm_body": "Questo contenuto sarà subito visibile sul sito.",
+	"pub_confirm_editors": "Modificato da {names}",
+	"pub_confirm_title": "Pubblicare ora?",
+	"pub_later": "Pubblica più tardi",
+	"pub_schedule_action": "Programma",
+	"pub_schedule_body": "La pagina sarà pubblicata così com’è a quell’ora, entro cinque minuti. Fino ad allora puoi continuare a modificarla.",
+	"pub_schedule_label": "Data e ora di pubblicazione",
+	"pub_scheduled_for": "Pubblicazione programmata il {date}.",
+	"pub_unschedule": "Annulla la programmazione",
+	"role_admin": "Amministratore",
+	"role_author": "Autore",
+	"role_desc_admin": "Impostazioni, aspetto, utenti e chiavi API.",
+	"role_desc_author": "Scrive bozze e carica media.",
+	"role_desc_editor": "Pubblica ed elimina i contenuti, gestisce i menu.",
+	"role_desc_owner": "Tutto, compreso eliminare il sito o cederlo a un amministratore.",
+	"role_editor": "Editor",
+	"role_owner": "Proprietario",
+	"rte_alt_help": "Descrive l’immagine per i lettori di schermo e i motori di ricerca. Lascia vuoto se è decorativa.",
+	"rte_alt_label": "Testo alternativo dell’immagine",
+	"rte_apply": "Applica",
+	"rte_bold": "Grassetto",
+	"rte_bullets": "Elenco puntato",
+	"rte_characters": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} carattere",
+				"countPlural=other": "{count} caratteri"
+			}
+		}
+	],
+	"rte_code": "Codice",
+	"rte_code_block": "Blocco di codice",
+	"rte_heading": "Titolo {level}",
+	"rte_image": "Immagine",
+	"rte_insert": "Inserisci",
+	"rte_italic": "Corsivo",
+	"rte_link": "Link",
+	"rte_link_invalid": "Indirizzo non valido: usa https://, mailto:, tel: o un percorso del sito che inizia con /.",
+	"rte_link_label": "Indirizzo del link",
+	"rte_link_placeholder": "https://… o /pagina",
+	"rte_numbers": "Elenco numerato",
+	"rte_paragraph": "Paragrafo",
+	"rte_quote": "Citazione",
+	"rte_reading": "{count} min di lettura",
+	"rte_redo": "Ripeti",
+	"rte_rule": "Linea di separazione",
+	"rte_strike": "Barrato",
+	"rte_style": "Stile del paragrafo",
+	"rte_toolbar": "Formattazione",
+	"rte_underline": "Sottolineato",
+	"rte_undo": "Annulla",
+	"rte_unlink": "Rimuovi il link",
+	"rte_words": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} parola",
+				"countPlural=other": "{count} parole"
+			}
+		}
+	],
+	"sched_err_invalid": "Data di pubblicazione non valida.",
+	"sched_err_past": "Scegli una data almeno un minuto nel futuro.",
+	"sched_err_too_far": "La data non può superare un anno.",
+	"sec_action_required": "Intervento necessario",
+	"sec_browser": "Browser",
+	"sec_check_active": "(attiva)",
+	"sec_check_incomplete": "(da completare)",
+	"sec_code_embed": "oggetto incorporato",
+	"sec_code_event_handler": "attributo che esegue codice (onclick, onerror…)",
+	"sec_code_iframe": "frame <iframe> incorporato",
+	"sec_code_javascript_url": "link «javascript:»",
+	"sec_code_script": "tag <script>",
+	"sec_col_account": "Account",
+	"sec_col_attempts": "Tentativi",
+	"sec_col_country": "Paese",
+	"sec_col_date": "Data",
+	"sec_col_device": "Dispositivo",
+	"sec_col_event": "Evento",
+	"sec_col_ip": "Indirizzo IP",
+	"sec_col_last": "Ultimo",
+	"sec_col_origin_country": "Paese d’origine",
+	"sec_col_protection": "Protezione",
+	"sec_col_response": "Risposta",
+	"sec_col_target": "Indirizzo preso di mira",
+	"sec_col_type": "Tipo",
+	"sec_description": "Protezioni del sito, attacchi bloccati e registro degli accessi. Controllo automatico ogni ora.",
+	"sec_devices_title": "I miei dispositivi connessi",
+	"sec_err_revoke_unavailable": "Disconnessione impossibile: autenticazione non disponibile.",
+	"sec_err_scan_no_db": "Controllo impossibile: questa istanza non ha un database D1.",
+	"sec_ev_access_denied": "Azione rifiutata: ruolo insufficiente",
+	"sec_ev_account_created": "Account creato",
+	"sec_ev_alert_sent": "Avviso inviato via e-mail",
+	"sec_ev_api_key_created": "Chiave API creata",
+	"sec_ev_api_key_revoked": "Chiave API revocata",
+	"sec_ev_domain_changed": "Dominio del sito modificato",
+	"sec_ev_assistant_published": "Messa online da un assistente IA, con consenso",
+	"sec_ev_assistant_published_free": "Messa online da un assistente IA, senza consenso",
+	"sec_ev_assistant_deleted": "Eliminata definitivamente da un assistente IA, con consenso",
+	"sec_ev_assistant_autonomy_changed": "Impostazione delle pubblicazioni dell’assistente IA modificata",
+	"sec_ev_assistant_site_granted": "Sito aperto a un assistente IA",
+	"sec_ev_assistant_site_revoked": "Accesso di un assistente IA a un sito tolto",
+	"sec_ev_site_ownership_transferred": "Proprietà del sito trasferita",
+	"sec_ev_email_changed": "Indirizzo e-mail dell’account modificato",
+	"sec_ev_login_2fa_pending": "Password corretta, codice di verifica inviato",
+	"sec_ev_login_failed": "Password rifiutata",
+	"sec_ev_login_locked": "Accesso bloccato {minutes} minuti dopo {failures} errori",
+	"sec_ev_login_success": "Accesso riuscito",
+	"sec_ev_password_changed": "Password modificata",
+	"sec_ev_password_reset": "Password reimpostata via e-mail",
+	"sec_ev_rate_limited": "Troppi tentativi: richieste bloccate",
+	"sec_ev_sessions_revoked": "Dispositivi disconnessi",
+	"sec_ev_twofa_disabled": "Autenticazione a due fattori disattivata",
+	"sec_ev_twofa_enabled": "Autenticazione a due fattori attivata",
+	"sec_ev_twofa_failed": "Codice di verifica rifiutato",
+	"sec_ev_twofa_required": "Accesso negato: autenticazione a due fattori non ancora attivata",
+	"sec_ev_upload_refused": "File rifiutato al caricamento",
+	"sec_event_type_aria": "Tipo di evento",
+	"sec_f_account_detail": "Account {email}. Se non è voluto, cambia la password e disconnetti gli altri dispositivi.",
+	"sec_f_account_detail_from": "Account {email}, da {country}. Se non è voluto, cambia la password e disconnetti gli altri dispositivi.",
+	"sec_f_content_detail": "{kind} «{name}»: {pattern}. Se nessuno del team l’ha aggiunto, rimuovilo e cambia le password.",
+	"sec_f_content_title": "Codice trovato in un contenuto pubblicato",
+	"sec_f_domain_down_detail": [
+		{
+			"declarations": [
+				"input count",
+				"input reason",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} controllo di fila senza risposta ({reason}). Verifica il dominio presso il registrar e nella scheda Dominio.",
+				"countPlural=other": "{count} controlli di fila senza risposta ({reason}). Verifica il dominio presso il registrar e nella scheda Dominio."
+			}
+		}
+	],
+	"sec_f_domain_down_title": "Il sito non risponde più su {host}",
+	"sec_f_email_changed_title": "Indirizzo e-mail di un account cambiato",
+	"sec_f_expired": "{host} è scaduto",
+	"sec_f_expires_in": [
+		{
+			"declarations": [
+				"input count",
+				"input host",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{host} scade tra {count} giorno",
+				"countPlural=other": "{host} scade tra {count} giorni"
+			}
+		}
+	],
+	"sec_f_expires_today": "{host} scade oggi",
+	"sec_f_http_status": "risposta HTTP {status}",
+	"sec_f_login_spike_detail": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} errore dall’ultimo controllo. Il limitatore e il blocco per account li frenano; una password lunga resta la difesa migliore.",
+				"countPlural=other": "{count} errori dall’ultimo controllo. Il limitatore e il blocco per account li frenano; una password lunga resta la difesa migliore."
+			}
+		}
+	],
+	"sec_f_login_spike_detail_from": [
+		{
+			"declarations": [
+				"input count",
+				"input countries",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} errore dall’ultimo controllo, da {countries}. Il limitatore e il blocco per account li frenano; una password lunga resta la difesa migliore.",
+				"countPlural=other": "{count} errori dall’ultimo controllo, da {countries}. Il limitatore e il blocco per account li frenano; una password lunga resta la difesa migliore."
+			}
+		}
+	],
+	"sec_f_login_spike_title": "Raffica di tentativi di accesso",
+	"sec_f_media_detail": "«{name}» ({type}), caricato prima del controllo dei file. Eliminalo se non è legittimo.",
+	"sec_f_media_title": "File di un tipo non consentito nella libreria media",
+	"sec_f_mx_detail": "Prima: {before}. Ora: {after}. Se non è voluto, le e-mail del dominio non ti arrivano più.",
+	"sec_f_mx_title": "I server di posta (MX) sono cambiati",
+	"sec_f_new_country_detail": "{email} ha effettuato l’accesso da {country}, una prima volta per questo account. Se non sei stato tu, cambia la password.",
+	"sec_f_new_country_title": "Accesso da un nuovo paese",
+	"sec_f_new_key_detail": "«{name}», creata da {email}. Una chiave dà accesso ai contenuti senza password.",
+	"sec_f_new_key_title": "Nuova chiave API",
+	"sec_f_new_member_detail": "{email} (ruolo {role}). Verifica che questa aggiunta sia voluta.",
+	"sec_f_new_member_title": "Nuovo membro sul sito",
+	"sec_f_no2fa_detail": "{emails}: accesso all’amministrazione bloccato finché non è attivata.",
+	"sec_f_no2fa_title": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} account senza autenticazione a due fattori",
+				"countPlural=other": "{count} account senza autenticazione a due fattori"
+			}
+		}
+	],
+	"sec_f_none": "nessuno",
+	"sec_f_ns_detail": "{host} risponde con {found} invece di {expected}. Se nessuno l’ha voluto, rimetti quelli di Cloudflare presso il registrar: il sito e le e-mail ne dipendono.",
+	"sec_f_ns_title": "I name server del dominio sono cambiati",
+	"sec_f_renew": "Rinnovalo presso il registrar: alla scadenza, il sito e le e-mail si fermano.",
+	"sec_f_renew_at": "Rinnovalo presso {registrar}: alla scadenza, il sito e le e-mail si fermano.",
+	"sec_f_stale_key_detail": "«{name}» non è stata usata da più di {days} giorni: revocala se non serve più.",
+	"sec_f_stale_key_title": "Chiave API inutilizzata",
+	"sec_f_uploads_detail": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} caricamento rifiutato dall’ultimo controllo: forse qualcuno cerca di depositare un file trappola.",
+				"countPlural=other": "{count} caricamenti rifiutati dall’ultimo controllo: forse qualcuno cerca di depositare un file trappola."
+			}
+		}
+	],
+	"sec_f_uploads_title": "File rifiutati ripetutamente",
+	"sec_findings_none": "Nessun punto da verificare.",
+	"sec_findings_none_yet": "Avvia il controllo: rilegge i contenuti pubblicati, i membri, le chiavi API, i media e il registro.",
+	"sec_findings_title": "Rilievi dell’ultimo controllo",
+	"sec_firewall_none": "Nessun attacco nel periodo.",
+	"sec_firewall_setup": "Il firewall di Cloudflare filtra già il dominio prima che le richieste raggiungano il sito. Per mostrarne i dati qui, salva su questo sito un token Cloudflare in sola lettura ({token}, permesso «Zone Analytics: lettura») e l’identificativo del dominio ({zone}).",
+	"sec_fw_action_block": "Bloccata",
+	"sec_fw_action_challenge": "Sfida imposta",
+	"sec_fw_action_connection_close": "Connessione interrotta",
+	"sec_fw_action_js_challenge": "Sfida JavaScript",
+	"sec_fw_action_log": "Segnalata",
+	"sec_fw_action_managed_challenge": "Bot messo alla prova",
+	"sec_fw_query_refused": "Cloudflare ha rifiutato la richiesta: verifica il token e l’identificativo di zona.",
+	"sec_fw_src_asn": "Blocco per rete",
+	"sec_fw_src_bic": "Controllo del browser",
+	"sec_fw_src_bot_fight": "Caccia ai bot (Bot Fight Mode)",
+	"sec_fw_src_bot_management": "Gestione dei bot",
+	"sec_fw_src_country": "Blocco per paese",
+	"sec_fw_src_custom": "Regole personalizzate",
+	"sec_fw_src_ddos": "Protezione dal denial of service",
+	"sec_fw_src_hotlink": "Protezione delle immagini",
+	"sec_fw_src_ip": "Blocco per indirizzo IP",
+	"sec_fw_src_lockdown": "Accesso limitato",
+	"sec_fw_src_managed": "Regole anti-vulnerabilità Cloudflare",
+	"sec_fw_src_ratelimit": "Limitatore di richieste",
+	"sec_fw_src_security_level": "Livello di sicurezza",
+	"sec_fw_src_ua_block": "Blocco per browser",
+	"sec_fw_src_waf": "Firewall applicativo",
+	"sec_fw_status": "Cloudflare ha risposto {status}.",
+	"sec_fw_token_refused": "Token Cloudflare rifiutato: verifica che abbia il permesso «Zone Analytics: lettura» su questo dominio.",
+	"sec_fw_zone_not_found": "Dominio non trovato per questo token Cloudflare.",
+	"sec_group_access": "Accesso",
+	"sec_group_account": "Account",
+	"sec_group_alerts": "Avvisi",
+	"sec_group_all": "Tutto",
+	"sec_group_files": "File",
+	"sec_group_login": "Accessi",
+	"sec_journal": "Registro",
+	"sec_journal_capped": "Sono mostrati solo i 500 eventi più recenti.",
+	"sec_journal_none": "Nessun evento nel periodo.",
+	"sec_journal_retention": "Il registro è conservato 6 mesi, poi cancellato automaticamente.",
+	"sec_kind_artwork": "Opera",
+	"sec_kind_collection_item": "Scheda di raccolta",
+	"sec_kind_menu": "Menu",
+	"sec_kind_page": "Pagina",
+	"sec_kind_post": "Articolo",
+	"sec_kpi_bursts": "Raffiche bloccate",
+	"sec_kpi_firewall": "Attacchi bloccati da Cloudflare",
+	"sec_kpi_probes": "Sondaggi di bot interrotti",
+	"sec_kpi_refused_files": "File e azioni rifiutati",
+	"sec_kpi_refused_logins": "Accessi rifiutati",
+	"sec_kpis_aria": "Dati del periodo",
+	"sec_last_days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Ultimo {count} giorno",
+				"countPlural=other": "Ultimi {count} giorni"
+			}
+		}
+	],
+	"sec_last_scan": "Ultimo controllo il {date}.",
+	"sec_last_scan_manual": "Ultimo controllo il {date} (avviato a mano).",
+	"sec_level_critical": "Urgente",
+	"sec_level_info": "Info",
+	"sec_level_warning": "Da verificare",
+	"sec_no_db": "Questa istanza non ha un database D1: il registro e i controlli di sicurezza non possono essere salvati.",
+	"sec_no_scan": "Nessun controllo per ora.",
+	"sec_others_revoked": "Gli altri dispositivi sono disconnessi.",
+	"sec_p_alerts": "Avvisi via e-mail",
+	"sec_p_alerts_missing": "Invio di e-mail non configurato: i rilievi restano visibili solo qui.",
+	"sec_p_alerts_ok": "Il proprietario viene avvisato di ogni punto da verificare, al massimo una volta al giorno per punto.",
+	"sec_p_api_keys": "Chiavi API",
+	"sec_p_api_keys_active": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} chiave attiva, conservata solo come impronta.",
+				"countPlural=other": "{count} chiavi attive, conservate solo come impronta."
+			}
+		}
+	],
+	"sec_p_api_keys_none": "Nessuna chiave attiva.",
+	"sec_p_firewall": "Firewall Cloudflare",
+	"sec_p_firewall_linked": "Collegato: gli attacchi bloccati prima del sito sono mostrati più in basso.",
+	"sec_p_firewall_unlinked": "Il firewall protegge il dominio, ma i suoi dati non sono ancora collegati a questa scheda.",
+	"sec_p_https": "Connessione cifrata e intestazioni di sicurezza",
+	"sec_p_https_local": "Indirizzo locale senza HTTPS: online, l’HTTPS è imposto.",
+	"sec_p_https_ok": "HTTPS imposto (HSTS), pagina impossibile da intrappolare in un frame, tipi di file non indovinati dal browser.",
+	"sec_p_limiter": "Limitatore di tentativi",
+	"sec_p_limiter_detail": "{perMinute} tentativi al minuto per indirizzo IP; un account viene bloccato {minutes} minuti dopo {failures} errori, da qualunque parte arrivino.",
+	"sec_p_nocode": "Nessun codice eseguibile sul server",
+	"sec_p_nocode_detail": "Niente PHP, nessun database esposto, nessuna estensione di terzi eseguita: le vulnerabilità che colpiscono WordPress qui non hanno nulla da attaccare.",
+	"sec_p_scan": "Controllo automatico",
+	"sec_p_scan_fresh": "Ogni ora: contenuti pubblicati, membri, chiavi API, media e registro.",
+	"sec_p_scan_pending": "Non ancora avviato: gira ogni ora una volta online il sito, o su richiesta.",
+	"sec_p_scan_stale": "L’ultimo controllo risale a più di {hours} ore fa: l’attivazione oraria non gira.",
+	"sec_p_signup": "Iscrizioni",
+	"sec_p_signup_mono": "Chiuse: esiste solo l’account creato all’installazione, gli altri arrivano su invito.",
+	"sec_p_signup_multi": "Ogni sito dà accesso solo ai suoi membri.",
+	"sec_p_turnstile": "Anti-bot dei moduli (Turnstile)",
+	"sec_p_turnstile_missing": "Non configurato: i moduli pubblici non verificano che a inviarli sia un essere umano.",
+	"sec_p_turnstile_ok": "Moduli pubblici e password dimenticata verificati da Cloudflare.",
+	"sec_p_twofa": "Autenticazione a due fattori",
+	"sec_p_twofa_detail": [
+		{
+			"declarations": [
+				"input count",
+				"input total",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} account su {total} protetto. Obbligatoria, verificata dal server prima di ogni accesso all’amministrazione.",
+				"countPlural=other": "{count} account su {total} protetti. Obbligatoria, verificata dal server prima di ogni accesso all’amministrazione."
+			}
+		}
+	],
+	"sec_p_uploads": "File caricati",
+	"sec_p_uploads_detail": "Tipo reale verificato al caricamento (immagini, video, PDF); i media sono serviti senza poter eseguire codice.",
+	"sec_p_version": "Versione di LightFrame",
+	"sec_p_version_behind": "{installed} installata, {latest} disponibile (scheda Aggiornamenti).",
+	"sec_p_version_current": "{version}, la più recente.",
+	"sec_p_version_outside": "{version}, fuori dalla flotta: aggiornamenti da installare da sé.",
+	"sec_p_version_unknown": "{version}: impossibile verificare l’ultima versione per ora.",
+	"sec_period": "Periodo",
+	"sec_points_to_check": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} punto da verificare",
+				"countPlural=other": "{count} punti da verificare"
+			}
+		}
+	],
+	"sec_probe_php": "Script PHP e strumenti di amministrazione",
+	"sec_probe_scanner": "Altri scanner di vulnerabilità",
+	"sec_probe_secrets": "File segreti (.env, .git, backup)",
+	"sec_probe_wordpress": "Vulnerabilità WordPress",
+	"sec_probes_none": "Nessun sondaggio nel periodo.",
+	"sec_probes_text": "Dei bot provano di continuo indirizzi di vulnerabilità note (WordPress, PHP, file segreti). Qui non esistono: ogni tentativo riceve una risposta vuota, senza rivelare nulla del sito.",
+	"sec_probes_title": "Sondaggi dei bot",
+	"sec_protected_incomplete": "Sito protetto, impostazioni da completare",
+	"sec_protected_ok": "Sito protetto, niente da segnalare",
+	"sec_protections": "Protezioni",
+	"sec_protections_active": [
+		{
+			"declarations": [
+				"input count",
+				"input total",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} protezione attiva su {total}.",
+				"countPlural=other": "{count} protezioni attive su {total}."
+			}
+		}
+	],
+	"sec_range_6m": "6 mesi",
+	"sec_range_days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} giorno",
+				"countPlural=other": "{count} giorni"
+			}
+		}
+	],
+	"sec_recent": "I più recenti",
+	"sec_revoke_others": "Disconnetti gli altri dispositivi",
+	"sec_run_scan": "Avvia il controllo",
+	"sec_scan_done": "Controllo terminato: i rilievi qui sotto sono aggiornati.",
+	"sec_scanning": "Controllo in corso…",
+	"sec_session_text": "{ip}, ultima attività il {date}",
+	"sec_state_aria": "Stato della sicurezza",
+	"sec_this_device": "Questo dispositivo",
+	"sec_truncated": "Più di {count} eventi: vengono contati solo i più recenti.",
+	"sec_unknown_account": "sconosciuto",
+	"sec_unknown_address": "Indirizzo sconosciuto",
+	"sec_unknown_device": "Dispositivo sconosciuto",
+	"seo_add": "Aggiungi",
+	"seo_audit_empty": "Nessuna pagina né opera online per ora.",
+	"seo_audit_lead": "Ogni pagina online viene letta come da un motore di ricerca: titolo, descrizione, titolo principale, testi alternativi, immagine di condivisione, quantità di testo e duplicati tra pagine.",
+	"seo_audit_title": "Verifica delle pagine",
+	"seo_audit_truncated": "Vengono verificati i primi {count} indirizzi.",
+	"seo_audit_unavailable": "La verifica legge le pagine all’indirizzo del sito: è disponibile sull’istanza che serve questo sito alla radice del suo dominio.",
+	"seo_auto": "Automatico",
+	"seo_c_alt_missing": [
+		{
+			"declarations": [
+				"input count",
+				"input total",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} immagine su {total} senza testo alternativo.",
+				"countPlural=other": "{count} immagini su {total} senza testo alternativo."
+			}
+		}
+	],
+	"seo_c_alt_ok": "Tutte le immagini hanno un testo alternativo.",
+	"seo_c_description_long": "Descrizione di {count} caratteri: tagliata dopo {max}.",
+	"seo_c_description_ok": "Descrizione di {count} caratteri.",
+	"seo_c_description_short": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Descrizione corta ({count} carattere).",
+				"countPlural=other": "Descrizione corta ({count} caratteri)."
+			}
+		}
+	],
+	"seo_c_indexable": "Pagina aperta ai motori di ricerca.",
+	"seo_c_many_h1": "{count} titoli principali (H1): ne basta uno, gli altri in H2.",
+	"seo_c_no_description": "Nessuna descrizione: Google sceglierà da sé un estratto della pagina.",
+	"seo_c_no_h1": "Nessun titolo principale (H1) nella pagina.",
+	"seo_c_no_og": "Nessuna immagine di condivisione: i social mostreranno un link senza immagine.",
+	"seo_c_no_title": "Nessun titolo.",
+	"seo_c_noindex": "Pagina esclusa dai motori di ricerca (noindex).",
+	"seo_c_og_ok": "Immagine di condivisione definita.",
+	"seo_c_one_h1": "Un titolo principale (H1).",
+	"seo_c_same_description": "Stessa descrizione di: {pages}.",
+	"seo_c_same_title": "Stesso titolo di: {pages}.",
+	"seo_c_thin": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Poco testo ({count} parola): i motori hanno poco da leggere.",
+				"countPlural=other": "Poco testo ({count} parole): i motori hanno poco da leggere."
+			}
+		}
+	],
+	"seo_c_title_long": "Titolo di {count} caratteri: Google lo taglierà verso {max}.",
+	"seo_c_title_ok": "Titolo di {count} caratteri.",
+	"seo_c_title_short": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Titolo molto corto ({count} carattere).",
+				"countPlural=other": "Titolo molto corto ({count} caratteri)."
+			}
+		}
+	],
+	"seo_c_words": "{count} parole di contenuto.",
+	"seo_clean": "{count} senza osservazioni",
+	"seo_delete_redirect": "Elimina il reindirizzamento {path}",
+	"seo_description": "Ciò che vedono Google e gli altri motori: pagine verificate, vecchi indirizzi reindirizzati, indicizzazione.",
+	"seo_dismiss": "Ignora",
+	"seo_dismiss_path": "Ignora {path}",
+	"seo_err_from_long": "Il vecchio indirizzo è troppo lungo.",
+	"seo_err_loop": "Questo reindirizzamento creerebbe un ciclo con un reindirizzamento esistente.",
+	"seo_err_path_slash": "Il percorso deve iniziare con «/».",
+	"seo_err_reserved": "Questo indirizzo è riservato da LightFrame e non può essere reindirizzato.",
+	"seo_err_same": "Il vecchio indirizzo e la destinazione sono identici.",
+	"seo_err_target": "La destinazione deve essere un percorso («/…») o un indirizzo «https://…».",
+	"seo_err_to_long": "La destinazione è troppo lunga.",
+	"seo_fix": "{count} da correggere",
+	"seo_improve": "{count} da migliorare",
+	"seo_indexing_lead": "La mappa del sito e il file robots.txt sono generati automaticamente dalle pagine e dalle opere online. Le pagine escluse (noindex) e le bozze non compaiono.",
+	"seo_indexnow_failed": "Invio impossibile: IndexNow è disattivato o il sito gira su un dominio locale.",
+	"seo_indexnow_text": "Avvisa Bing, Yandex, Seznam e Naver non appena una pagina o un’opera viene pubblicata, modificata o ritirata, invece di attendere il loro prossimo passaggio. Google non usa IndexNow: legge la mappa del sito.",
+	"seo_key_file": "File della chiave",
+	"seo_last_sent": "Ultimo invio",
+	"seo_last_sent_value": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"input status",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{date}, {count} indirizzo, {status}",
+				"countPlural=other": "{date}, {count} indirizzi, {status}"
+			}
+		}
+	],
+	"seo_level_error": "Bloccante:",
+	"seo_level_ok": "Corretto:",
+	"seo_level_warning": "Da migliorare:",
+	"seo_manual": "Manuale",
+	"seo_never_sent": "nessuno per ora",
+	"seo_new_address": "Nuovo indirizzo",
+	"seo_no_db": "Questa istanza non ha un database D1: la SEO del sito non è gestibile qui.",
+	"seo_no_visits": "Nessuna visita per ora",
+	"seo_notfound_empty": "Nessun indirizzo non trovato rilevato.",
+	"seo_notfound_hits": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} richiesta, l’ultima il {date}",
+				"countPlural=other": "{count} richieste, l’ultima il {date}"
+			}
+		}
+	],
+	"seo_notfound_hits_from": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"input referrer",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} richiesta, l’ultima il {date}, da {referrer}",
+				"countPlural=other": "{count} richieste, l’ultima il {date}, da {referrer}"
+			}
+		}
+	],
+	"seo_notfound_lead": "Gli indirizzi del sito richiesti negli ultimi 90 giorni che non esistono: vecchio link, errore di battitura, pagina eliminata. Reindirizzare quelli che ricevono visite evita di perdere questi visitatori e il posizionamento acquisito. I bot che cercano vulnerabilità (WordPress, PHP) sono ignorati.",
+	"seo_old_address": "Vecchio indirizzo",
+	"seo_page_status": "La pagina risponde {status}.",
+	"seo_pages_more": [
+		{
+			"declarations": [
+				"input count",
+				"input shown",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{shown} e {count} altra pagina",
+				"countPlural=other": "{shown} e altre {count} pagine"
+			}
+		}
+	],
+	"seo_permanent": "Definitivo (301)",
+	"seo_ph_new": "/nuova-pagina o https://…",
+	"seo_ph_old": "/vecchia-pagina",
+	"seo_redirect_action": "Reindirizza",
+	"seo_redirect_hits": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} visita, l’ultima il {date}",
+				"countPlural=other": "{count} visite, l’ultima il {date}"
+			}
+		}
+	],
+	"seo_redirect_refused": "Reindirizzamento rifiutato.",
+	"seo_redirects_empty": "Nessun reindirizzamento per ora.",
+	"seo_redirects_lead": "Quando l’indirizzo di una pagina o di un’opera online cambia, il vecchio rimanda automaticamente al nuovo (301). Un reindirizzamento si applica solo agli indirizzi che non esistono più: una pagina pubblicata ha sempre la priorità.",
+	"seo_redirects_readonly": "Solo gli editor e gli amministratori del sito possono modificare i reindirizzamenti.",
+	"seo_rerun": "Rilancia",
+	"seo_robots": "Istruzioni per i robot",
+	"seo_run": "Avvia la verifica",
+	"seo_send_all": "Invia tutto il sito ora",
+	"seo_sent": [
+		{
+			"declarations": [
+				"input count",
+				"input status",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} indirizzo inviato: {status}.",
+				"countPlural=other": "{count} indirizzi inviati: {status}."
+			}
+		}
+	],
+	"seo_sitemap": "Mappa del sito",
+	"seo_st_0": "il motore non ha risposto",
+	"seo_st_200": "ricevuto",
+	"seo_st_202": "ricevuto, verifica della chiave in corso",
+	"seo_st_400": "richiesta rifiutata",
+	"seo_st_403": "chiave rifiutata: il file della chiave non è leggibile sul dominio",
+	"seo_st_422": "indirizzi rifiutati: non corrispondono al dominio",
+	"seo_st_429": "troppi invii, riprova più tardi",
+	"seo_st_other": "risposta {status}",
+	"seo_tab_audit": "Verifica",
+	"seo_tab_indexing": "Indicizzazione",
+	"seo_tab_notfound": "Indirizzi non trovati",
+	"seo_tab_redirects": "Reindirizzamenti",
+	"seo_temporary": "Temporaneo (302)",
+	"seo_type": "Tipo",
+	"seo_unreadable": "Pagina illeggibile.",
+	"seo_view_page": "Vedi la pagina",
+	"set_ai": "Rifiuta l’addestramento delle IA",
+	"set_ai_help": "Aggiunge {code} al robots.txt e blocca i robot di addestramento (GPTBot, ClaudeBot, Google-Extended…). Google e Bing continuano a indicizzare il sito.",
+	"set_back_to_staging": "Torna in preparazione",
+	"set_chars": "{count} su {max} caratteri consigliati",
+	"set_comments": "Commenti sotto gli articoli",
+	"set_comments_help": "I visitatori lasciano un commento con nome ed e-mail. Nulla viene mostrato prima della tua approvazione, in Commenti.",
+	"set_date_format": "Formato della data",
+	"set_date_iso": "Internazionale",
+	"set_date_long": "Per esteso",
+	"set_date_short": "Cifre",
+	"set_description": "Informazioni del sito, home page, date e SEO predefinita.",
+	"set_err_date_style": "Formato della data sconosciuto.",
+	"set_err_homepage": "Questa pagina non può essere la home page: deve essere pubblicata.",
+	"set_err_image": "{label}: scegli un’immagine dalla libreria media o un indirizzo https.",
+	"set_err_inquiry_email": "Indirizzo e-mail delle richieste non valido.",
+	"set_err_language": "Lingua del sito sconosciuta.",
+	"set_err_name_long": "Il nome del sito supera {max} caratteri.",
+	"set_err_name_required": "Il nome del sito è obbligatorio.",
+	"set_err_needs_d1": "Le impostazioni richiedono il database D1.",
+	"set_err_posts": "Il numero di articoli per pagina deve essere compreso tra {min} e {max}.",
+	"set_err_status": "Stato del sito sconosciuto.",
+	"set_err_tagline_long": "Lo slogan supera {max} caratteri.",
+	"set_err_timezone": "Fuso orario sconosciuto.",
+	"set_go_live": "Metti online",
+	"set_homepage": "Home page",
+	"set_homepage_help": "Sono proposte solo le pagine pubblicate.",
+	"set_icon": "Icona del sito",
+	"set_icon_help": "Immagine quadrata, consigliati 512 × 512 pixel. Mostrata nella scheda del browser e nella schermata home dei telefoni.",
+	"set_inquiry_email": "Indirizzo che riceve le richieste",
+	"set_inquiry_help": "I messaggi del modulo di contatto vengono inviati lì. Vuoto: l’indirizzo definito all’installazione del sito.",
+	"set_inquiry_ph": "contatti@esempio.it",
+	"set_language": "Lingua del sito",
+	"set_language_help": "Dichiarata ai motori di ricerca e ai lettori di schermo.",
+	"set_languages": "Altre lingue del sito",
+	"set_languages_help": "Il sito viene tradotto automaticamente in queste lingue e servito sotto /en/, /de/… La lingua principale mantiene i suoi indirizzi.",
+	"set_name": "Nome del sito",
+	"set_name_help": "Mostrato nella scheda del browser e nei risultati di ricerca.",
+	"set_no_homepage": "Nessuna home page",
+	"set_pick_media": "Scegli dai media",
+	"set_posts_help": "Numero di articoli in ogni pagina dell’elenco del blog.",
+	"set_posts_per_page": "Articoli per pagina",
+	"set_reading": "Lettura",
+	"set_saved": "Impostazioni salvate.",
+	"set_seo": "SEO predefinita",
+	"set_seo_desc": "Descrizione",
+	"set_seo_text": "Usata dalle pagine che non hanno un proprio titolo, descrizione o immagine.",
+	"set_serp_aria": "Anteprima in Google",
+	"set_serp_empty": "Nessuna descrizione: Google ne sceglierà una dalla pagina.",
+	"set_share_help": "Mostrata quando il sito viene condiviso sui social network. Consigliati 1200 × 630 pixel.",
+	"set_share_image": "Immagine di condivisione",
+	"set_status_live": "Online",
+	"set_status_live_help": "Google, Bing e gli altri motori possono indicizzare le pagine pubblicate.",
+	"set_status_live_tag": "Visibile ai motori di ricerca",
+	"set_status_staging": "In preparazione",
+	"set_status_staging_help": "I visitatori possono aprire il sito, ma ai motori di ricerca viene chiesto di non indicizzarlo: ogni pagina è contrassegnata «noindex» e la mappa del sito è vuota. Mettilo online quando è pronto per essere trovato.",
+	"set_status_staging_tag": "Nascosto ai motori di ricerca",
+	"set_status_title": "Stato del sito",
+	"set_tagline": "Slogan",
+	"set_tagline_help": "Mostrato nel piè di pagina del sito.",
+	"set_timezone": "Fuso orario",
+	"set_timezone_help": "Per la data degli articoli mostrata sul sito.",
+	"set_went_live": "Sito online: i motori di ricerca possono indicizzarlo.",
+	"set_went_staging": "Sito di nuovo in preparazione: è nascosto ai motori di ricerca.",
+	"setup_back": "Indietro",
+	"setup_create_failed": "Impossibile creare il sito.",
+	"setup_create_open": "Crea e apri l’editor",
+	"setup_creating": "Creazione…",
+	"setup_err_name": "Inserisci un nome per il sito.",
+	"setup_first_lead": "Nome, indirizzo e tema di partenza. Tutto resta modificabile in seguito.",
+	"setup_first_site": "Il tuo primo sito",
+	"setup_go_dashboard": "Vai alla bacheca",
+	"setup_lead": "Creiamo il tuo sito in due minuti.",
+	"setup_name_ph": "es. Studio Lumière",
+	"setup_p_dark": "Scuro",
+	"setup_p_gallery": "Galleria (editoriale)",
+	"setup_p_minimal": "Minimal chiaro",
+	"setup_ready": "Il tuo spazio è pronto.",
+	"setup_sign_in": "Accedi",
+	"setup_sign_in_first": "Accedi per iniziare.",
+	"setup_slug": "Indirizzo (slug)",
+	"setup_start": "Inizia",
+	"setup_theme": "Tema",
+	"setup_title": "Benvenuto",
+	"setup_welcome": "Benvenuto.",
+	"shop_add_image": "Aggiungi",
+	"shop_address": "Indirizzo di spedizione",
+	"shop_connected": "Collegato",
+	"shop_countries": "Paesi di spedizione (codici ISO)",
+	"shop_currency": "Valuta",
+	"shop_customer": "Cliente",
+	"shop_delete": "Elimina il prodotto",
+	"shop_delete_confirm": "Eliminare questo prodotto? Gli ordini passati lo conservano nel riepilogo.",
+	"shop_description": "Descrizione",
+	"shop_disconnect": "Scollega",
+	"shop_edit_product": "Modifica il prodotto",
+	"shop_err_countries": "Paesi non validi: codici di due lettere separati da virgole (FR, BE).",
+	"shop_err_email": "Indirizzo e-mail non valido.",
+	"shop_err_file": "Scegli un file.",
+	"shop_err_file_size": "File troppo grande (massimo 25 MB).",
+	"shop_err_paypal": "ID o segreto PayPal non validi.",
+	"shop_err_price": "Importo non valido (es. 49,90).",
+	"shop_err_save": "Salvataggio non riuscito.",
+	"shop_err_slug": "Indirizzo non valido: lettere minuscole, cifre e trattini.",
+	"shop_err_slug_taken": "Un altro prodotto usa già questo indirizzo.",
+	"shop_err_stock": "Scorte non valide.",
+	"shop_err_stripe": "Chiave Stripe non valida (sk_… o rk_…).",
+	"shop_err_title": "Titolo obbligatorio.",
+	"shop_err_vat": "Aliquota IVA non valida.",
+	"shop_err_webhook": "Segreto del webhook non valido (whsec_…).",
+	"shop_file": "File in vendita",
+	"shop_file_help": "Consegnato dopo il pagamento tramite un link personale valido 7 giorni, 5 download. Mai accessibile pubblicamente. Massimo 25 MB.",
+	"shop_file_missing": "file mancante",
+	"shop_file_remove": "Rimuovi il file",
+	"shop_file_saved": "File salvato",
+	"shop_file_upload": "Carica il file",
+	"shop_free_shipping": "Spedizione gratuita da (IVA inclusa)",
+	"shop_images": "Immagini",
+	"shop_kind": "Tipo",
+	"shop_kind_digital": "Digitale (scaricato)",
+	"shop_kind_physical": "Fisico (spedito)",
+	"shop_mark_cancelled": "Annulla l’ordine",
+	"shop_mark_refunded": "Segna come rimborsato",
+	"shop_mark_shipped": "Segna come spedito",
+	"shop_nav_orders": "Ordini",
+	"shop_nav_products": "Prodotti",
+	"shop_nav_settings": "Impostazioni del negozio",
+	"shop_new_product": "Nuovo prodotto",
+	"shop_notify_email": "E-mail per i nuovi ordini",
+	"shop_notify_owner": "Quella del proprietario",
+	"shop_order_cancelled": "Annullato",
+	"shop_order_paid": "Pagato",
+	"shop_order_pending": "In attesa di pagamento",
+	"shop_order_refunded": "Rimborsato",
+	"shop_order_shipped": "Spedito",
+	"shop_order_title": "Ordine n. {number}",
+	"shop_orders_description": "Ordini effettuati nel negozio",
+	"shop_orders_empty": "Ancora nessun ordine.",
+	"shop_paid_on": "pagato il {date}",
+	"shop_payment": "Pagamento",
+	"shop_paypal_client": "ID client PayPal",
+	"shop_paypal_help": "In PayPal Developer > Apps & Credentials, crea un’app e copia ID e segreto. Inizia in test, poi passa al reale con le chiavi reali.",
+	"shop_paypal_live": "Reale",
+	"shop_paypal_mode": "Modalità",
+	"shop_paypal_sandbox": "Test (sandbox)",
+	"shop_paypal_secret": "Segreto PayPal",
+	"shop_price": "Prezzo IVA inclusa ({currency})",
+	"shop_price_help": "Il prezzo inserito è quello pagato dal cliente, IVA inclusa; l’IVA è calcolata dall’aliquota. Un prodotto digitale si vende a unità.",
+	"shop_products_description": "Prodotti in vendita su /shop",
+	"shop_products_empty": "Nessun prodotto. Crea il primo per aprire il negozio.",
+	"shop_refund_help": "Il rimborso vero e proprio si fa in Stripe o PayPal; questo stato lo annota qui.",
+	"shop_resend": "Invia di nuovo la conferma al cliente",
+	"shop_resend_help": "Con nuovi link per il download, validi 7 giorni; i precedenti non funzionano più.",
+	"shop_resent": "Conferma inviata di nuovo",
+	"shop_save": "Salva",
+	"shop_saved": "Prodotto salvato",
+	"shop_settings_description": "Valuta, spedizione e metodi di pagamento",
+	"shop_settings_sales": "Vendite",
+	"shop_settings_saved": "Impostazioni salvate",
+	"shop_shipping_fee": "Spese di spedizione IVA inclusa",
+	"shop_shipping_line": "Spedizione",
+	"shop_slug_auto": "Creato dal titolo",
+	"shop_status_published": "In vendita",
+	"shop_stock": "Scorte (vuoto: illimitate)",
+	"shop_stripe_help": "In Stripe > Sviluppatori > Webhook, aggiungi l’indirizzo {url} con gli eventi checkout.session.completed e checkout.session.async_payment_succeeded, poi incolla qui il segreto (whsec_…). Basta una chiave limitata (rk_…) se può creare sessioni Checkout.",
+	"shop_stripe_secret": "Chiave segreta Stripe",
+	"shop_stripe_webhook": "Segreto del webhook Stripe",
+	"shop_total": "Totale",
+	"shop_vat": "IVA (%)",
+	"shop_vat_help": "I prezzi IVA inclusa si inseriscono per prodotto con la loro aliquota: lo stesso calcolo vale per Stripe e PayPal. Per le vendite a distanza oltre la soglia UE, verifica i tuoi obblighi (sportello OSS).",
+	"shop_vat_included": "di cui IVA {amount}",
+	"smtp_description": "Server di invio delle e-mail dell’istanza: codici di accesso, inviti, richieste, commenti, avvisi",
+	"smtp_err_from": "Indirizzo del mittente non valido.",
+	"smtp_err_host": "Nome del server non valido (es. smtp.esempio.it).",
+	"smtp_err_password": "Password obbligatoria.",
+	"smtp_err_port": "Porta non valida.",
+	"smtp_err_port25": "La porta 25 è bloccata da Cloudflare: usa 587 (STARTTLS) o 465 (TLS).",
+	"smtp_err_secret": "Secret dell’istanza assente o troppo corto: la password non può essere cifrata.",
+	"smtp_err_username": "Nome utente obbligatorio.",
+	"smtp_from_email": "Indirizzo del mittente",
+	"smtp_from_name": "Nome del mittente",
+	"smtp_help": "Porta 587 con STARTTLS o 465 con TLS; la porta 25 è bloccata da Cloudflare. La password è cifrata con il secret dell’istanza e non viene più mostrata. L’indirizzo del mittente deve essere autorizzato dal tuo provider (SPF, DKIM).",
+	"smtp_host": "Server SMTP",
+	"smtp_password": "Password",
+	"smtp_password_kept": "Invariata se vuota",
+	"smtp_port": "Porta",
+	"smtp_remove": "Rimuovi il server SMTP",
+	"smtp_remove_confirm": "Rimuovere il server SMTP? Le e-mail torneranno a passare da Resend se configurato, altrimenti non partiranno più.",
+	"smtp_removed": "Server SMTP rimosso",
+	"smtp_save": "Salva",
+	"smtp_saved": "Server SMTP salvato",
+	"smtp_security": "Sicurezza",
+	"smtp_status_none": "Nessun mezzo di invio: né server SMTP né Resend. Codici di accesso, inviti e avvisi non partono.",
+	"smtp_status_resend": "Le e-mail partono tramite Resend (secret RESEND_API_KEY). Un server SMTP impostato qui avrebbe la precedenza.",
+	"smtp_status_smtp": "Le e-mail partono dal tuo server SMTP ({host}).",
+	"smtp_test": "Inviami un’e-mail di prova",
+	"smtp_test_failed": "L’invio non è riuscito.",
+	"smtp_test_sent": "E-mail di prova inviata a {email}",
+	"smtp_title": "E-mail",
+	"smtp_username": "Nome utente",
+	"sp_checks": "Punti da verificare",
+	"sp_google": "Anteprima Google",
+	"sp_no_description": "Senza descrizione, Google sceglie da solo un estratto della pagina.",
+	"sp_no_image": "Nessuna immagine di condivisione",
+	"sp_read_failed": "Impossibile leggere la pagina.",
+	"sp_reload": "Rileggi la pagina",
+	"sp_share": "Anteprima di condivisione",
+	"sp_stale": "Titoli, immagini e testo: secondo l’ultima versione salvata.",
+	"sp_unverified": "Contenuto non verificato: {reason}",
+	"spb_all_live": "Stili e menu: è tutto online.",
+	"spb_menu": "menu «{name}»",
+	"spb_pending": "Non ancora online: {items}.",
+	"spb_publish": "Pubblica",
+	"spb_publish_failed": "La pubblicazione non è riuscita.",
+	"spb_published": "Stili e menu pubblicati",
+	"spb_read_failed": "Impossibile leggere lo stato di pubblicazione.",
+	"spb_styles": "stili",
+	"spb_unpublished": "Modifiche non pubblicate",
+	"speed_analyze": "Analizza",
+	"speed_analyzed_at": "Analizzata il {date}",
+	"speed_analyzing": "Analisi in corso…",
+	"speed_cat_accessibility": "Accessibilità",
+	"speed_cat_best_practices": "Best practice",
+	"speed_cat_performance": "Prestazioni",
+	"speed_cat_seo": "SEO",
+	"speed_chart_aria": "Punteggio di prestazioni a ogni analisi",
+	"speed_chart_empty": "Il grafico appare dopo due analisi di questa pagina.",
+	"speed_description": "Punteggi Google PageSpeed delle tue pagine pubblicate e velocità percepita dai visitatori. Un’indicazione, mai un blocco.",
+	"speed_device": "Dispositivo",
+	"speed_err_failed": "Analisi non riuscita.",
+	"speed_err_incomplete": "Risposta di Google incompleta: rilancia l’analisi.",
+	"speed_err_key": "Google rifiuta la chiave PageSpeed: verifica PAGESPEED_API_KEY e che l’API PageSpeed Insights sia attivata.",
+	"speed_err_not_enabled": "L’analisi non è attivata su questa istanza.",
+	"speed_err_not_published": "Questa pagina non è pubblicata.",
+	"speed_err_offline": "Google PageSpeed non è raggiungibile al momento.",
+	"speed_err_public_only": "Google può analizzare solo il sito pubblicato sul suo dominio pubblico.",
+	"speed_err_quota": "Quota Google raggiunta per oggi. Riprova domani.",
+	"speed_err_status": "Analisi non riuscita (Google ha risposto {status}).",
+	"speed_err_timeout": "Google ha impiegato troppo tempo a rispondere. Rilancia l’analisi.",
+	"speed_err_unreachable": "Google non è riuscito a caricare la pagina. Verifica che sia online e accessibile pubblicamente.",
+	"speed_footnote": "I punteggi Google provengono da una simulazione in laboratorio; la scheda qui sopra misura i visitatori reali degli ultimi {days} giorni. È quella che Google usa per il posizionamento.",
+	"speed_full_report": "Rapporto completo su PageSpeed",
+	"speed_kib": "{value} KiB",
+	"speed_load_metrics": "Misurazioni del caricamento",
+	"speed_local_origin": "Google può analizzare solo il sito pubblicato al suo indirizzo pubblico: l’analisi è disattivata su questo indirizzo locale.",
+	"speed_no_db": "Questa istanza non ha un database D1: le analisi di velocità non possono essere salvate.",
+	"speed_no_pages": "Nessuna pagina pubblicata",
+	"speed_no_pages_text": "Pubblica una pagina per misurarne la velocità.",
+	"speed_not_analyzed": "Non ancora analizzata su {device}",
+	"speed_not_analyzed_can": "Avvia un’analisi: Google misura la pagina come un visitatore su un telefono medio e su un computer.",
+	"speed_not_analyzed_cannot": "I punteggi appariranno qui non appena l’analisi Google sarà attivata.",
+	"speed_not_configured": "Analisi Google non ancora attivata",
+	"speed_not_configured_text": "Crea una chiave gratuita in Google Cloud (API «PageSpeed Insights»), poi salvala come secret {secret} del Worker LightFrame (vale per tutti i siti di questa istanza). I punteggi appariranno qui dopo la prima analisi, poi automaticamente dopo ogni pubblicazione.",
+	"speed_nothing_slow": "Google non rileva nulla che rallenti questa pagina.",
+	"speed_other_points": "Altri punti rilevati da Google",
+	"speed_page": "Pagina",
+	"speed_partial": "Analisi riuscita in parte: {warning}",
+	"speed_point_title": "{device}: {score}, il {date}",
+	"speed_range": "da {from} a {to}",
+	"speed_scores": "Punteggi Google",
+	"speed_si": "Indice di velocità (SI)",
+	"speed_si_hint": "Velocità con cui appare il contenuto.",
+	"speed_slowing": "Cosa rallenta questa pagina",
+	"speed_stale": "Questa pagina è stata modificata dall’ultima analisi: rilanciala per misurare la versione online.",
+	"speed_tbt": "Tempo di blocco totale (TBT)",
+	"speed_tbt_hint": "Tempo durante il quale la pagina non risponde.",
+	"speed_trend": "Andamento del punteggio di prestazioni",
+	"speed_wait_hint": "Google carica la pagina su mobile e su computer: calcola da 20 a 60 secondi.",
+	"stats_active_filters": "Filtri attivi",
+	"stats_apply": "Applica",
+	"stats_block": "Blocco",
+	"stats_channel_ai": "Assistenti IA",
+	"stats_channel_direct": "Diretto",
+	"stats_channel_display": "Display",
+	"stats_channel_email": "E-mail",
+	"stats_channel_organic_search": "Ricerca organica",
+	"stats_channel_organic_social": "Social network",
+	"stats_channel_other": "Altro",
+	"stats_channel_paid_search": "Ricerca a pagamento",
+	"stats_channel_paid_social": "Social a pagamento",
+	"stats_channel_referral": "Siti di riferimento",
+	"stats_chart_aria": "{metric} nel periodo, confrontato con il periodo precedente",
+	"stats_col_avg_duration": "Durata media",
+	"stats_col_avg_time": "Tempo medio",
+	"stats_col_bounce": "Rimbalzo",
+	"stats_col_count": "Numero",
+	"stats_col_entries": "Ingressi",
+	"stats_col_exit_rate": "Tasso di uscita",
+	"stats_col_exits": "Uscite",
+	"stats_col_page": "Pagina",
+	"stats_col_scroll": "Scorrimento",
+	"stats_col_share": "Quota",
+	"stats_col_views": "Visualizzazioni",
+	"stats_collapse": "Riduci",
+	"stats_csv_avg_scroll": "Scorrimento medio (%)",
+	"stats_csv_avg_time": "Tempo medio (s)",
+	"stats_csv_bounces": "Rimbalzi",
+	"stats_csv_converting": "Visite convertite",
+	"stats_csv_detail": "Dettaglio",
+	"stats_csv_key": "Chiave",
+	"stats_csv_label": "Etichetta",
+	"stats_csv_total_time": "Tempo totale (s)",
+	"stats_dates": "Date",
+	"stats_day": "Giorno",
+	"stats_description": "Visite, provenienza, luoghi, dispositivi, clic e richieste del sito pubblicato.",
+	"stats_device_desktop": "Computer",
+	"stats_device_mobile": "Mobile",
+	"stats_device_tablet": "Tablet",
+	"stats_dim_block": "Blocchi cliccati",
+	"stats_dim_brand": "Marche",
+	"stats_dim_browser": "Browser",
+	"stats_dim_browser_version": "Versioni del browser",
+	"stats_dim_campaign": "Campagne",
+	"stats_dim_channel": "Canali",
+	"stats_dim_city": "Città",
+	"stats_dim_click": "Clic",
+	"stats_dim_contact": "Contatti",
+	"stats_dim_content": "Contenuti",
+	"stats_dim_country": "Paesi",
+	"stats_dim_device": "Tipi",
+	"stats_dim_download": "Download",
+	"stats_dim_form": "Moduli",
+	"stats_dim_goal": "Conversioni",
+	"stats_dim_landing": "Pagine di ingresso",
+	"stats_dim_language": "Lingue",
+	"stats_dim_medium": "Mezzi",
+	"stats_dim_model": "Modelli",
+	"stats_dim_network": "Annunci",
+	"stats_dim_os": "Sistemi",
+	"stats_dim_os_version": "Versioni del sistema",
+	"stats_dim_outbound": "Link in uscita",
+	"stats_dim_page": "Pagine viste",
+	"stats_dim_referrer": "Siti di riferimento",
+	"stats_dim_region": "Regioni",
+	"stats_dim_screen": "Schermi",
+	"stats_dim_source": "Sorgenti",
+	"stats_dim_term": "Parole chiave",
+	"stats_empty_text": "Le visite appariranno qui dalla prima pagina vista sul sito pubblicato. Le tue visite, quando hai effettuato l’accesso all’amministrazione, non vengono contate.",
+	"stats_empty_title": "Nessuna visita in questo periodo",
+	"stats_err_dimension": "Dimensione sconosciuta.",
+	"stats_err_unavailable": "Statistiche non disponibili.",
+	"stats_export_aria": "Esporta {title} in CSV",
+	"stats_export_failed": "Esportazione CSV non riuscita ({error}).",
+	"stats_filter_brand": "Marca",
+	"stats_filter_browser": "Browser",
+	"stats_filter_browser_version": "Versione del browser",
+	"stats_filter_campaign": "Campagna",
+	"stats_filter_channel": "Canale",
+	"stats_filter_city": "Città",
+	"stats_filter_content": "Contenuto",
+	"stats_filter_country": "Paese",
+	"stats_filter_device": "Dispositivo",
+	"stats_filter_landing": "Pagina di ingresso",
+	"stats_filter_language": "Lingua",
+	"stats_filter_medium": "Mezzo",
+	"stats_filter_model": "Modello",
+	"stats_filter_network": "Annuncio",
+	"stats_filter_on": "Filtra su «{label}»",
+	"stats_filter_os": "Sistema",
+	"stats_filter_os_version": "Versione del sistema",
+	"stats_filter_page": "Pagina vista",
+	"stats_filter_referrer": "Referrer",
+	"stats_filter_region": "Regione",
+	"stats_filter_screen": "Schermo",
+	"stats_filter_source": "Sorgente",
+	"stats_filter_term": "Parola chiave",
+	"stats_form": "Modulo",
+	"stats_from": "Dal",
+	"stats_goal_artist": "Richiesta su un artista",
+	"stats_goal_artwork": "Richiesta su un’opera",
+	"stats_goal_contact": "Richiesta di contatto",
+	"stats_goal_exhibition": "Richiesta su una mostra",
+	"stats_goal_inquiry": "Richiesta inviata",
+	"stats_heat_cell": "{day}, {hour}: {visits}",
+	"stats_heat_local": "Ora locale del visitatore.",
+	"stats_heat_peak": "Picco il {day} verso le {hour}.",
+	"stats_heat_title": "Giorni e orari delle visite",
+	"stats_hour": "{hour}:00",
+	"stats_kpis": "Dati chiave",
+	"stats_labelled": "{label}: {value}",
+	"stats_legend_period": "Periodo",
+	"stats_legend_previous": "Periodo precedente",
+	"stats_link_download": "Download",
+	"stats_link_internal": "Link interno",
+	"stats_link_outbound": "Link in uscita",
+	"stats_link_phone": "Telefono",
+	"stats_list_failed": "Impossibile caricare questo elenco ({error}).",
+	"stats_metric_bounce": "Frequenza di rimbalzo",
+	"stats_metric_bounce_hint": "Visite di una sola pagina, inferiori a 10 secondi, senza richiesta né contatto.",
+	"stats_metric_contacts": "Contatti",
+	"stats_metric_contacts_hint": "Clic su un’e-mail, un numero di telefono, un SMS o WhatsApp.",
+	"stats_metric_conversion_rate": "Tasso di conversione",
+	"stats_metric_conversion_rate_hint": "Visite che si concludono con una richiesta o un contatto.",
+	"stats_metric_conversions": "Richieste",
+	"stats_metric_conversions_hint": "Moduli di richiesta inviati dal sito.",
+	"stats_metric_engagement": "Durata media",
+	"stats_metric_engagement_hint": "Tempo trascorso per visita, con la scheda in primo piano.",
+	"stats_metric_pageviews": "Pagine viste",
+	"stats_metric_pageviews_hint": "Ogni pagina visualizzata.",
+	"stats_metric_sessions": "Visite",
+	"stats_metric_sessions_hint": "Una serie di pagine viste senza pause superiori a 30 minuti.",
+	"stats_metric_visitors": "Visitatori",
+	"stats_metric_visitors_hint": "Persone diverse ogni giorno, sommate: senza cookie, un visitatore non viene riconosciuto da un giorno all’altro.",
+	"stats_minutes_ago": "{minutes} min fa",
+	"stats_n_days": "{count} giorni",
+	"stats_n_months": "{count} mesi",
+	"stats_n_visits": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{formatted} visita",
+				"countPlural=other": "{formatted} visite"
+			}
+		}
+	],
+	"stats_network_meta": "Facebook o Instagram",
+	"stats_no_comparison": "Nessun confronto",
+	"stats_no_db": "Questa istanza non ha un database D1: le statistiche non possono essere né raccolte né visualizzate.",
+	"stats_no_label": "Senza etichetta",
+	"stats_nothing": "Niente in questo periodo.",
+	"stats_now": "adesso",
+	"stats_now_active": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "visitatore attivo negli ultimi 5 minuti",
+				"countPlural=other": "visitatori attivi negli ultimi 5 minuti"
+			}
+		}
+	],
+	"stats_now_bars": "Pagine viste al minuto negli ultimi 30 minuti",
+	"stats_now_stale": "Aggiornamento non riuscito, nuovo tentativo tra 15 s",
+	"stats_now_title": "In questo momento",
+	"stats_now_unavailable": "Tempo reale non disponibile.",
+	"stats_partial": "Parte del periodo ha più di 13 mesi: se ne conserva solo il totale giornaliero, i filtri non si applicano e il grafico resta vuoto.",
+	"stats_period_label": "Periodo",
+	"stats_points": "{value} p.p.",
+	"stats_privacy": "Misurazione senza cookie né archiviazione sul dispositivo del visitatore, indirizzo IP mai registrato: esente dal banner di consenso secondo le condizioni dell’autorità francese per la protezione dei dati (CNIL). Un visitatore non viene riconosciuto da un giorno all’altro. Dettaglio conservato 13 mesi, totali giornalieri 25 mesi.",
+	"stats_range": "Statistiche per {current}, confrontate con il periodo precedente ({previous}).",
+	"stats_remove_all": "Rimuovi tutti",
+	"stats_remove_filter": "Rimuovi il filtro {name}",
+	"stats_show_all_rows": "Mostra tutte le {count} righe",
+	"stats_table_acquisition": "Acquisizione",
+	"stats_table_acquisition_hint": "Da dove arrivano le visite e cosa producono.",
+	"stats_table_behaviour": "Comportamento",
+	"stats_table_behaviour_hint": "Pulsanti e link cliccati, contatti, moduli inviati.",
+	"stats_table_conversions_hint": "Richieste inviate dal sito, contate dal server.",
+	"stats_table_devices": "Dispositivi",
+	"stats_table_devices_hint": "Il modello esatto è noto solo su Android: Apple non lo trasmette.",
+	"stats_table_pages": "Pagine",
+	"stats_table_pages_hint": "Fai clic su una riga per tenere solo le visite che l’hanno vista.",
+	"stats_table_places": "Luoghi e lingue",
+	"stats_to": "al",
+	"stats_today": "Oggi",
+	"stats_trend": "Andamento",
+	"stats_yesterday": "Ieri",
+	"styles_animations": "Animazioni",
+	"styles_body": "Corpo del testo",
+	"styles_c_accent": "Accento",
+	"styles_c_background": "Sfondo",
+	"styles_c_border": "Bordi",
+	"styles_c_muted": "Testo attenuato",
+	"styles_c_primary": "Primario",
+	"styles_c_text": "Testo",
+	"styles_colors": "Colori",
+	"styles_description": "Palette, tipografia e raggio del sito",
+	"styles_err_not_writable": "Salvataggio non disponibile: serve un database scrivibile (D1).",
+	"styles_headings": "Titoli",
+	"styles_pv_discover": "Scopri",
+	"styles_pv_more": "Scopri di più",
+	"styles_pv_text": "Uno spazio dedicato agli artisti emergenti. I colori, la tipografia e il raggio scelti si applicano a tutto il sito pubblicato.",
+	"styles_pv_title": "Galleria d’arte contemporanea",
+	"styles_radius": "Raggio degli angoli",
+	"styles_radius_ph": "es. 12px / 0 / 9999px",
+	"styles_reveal": "Comparsa dei contenuti allo scorrimento",
+	"styles_reveal_help": "Disattivata automaticamente per i visitatori che riducono le animazioni sul proprio dispositivo.",
+	"styles_saved_at": "Salvato · {time}",
+	"styles_saved_toast": "Stili salvati come bozza",
+	"styles_typography": "Tipografia",
+	"table_clear": "Deseleziona tutto",
+	"table_empty": "Ancora niente qui",
+	"table_first_page": "Prima pagina",
+	"table_last_page": "Ultima pagina",
+	"table_n_selected": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} selezionato",
+				"countPlural=other": "{count} selezionati"
+			}
+		}
+	],
+	"table_next_page": "Pagina successiva",
+	"table_no_match": "Nessun elemento corrisponde a «{query}».",
+	"table_no_results": "Nessun risultato",
+	"table_prev_page": "Pagina precedente",
+	"table_range": "Da {start} a {end} di {total}",
+	"table_search": "Cerca…",
+	"table_select_all": "Seleziona tutto in questa pagina",
+	"table_select_row": "Seleziona la riga",
+	"table_view_grid": "Griglia",
+	"table_view_list": "Elenco",
+	"table_view_mode": "Modalità di visualizzazione",
+	"taxo_categories_description": "Le categorie degli articoli. Una categoria compare qui appena un articolo la usa: sceglila nell’editor dell’articolo.",
+	"taxo_categories_empty": "Nessun articolo ha ancora una categoria. Scegline una nell’editor dell’articolo.",
+	"taxo_err_comma": "Il nome non può contenere virgole.",
+	"taxo_err_empty": "Il nome non può essere vuoto.",
+	"taxo_err_not_found": "Elemento non trovato.",
+	"taxo_err_too_long": "Al massimo {max} caratteri.",
+	"taxo_merge": "Unisci",
+	"taxo_merge_help": [
+		{
+			"declarations": [
+				"input count",
+				"input name",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "«{name}» esiste già: l’articolo vi confluirà.",
+				"countPlural=other": "«{name}» esiste già: i {count} articoli vi confluiranno."
+			}
+		}
+	],
+	"taxo_new_name": "Nuovo nome",
+	"taxo_no_change": "Nessuna modifica.",
+	"taxo_posts": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} articolo",
+				"countPlural=other": "{count} articoli"
+			}
+		}
+	],
+	"taxo_posts_partial": "{total}, di cui {published} online",
+	"taxo_remove_aria": "Rimuovi {name}",
+	"taxo_remove_category_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"input name",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Rimuovere la categoria «{name}» da {count} articolo? L’articolo resta.",
+				"countPlural=other": "Rimuovere la categoria «{name}» da {count} articoli? Gli articoli restano."
+			}
+		}
+	],
+	"taxo_remove_tag_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"input name",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Rimuovere il tag «{name}» da {count} articolo? L’articolo resta.",
+				"countPlural=other": "Rimuovere il tag «{name}» da {count} articoli? Gli articoli restano."
+			}
+		}
+	],
+	"taxo_removed": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Rimosso da {count} articolo. L’articolo resta.",
+				"countPlural=other": "Rimosso da {count} articoli. Gli articoli restano."
+			}
+		}
+	],
+	"taxo_rename": "Rinomina",
+	"taxo_renamed": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Rinominato in {count} articolo.",
+				"countPlural=other": "Rinominato in {count} articoli."
+			}
+		}
+	],
+	"taxo_tags_description": "I tag degli articoli. Un tag compare qui appena un articolo lo porta: aggiungilo nell’editor dell’articolo.",
+	"taxo_tags_empty": "Nessun articolo ha ancora un tag. Aggiungine nell’editor dell’articolo, separati da virgole.",
+	"theme_desc_dark": "Sfondo quasi nero, testo chiaro, Inter per titoli e testo, accento indaco.",
+	"theme_desc_gallery": "Sfondo bianco sporco, titoli in Playfair Display, testo in Georgia, accento ambra.",
+	"theme_desc_minimal": "Sfondo bianco, Inter per titoli e testo, accento indaco.",
+	"themes_activated": "«{name}» è attivo nella bozza. Pubblica per applicarlo al sito.",
+	"themes_confirm": "Attivare «{name}»? I colori, i caratteri e l’arrotondamento attuali del sito saranno sostituiti.",
+	"themes_custom": "Il sito usa al momento stili personalizzati che non corrispondono a nessuno di questi temi.",
+	"themes_description": "Scegli l’aspetto di partenza del sito.",
+	"themes_intro": "Attivare un tema sostituisce i colori, i caratteri e l’arrotondamento del sito. La modifica resta una bozza finché non la pubblichi. Potrai poi perfezionare tutto in {link}.",
+	"themes_read_only": "Solo i proprietari e gli amministratori possono cambiare tema.",
+	"top_dark_mode": "Modalità scura",
+	"top_light_mode": "Modalità chiara",
+	"top_new": "Nuovo",
+	"top_new_page": "Nuova pagina",
+	"top_new_post": "Nuovo articolo",
+	"top_open_palette": "Apri la palette dei comandi",
+	"top_search": "Cerca…",
+	"top_staging_badge": "In preparazione",
+	"top_staging_title": "Sito nascosto ai motori di ricerca. Apri le impostazioni per metterlo online.",
+	"top_toggle_theme": "Cambia tema",
+	"top_upload_media": "Carica media",
+	"top_view_site": "Visualizza il sito",
+	"top_view_site_title": "Visualizza il sito pubblicato",
+	"top_whats_new": "Novità",
+	"tr_all": "Metti in coda tutto ciò che manca",
+	"tr_all_queued": "Tutti i contenuti pubblicati sono in coda di traduzione.",
+	"tr_approve": "Approva tutto così com’è",
+	"tr_approved": "Traduzioni segnate come rilette.",
+	"tr_auto_off": "Esclusa",
+	"tr_auto_on": "Attiva",
+	"tr_col_auto": "Traduzione automatica",
+	"tr_col_content": "Contenuto",
+	"tr_contents_text": "Apri una lingua per rileggere le traduzioni e correggerle. Una correzione non viene mai sovrascritta dalla macchina.",
+	"tr_contents_title": "Contenuti",
+	"tr_description": "I contenuti pubblicati, tradotti nelle altre lingue del sito.",
+	"tr_detail_description": "Originale e traduzione, testo per testo.",
+	"tr_detail_help": "Correggi liberamente: un testo modificato qui non viene più ritradotto dalla macchina. Svuota un campo per restituirlo alla macchina.",
+	"tr_engine_auto": "Automatico",
+	"tr_engine_auto_help": "Workers AI su Cloudflare, altrimenti Google se è salvata una chiave. Mai un servizio terzo senza la tua scelta.",
+	"tr_engine_current": "Motore in uso: {engine}.",
+	"tr_engine_disabled": "Traduzione automatica disattivata: i testi non tradotti appaiono nella lingua principale.",
+	"tr_engine_google": "Google Traduttore",
+	"tr_engine_google_help": "Con la tua chiave Google Cloud: 500.000 caratteri gratuiti al mese. Il testo pubblicato del sito viene inviato a Google.",
+	"tr_engine_label": "Motore",
+	"tr_engine_mymemory": "MyMemory",
+	"tr_engine_mymemory_help": "Senza account: 5.000 caratteri al giorno, 50.000 con un indirizzo e-mail. Il testo pubblicato del sito viene inviato a MyMemory (Translated, Italia). Meno affidabile sulle parole isolate.",
+	"tr_engine_no_google_key": "È scelto Google, ma nessuna chiave è salvata.",
+	"tr_engine_no_workers_ai": "È scelto Workers AI, ma questa istanza non gira su Cloudflare con l’IA attiva.",
+	"tr_engine_none": "Nessun motore disponibile senza la tua scelta: scegli MyMemory, o salva una chiave Google, nelle impostazioni qui sotto.",
+	"tr_engine_off": "Disattivata",
+	"tr_engine_off_help": "Le traduzioni si fanno a mano.",
+	"tr_engine_title": "Traduzione automatica",
+	"tr_engine_workers_ai": "Workers AI (Cloudflare)",
+	"tr_engine_workers_ai_help": "Il risultato migliore, senza uscire da Cloudflare. Gratis fino a 10.000 «neuroni» al giorno, condivisi da tutto l’account Cloudflare: un altro sito dello stesso account attinge alla stessa quota.",
+	"tr_engine_workers_ai_missing": "Disponibile solo su Cloudflare.",
+	"tr_err_email": "Indirizzo e-mail non valido.",
+	"tr_err_google_key": "Chiave Google mancante o non valida.",
+	"tr_err_marks": "Una traduzione ha perso o spostato i segni <1>…</1>: non è stato salvato nulla.",
+	"tr_err_provider": "Motore sconosciuto.",
+	"tr_err_slug_invalid": "Indirizzo non valido.",
+	"tr_err_slug_taken": "Questo indirizzo è già usato in questa lingua.",
+	"tr_err_unknown": "Questo testo non esiste più nella versione online: ricarica la pagina.",
+	"tr_failed": "Errore del motore: {error}",
+	"tr_free_hint": "Lightframe si ferma prima della fine della quota gratuita e riprende il giorno dopo: la traduzione non costa nulla. Nel frattempo i testi appaiono nella lingua principale.",
+	"tr_google_key": "Chiave Google Cloud Translation",
+	"tr_google_key_help": "Cifrata nel database, mai più mostrata. Google richiede un account e in genere un metodo di pagamento, anche nella quota gratuita.",
+	"tr_google_key_kept": "Salvata, lascia vuoto per mantenerla",
+	"tr_google_key_remove": "Rimuovi la chiave salvata",
+	"tr_lang_choice": "Lingua in revisione",
+	"tr_marks_help": "Mantieni i segni <1>…</1> intorno alle parole in grassetto o con link, e <br/> per andare a capo.",
+	"tr_mymemory_email": "Indirizzo e-mail per MyMemory",
+	"tr_mymemory_email_help": "Facoltativo. Inviato a MyMemory con ogni testo: porta il limite da 5.000 a 50.000 caratteri al giorno.",
+	"tr_none_action": "Scegli le lingue",
+	"tr_none_text": "Scegli altre lingue nelle impostazioni: i contenuti pubblicati verranno tradotti automaticamente e gratuitamente.",
+	"tr_none_title": "Il sito ha una sola lingua",
+	"tr_outdated": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} correzione superata",
+				"countPlural=other": "{count} correzioni superate"
+			}
+		}
+	],
+	"tr_placeholder": "Non ancora tradotto",
+	"tr_progress": "{current} di {total}",
+	"tr_queued": "In coda",
+	"tr_rejected": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} traduzione scartata (vuota o formattazione rotta): il testo resta nella lingua principale.",
+				"countPlural=other": "{count} traduzioni scartate (vuote o formattazione rotta): questi testi restano nella lingua principale."
+			}
+		}
+	],
+	"tr_retranslate": "Rifai la traduzione automatica",
+	"tr_retranslating": "Traduzione automatica riavviata; le tue correzioni sono mantenute.",
+	"tr_run": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Traduci ora ({count} in attesa)",
+				"countPlural=other": "Traduci ora ({count} in attesa)"
+			}
+		}
+	],
+	"tr_run_capped": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} testo tradotto. La quota gratuita di oggi è raggiunta: il resto riprenderà domani.",
+				"countPlural=other": "{count} testi tradotti. La quota gratuita di oggi è raggiunta: il resto riprenderà domani."
+			}
+		}
+	],
+	"tr_run_done": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} testo tradotto.",
+				"countPlural=other": "{count} testi tradotti."
+			}
+		}
+	],
+	"tr_save": "Salva le traduzioni",
+	"tr_saved": "Traduzioni salvate.",
+	"tr_settings_saved": "Impostazioni di traduzione salvate.",
+	"tr_settings_title": "Impostazioni di traduzione",
+	"tr_slug": "Indirizzo",
+	"tr_slug_in": "Indirizzo in {lang}",
+	"tr_state_human": "Corretto",
+	"tr_state_machine": "Da rileggere",
+	"tr_state_missing": "Da tradurre",
+	"tr_state_outdated": "Originale modificato",
+	"tr_state_reviewed": "Riletto",
+	"tr_to_review": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} da rileggere",
+				"countPlural=other": "{count} da rileggere"
+			}
+		}
+	],
+	"tr_translation_of": "Traduzione di «{text}»",
+	"tr_type_menu": "Menu",
+	"tr_type_page": "Pagina",
+	"tr_type_post": "Articolo",
+	"tr_type_site": "Impostazioni",
+	"tr_usage_day": "Quota gratuita di oggi: {used} su {cap} usati.",
+	"tr_usage_month": "Quota gratuita del mese: {used} caratteri su {cap} usati.",
+	"upd_auto_self": "Si installerà automaticamente entro un’ora.",
+	"upd_manual_mode": "Questa istanza non ha un token Cloudflare: scarica la nuova versione ed esegui il suo script di installazione, oppure aggiungi un token (vedi INSTALL.md) per installarla con un clic.",
+	"upd_confirm": "Installare la versione {version} adesso? Il sito resta online durante l’operazione.",
+	"upd_self_rule_on": "Casella selezionata: le correzioni e le nuove versioni si installano da sole, entro un’ora dalla pubblicazione.",
+	"upd_self_rule_off": "Casella deselezionata: nulla si installa senza il tuo clic.",
+	"upd_self_rule_check": "Ogni versione viene scaricata dalla pubblicazione ufficiale, firma e impronta vengono verificate, e il sito torna alla versione precedente se la nuova risponde con errori.",
+	"upd_err_no_token": "Token Cloudflare assente (CF_UPDATE_TOKEN): questa istanza non può installare una versione da sola.",
+	"upd_err_busy": "Un aggiornamento di questo sito è già in corso.",
+	"upd_err_manifest_unreachable": "Elenco delle versioni non raggiungibile: {detail}",
+	"upd_err_manifest_signature": "La firma della versione pubblicata non è valida: non è stato installato nulla.",
+	"upd_err_release_invalid": "La versione pubblicata è illeggibile: non è stato installato nulla.",
+	"upd_err_download": "Impossibile scaricare la versione: {detail}",
+	"upd_err_checksum": "Il file scaricato non corrisponde alla versione pubblicata: non è stato installato nulla.",
+	"upd_err_reinstall": "Questa versione non si installa dall’amministrazione: scaricala ed esegui il suo script di installazione.",
+	"upd_err_cloudflare": "Cloudflare ha rifiutato l’aggiornamento: {detail}",
+	"upd_err_rolled_back": "La nuova versione rispondeva con errori: il sito è tornato alla versione precedente.",
+	"upd_auto_minor": "Si installerà automaticamente stanotte.",
+	"upd_auto_patch": "Correzione di sicurezza o di bug: si installa automaticamente stanotte, qualunque sia l’impostazione.",
+	"upd_auto_text": "Le nuove versioni si installano da sole, di notte. Disattiva se un’estensione o uno sviluppo specifico deve essere verificato prima di ogni versione.",
+	"upd_auto_title": "Aggiornamenti automatici",
+	"upd_check_failed": "Impossibile verificare gli aggiornamenti: {error}",
+	"upd_err_db_read": "Database D1 non disponibile: impostazione degli aggiornamenti illeggibile.",
+	"upd_err_db_write": "Database D1 non disponibile: impostazione degli aggiornamenti non salvata.",
+	"upd_err_no_binding": "Servizio di aggiornamento non collegato a questa istanza (binding UPDATER assente).",
+	"upd_err_no_slug": "INSTANCE_SLUG assente: questa istanza non fa parte della flotta.",
+	"upd_err_not_here": "Gli aggiornamenti non si gestiscono da questa istanza.",
+	"upd_err_status": "Servizio di aggiornamento: risposta {status}.",
+	"upd_err_up_to_date": "Questo sito è già aggiornato.",
+	"upd_history": "Cronologia",
+	"upd_in_progress": "Aggiornamento in corso…",
+	"upd_install_now_too": "Puoi anche installarla subito.",
+	"upd_kind_major": "Versione principale",
+	"upd_kind_minor": "Nuova versione",
+	"upd_kind_patch": "Correzione",
+	"upd_major_text": "Una versione principale può modificare il funzionamento del sito: non si installa mai da sola. Leggi le note qui sotto prima di avviare l’installazione.",
+	"upd_manual_text": "Gli aggiornamenti automatici sono disattivati: installala quando sei pronto.",
+	"upd_not_in_fleet": "Aggiornamenti con un clic disattivati: questa istanza non ha un token Cloudflare.",
+	"upd_notes_title": "Novità di v{version}",
+	"upd_requested": "Installazione di v{version} avviata. Il sito resta online durante l’operazione.",
+	"upd_rule_major": "(x.0.0): mai automatiche.",
+	"upd_rule_major_label": "Versioni principali",
+	"upd_rule_minor": "(1.x.0): automatiche se gli aggiornamenti automatici sono attivi.",
+	"upd_rule_minor_label": "Nuove versioni",
+	"upd_rule_patch": "(1.0.x): sempre automatiche, per la sicurezza.",
+	"upd_rule_patch_label": "Correzioni",
+	"upd_rule_rollback": "Se un aggiornamento rompe il sito, torna da solo alla versione precedente.",
+	"upd_run_cancelled": "Annullato",
+	"upd_run_done": "Terminato",
+	"upd_run_failure": "Non riuscito: il sito è tornato alla versione precedente",
+	"upd_run_in_progress": "In corso",
+	"upd_run_queued": "In attesa",
+	"upd_run_skipped": "Niente da installare",
+	"upd_run_success": "Riuscito",
+	"upd_up_to_date": "Aggiornato",
+	"upd_checking": "Ricerca di aggiornamenti…",
+	"upd_update_now": "Aggiorna ora",
+	"users_access_removed": "Accesso rimosso.",
+	"users_added": "{email} ora ha accesso al sito.",
+	"users_an_admin": "Un amministratore",
+	"users_col_address": "Indirizzo",
+	"users_col_expires": "Scade il",
+	"users_col_joined": "Membro dal",
+	"users_col_last": "Ultima attività",
+	"users_col_person": "Persona",
+	"users_confirm_remove": "Rimuovere l’accesso di {name} a questo sito?",
+	"users_description": "Le persone che hanno accesso all’amministrazione di questo sito e cosa possono farvi.",
+	"users_email": "Indirizzo e-mail",
+	"users_email_failed": "Impossibile inviare l’e-mail ({detail}).",
+	"users_email_not_configured": "L’invio di e-mail non è configurato su questa istanza.",
+	"users_email_ph": "nome@esempio.it",
+	"users_err_no_db": "Utenti non disponibili: questa istanza non ha un database D1.",
+	"users_invite": "Invita",
+	"users_invite_cancelled": "Invito annullato.",
+	"users_invite_sent": "Invito inviato a {email}. Il link, se serve:",
+	"users_invite_text": "Chi ha già un account ottiene subito l’accesso. Altrimenti riceve un link valido 7 giorni per creare il proprio account.",
+	"users_invite_title": "Invita qualcuno",
+	"users_members": "Membri",
+	"users_never": "Mai",
+	"users_no_email_help": "L’invio di e-mail non è configurato su questa istanza: il link d’invito comparirà qui, da inoltrare tu stesso.",
+	"users_pending": "Inviti in attesa",
+	"users_remove_name": "Rimuovi {name}",
+	"users_role": "Ruolo",
+	"users_role_of": "Ruolo di {name}",
+	"users_role_updated": "Ruolo aggiornato.",
+	"users_roles": "I ruoli",
+	"users_roles_help": "Ognuno gestisce solo i ruoli inferiori al proprio. Il proprietario del sito non può essere rimosso.",
+	"users_transfer_title": "Trasferisci la proprietà",
+	"users_transfer_text": "Il sito passa a un amministratore, che ne diventa proprietario. Perdi allora ogni accesso al sito, e così i tuoi assistenti IA: tornerai solo se il nuovo proprietario ti invita.",
+	"users_transfer_none": "Dai prima il ruolo di amministratore alla persona che prenderà il sito: solo un amministratore può diventarne proprietario.",
+	"users_transfer_to": "Nuovo proprietario",
+	"users_transfer_pick": "Scegli un amministratore",
+	"users_transfer_confirm_label": "Per confermare, scrivi il nome del sito: {name}",
+	"users_transfer_submit": "Trasferisci la proprietà",
+	"users_send_link": "{error} Inoltra questo link a {email}, funziona una sola volta:",
+	"users_you": "tu",
+	"vitals_average": "Da migliorare",
+	"vitals_avg": "{name} medio",
+	"vitals_cls": "Stabilità (CLS)",
+	"vitals_cls_hint": "Spostamenti del layout durante il caricamento.",
+	"vitals_description": "Core Web Vitals misurati presso i tuoi visitatori, al 75° percentile come in Google Search Console.",
+	"vitals_distribution": "Distribuzione delle misurazioni",
+	"vitals_fcp": "Prima visualizzazione (FCP)",
+	"vitals_fcp_hint": "Tempo prima del primo contenuto visibile.",
+	"vitals_good": "Buono",
+	"vitals_inp": "Reattività (INP)",
+	"vitals_inp_hint": "Ritardo di reazione a clic e tasti.",
+	"vitals_lcp": "Contenuto principale (LCP)",
+	"vitals_lcp_hint": "Tempo per visualizzare l’elemento più grande.",
+	"vitals_meta": [
+		{
+			"declarations": [
+				"input percent",
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{percent} di valori buoni, su {formatted} misurazione",
+				"countPlural=other": "{percent} di valori buoni, su {formatted} misurazioni"
+			}
+		}
+	],
+	"vitals_none": "Nessuna misurazione",
+	"vitals_none_period": "Ancora nessuna misurazione in questo periodo.",
+	"vitals_poor": "Lento",
+	"vitals_samples": "Misurazioni",
+	"vitals_slowest": "Pagine più lente",
+	"vitals_title": "Velocità per i tuoi visitatori",
+	"vitals_ttfb": "Risposta del server (TTFB)",
+	"vitals_ttfb_hint": "Tempo prima della ricezione del primo byte.",
+	"w_artistindex": "Indice degli artisti",
+	"w_artworkgrid": "Griglia di opere",
+	"w_bloglist": "Elenco articoli",
+	"w_blogpost": "Articolo",
+	"w_button": "Pulsante",
+	"w_catalogueartist": "Artista (catalogo)",
+	"w_catalogueartwork": "Opera (catalogo)",
+	"w_collectiongrid": "Griglia di collezione",
+	"w_container": "Contenitore",
+	"w_divider": "Separatore",
+	"w_exhibitiontimeline": "Cronologia delle mostre",
+	"w_figures": "Cifre chiave",
+	"w_gallery": "Galleria",
+	"w_grid": "Griglia",
+	"w_heading": "Titolo",
+	"w_hero": "Hero",
+	"w_heropremium": "Hero editoriale",
+	"w_image": "Immagine",
+	"w_inquiryform": "Modulo di richiesta",
+	"w_marquee": "Banda scorrevole",
+	"w_presswall": "Rassegna stampa",
+	"w_section": "Sezione",
+	"w_sitesearch": "Ricerca",
+	"w_spacer": "Spazio",
+	"w_splitfeature": "Immagine e testo",
+	"w_text": "Testo",
+	"wd_artistindex": "Indice degli artisti in grande formato; un’opera segue il cursore al passaggio",
+	"wd_artworkgrid": "Griglia editoriale delle opere del sito (collegata alle opere pubblicate)",
+	"wd_bloglist": "Ultimi articoli pubblicati, in schede",
+	"wd_blogpost": "Layout di un singolo articolo",
+	"wd_button": "Pulsante cliccabile",
+	"wd_catalogueartist": "Intestazione di un artista del catalogo: numero, nome, origine e biografia",
+	"wd_catalogueartwork": "Scheda dell’opera: immagine, titolo, anno, tecnica, supporto, dimensioni, prezzo, leasing. In miniatura o in scheda, con numero e pulsante di richiesta",
+	"wd_collectiongrid": "Elementi di una collezione in schede (righe chiave/valore)",
+	"wd_container": "Contenitore centrato per il contenuto",
+	"wd_divider": "Linea di separazione orizzontale",
+	"wd_exhibitiontimeline": "Cronologia delle mostre: un anno per pannello, scorrimento orizzontale sul sito pubblicato",
+	"wd_figures": "Cifre chiave in grande formato, animate alla comparsa sul sito pubblicato",
+	"wd_gallery": "Galleria di immagini (colonne a mosaico)",
+	"wd_grid": "Griglia a più colonne per blocchi annidati",
+	"wd_heading": "Titolo (da H1 a H6)",
+	"wd_hero": "Hero con titolo e pulsante",
+	"wd_heropremium": "Hero editoriale: tipografia leggera in grande formato, ampio spazio bianco, immagine a tutta pagina opzionale",
+	"wd_image": "Immagine singola",
+	"wd_inquiryform": "Modulo di richiesta (interesse per un’opera, contatto). Registra la richiesta e avvisa il sito.",
+	"wd_marquee": "Banda a scorrimento continuo: parole in grande formato o loghi",
+	"wd_presswall": "Rassegna stampa: loghi, estratti e link agli articoli",
+	"wd_section": "Sezione a tutta larghezza",
+	"wd_sitesearch": "Campo di ricerca del sito; i risultati appaiono nella pagina /search",
+	"wd_spacer": "Spazio verticale",
+	"wd_splitfeature": "Immagine e testo affiancati, con parallasse leggera sul sito pubblicato",
+	"wd_text": "Paragrafo di testo",
+	"wo_artist": "Artista",
+	"wo_artwork": "Opera",
+	"wo_contact": "Contatto generale",
+	"wo_editorial": "Editoriale (cornici sfalsate)",
+	"wo_exhibition": "Mostra",
+	"wo_ghost": "Discreto",
+	"wo_grid": "Griglia",
+	"wo_large": "Grande",
+	"wo_list": "Elenco",
+	"wo_logos": "Loghi",
+	"wo_masonry": "Mosaico (proporzioni reali)",
+	"wo_medium": "Medio",
+	"wo_on_left": "A sinistra",
+	"wo_on_right": "A destra",
+	"wo_outline": "Contorno",
+	"wo_primary": "Principale",
+	"wo_secondary": "Secondario",
+	"wo_small": "Piccolo",
+	"wo_to_left": "Verso sinistra",
+	"wo_to_right": "Verso destra",
+	"wp_alignment": "Allineamento",
+	"wp_alt": "Testo alternativo",
+	"wp_artist_filter": "Artista (filtro)",
+	"wp_artists_json": "Artisti (JSON: name, href, meta, image)",
+	"wp_author": "Autore",
+	"wp_background_image": "Immagine di sfondo",
+	"wp_bio": "Biografia",
+	"wp_button_link": "Pulsante: link",
+	"wp_button_text": "Pulsante: testo",
+	"wp_caption": "Didascalia",
+	"wp_columns": "Colonne",
+	"wp_columns_wide": "Colonne (schermo grande)",
+	"wp_consent": "Informativa GDPR",
+	"wp_dimensions": "Dimensioni",
+	"wp_direction": "Direzione",
+	"wp_exhibitions_json": "Mostre (JSON: year, title, place, dates, artists, images[])",
+	"wp_eyebrow": "Occhiello",
+	"wp_featured_image": "Immagine in evidenza",
+	"wp_figures_json": "Cifre (JSON: value, label, prefix, suffix)",
+	"wp_gap": "Spaziatura",
+	"wp_height": "Altezza",
+	"wp_image": "Immagine",
+	"wp_image_position": "Posizione dell’immagine",
+	"wp_image_url": "Indirizzo dell’immagine",
+	"wp_images_json": "Immagini (array JSON)",
+	"wp_intro": "Introduzione",
+	"wp_items_json": "Elementi (array JSON)",
+	"wp_layout": "Layout",
+	"wp_leasing": "Leasing",
+	"wp_level": "Livello",
+	"wp_limit": "Numero max. (0 = tutte)",
+	"wp_link": "Link",
+	"wp_marquee_items": "Elementi (JSON: testi, oppure oggetti text / image / href)",
+	"wp_max_width": "Larghezza max.",
+	"wp_message_placeholder": "Testo di aiuto del messaggio",
+	"wp_more_link": "Link «vedi tutto»: indirizzo",
+	"wp_more_text": "Link «vedi tutto»: testo",
+	"wp_origin": "Origine (anno, città, paese)",
+	"wp_post_count": "Numero di articoli",
+	"wp_press_json": "Articoli (JSON: name, logo, href, excerpt, date)",
+	"wp_price": "Prezzo",
+	"wp_roman_index": "Numero (cifra romana)",
+	"wp_search_placeholder": "Testo segnaposto (vuoto: testo predefinito nella lingua della pagina)",
+	"wp_selection": "Opere scelte (indirizzi delle schede, uno per riga; vuoto = tutte)",
+	"wp_show_excerpt": "Mostra l’estratto",
+	"wp_show_image": "Mostra l’immagine",
+	"wp_show_phone": "Campo telefono",
+	"wp_size": "Dimensione",
+	"wp_speed": "Durata di un giro (s)",
+	"wp_subject_label": "Oggetto mostrato",
+	"wp_subject_type": "Tipo di richiesta",
+	"wp_submit_label": "Etichetta del pulsante",
+	"wp_subtitle": "Sottotitolo",
+	"wp_success_message": "Messaggio di conferma",
+	"wp_support": "Supporto",
+	"wp_technique": "Tecnica",
+	"wp_text": "Testo",
+	"wp_title_multiline": "Titolo (a capo consentiti)",
+	"wp_type": "Tipo",
+	"wp_variant": "Variante",
+	"wp_year": "Anno",
+	"ws_account": "Account",
+	"ws_create_first": "Crea il tuo primo sito",
+	"ws_delete_confirm": "Eliminare «{name}»? L’operazione è definitiva.",
+	"ws_delete_site": "Elimina il sito",
+	"ws_empty_text": "Crea un sito per iniziare a costruire pagine e pubblicarle.",
+	"ws_empty_title": "Ancora nessun sito",
+	"ws_grid": "Griglia",
+	"ws_list": "Elenco",
+	"ws_load_failed": "Impossibile caricare i siti.",
+	"ws_loading": "Caricamento dei siti…",
+	"ws_menu_for": "Menu di {name}",
+	"ws_nav_aria": "Spazio di lavoro",
+	"ws_new_site": "Nuovo sito",
+	"ws_no_match": "Nessun sito corrisponde alla ricerca.",
+	"ws_open": "Apri",
+	"ws_retry": "Riprova",
+	"ws_search": "Cerca siti…",
+	"ws_sort_aria": "Ordina per data di creazione",
+	"ws_sort_newest": "Creazione · più recenti prima",
+	"ws_sort_oldest": "Creazione · meno recenti prima",
+	"ws_view_aria": "Visualizzazione",
+	"app_update_ready": "È installata una nuova versione di LightFrame.",
+	"app_update_reload": "Ricarica",
+	"top_update_available": "Aggiornamento pronto: ricarica",
+	"app_update_wait_save": "Salvataggio in corso…",
+	"bk_full_frequency": "Backup completi",
+	"bk_full_help": "Ricopiano tutti i file: ogni backup completo è una copia indipendente.",
+	"bk_incremental_frequency": "Backup incrementali",
+	"bk_incremental_help": "Aggiungono solo i file nuovi o modificati dall’ultimo backup completo, insieme a tutti i dati.",
+	"bk_hourly_hint": "Ogni ora vengono riletti tutti i dati del sito: da riservare ai siti di dimensioni contenute.",
+	"bk_frequency_hourly": "Ogni ora",
+	"bk_frequency_monthly": "Ogni mese",
+	"bk_keep_help": "Ognuno con i suoi incrementali; i più vecchi vengono rimossi.",
+	"bk_now_mode": "Tipo:",
+	"bk_mode_full": "Completo",
+	"bk_mode_incremental": "Incrementale",
+	"bk_auto_full_hint": "Con soli backup incrementali, ogni mese viene fatto un backup completo, così i backup più vecchi possono essere rimossi.",
+	"domain_guide_provider": "Il tuo dominio è gestito da {provider}. Nella tua area clienti, apri:",
+	"domain_guide_docs": "Guida ufficiale di {provider}",
+	"domain_guide_generic": "Apri la gestione DNS (zona DNS) di {domain} presso il tuo provider e aggiungi i record qui sotto. Nel campo del nome, indica la parte prima di {domain} (ad esempio www); @ indica il dominio stesso.",
+	"domain_root_alias": "{root}, senza www, punta anch’esso al sito grazie al record su @. Elimina prima qualsiasi record A, AAAA o CNAME già presente su @.",
+	"domain_root_title": "E {root}, senza www?",
+	"domain_root_redirect": "Il tuo provider non può far puntare {root} direttamente al sito. Crea lì un reindirizzamento permanente (301) da {root} a https://www.{root}:",
+	"domain_root_no_https": "Presso {provider}, questo reindirizzamento non risponde in https: chi digita https://{root} vedrà un errore. Perché {root} funzioni ovunque, scegli piuttosto «Lascia gestire il dominio a LightFrame».",
+	"domain_root_check_https": "Poi verifica che https://{root} porti davvero al sito: non tutti i provider servono i reindirizzamenti in https.",
+	"domain_err_no_dns": "Nessun server DNS trovato per {host}: controlla l’ortografia del dominio e che sia registrato.",
+	"domain_err_invalid": "Nome di dominio non valido: {host}.",
+	"wn_title": "Novità di LightFrame",
+	"wn_installed": "Versione installata: {version}",
+	"wn_version": "Versione {version}",
+	"wn_latest": "Ultima",
+	"wn_empty": "Nessuna novità da mostrare per questa versione.",
+	"wn_open": "Vedi le novità",
+	"dash_hello": "Ciao {name}",
+	"dash_hello_plain": "Ciao",
+	"dash_welcome": "Ecco a che punto è {site}.",
+	"dash_stats_label": "Numeri del sito",
+	"dash_stat_visitors": "Visitatori, 7 giorni",
+	"dash_todo_title": "Da fare",
+	"dash_todo_none": "Tutto in ordine.",
+	"dash_todo_inquiries": "Nuove richieste da leggere: {count}",
+	"dash_todo_comments": "Commenti da approvare: {count}",
+	"dash_steps_title": "Per andare oltre",
+	"dash_step_domain": "Collega il tuo dominio",
+	"dash_step_domain_text": "Il sito mantiene l’indirizzo provvisorio finché non colleghi un dominio.",
+	"dash_step_backups": "Programma i backup",
+	"dash_step_backups_text": "Nessun backup automatico è programmato per questo sito.",
+	"dash_step_languages": "Traduci il sito",
+	"dash_step_languages_text": "Aggiungi una lingua: i testi vengono tradotti automaticamente, poi li rivedi.",
+	"ed_toggle_left": "Mostra o nascondi la colonna dei blocchi",
+	"ed_toggle_right": "Mostra o nascondi la colonna delle impostazioni",
+	"site_edit_page": "Modifica questa pagina",
+	"oauth_title": "Autorizzare {client}?",
+	"oauth_subtitle": "{client} chiede di agire su {site} con il tuo account {email}.",
+	"oauth_origin": "Richiesta proveniente da {host}.",
+	"oauth_return": "Dopo il tuo consenso, l’accesso sarà consegnato a {host}.",
+	"oauth_unverified": "Il nome di questo assistente non è verificato. Autorizza solo se hai appena avviato tu questa connessione.",
+	"cai_copy_failed": "Copia non riuscita. Seleziona il testo qui sotto e copialo.",
+	"oauth_unknown_client": "Un assistente",
+	"oauth_can_read": "Leggere il sito: pagine, articoli, menu, media e aspetto, bozze comprese.",
+	"oauth_can_write": "Modificare le bozze e importare immagini. Nulla va online senza il tuo consenso, dato nell’amministrazione, a meno che tu scelga di lasciarlo fare.",
+	"oauth_cannot": "Agisce con i tuoi diritti, solo sui siti che spunti qui sotto, mai oltre. Apri o chiudi ogni sito quando vuoi da «Collega un’IA».",
+	"oauth_allow": "Autorizza",
+	"oauth_deny": "Rifiuta",
+	"oauth_error": "La risposta non è stata registrata. Riavvia la connessione dal tuo assistente.",
+	"oauth_sent_accept": "Consenso trasmesso a {client}. Puoi chiudere questa pagina.",
+	"oauth_sent_deny": "Rifiuto trasmesso a {client}. Puoi chiudere questa pagina.",
+	"oauth_sent_retry": "Non si è aperto nulla? Invia di nuovo la risposta",
+	"oauth_sites_title": "Siti che {client} potrà vedere",
+	"oauth_sites_hint": "Spunta almeno un sito. Gli altri gli restano invisibili.",
+	"oauth_sites_none": "Il tuo account non ha accesso a nessun sito qui: l’assistente non avrebbe nulla da vedere.",
+	"nav_connect_ai": "Collega un’IA",
+	"cai_description": "Lascia che il tuo assistente legga e modifichi il sito con te, senza copiare nulla.",
+	"cai_unavailable": "Il collegamento degli assistenti non è disponibile su questa installazione.",
+	"cai_connect_title": "Collega un assistente",
+	"cai_connect_text": "Scegli il tuo assistente. Ti chiederà di accedere a questo sito e poi di autorizzare l’accesso.",
+	"cai_tabs_label": "Assistente da collegare",
+	"cai_connected_label": "Già collegato:",
+	"cai_recommended": "Consigliato",
+	"cai_authorize_step": "Nella pagina di questo sito che si apre, accedi e fai clic su «Autorizza».",
+	"cai_claude_where": "Su claude.ai, nell’app desktop o da mobile.",
+	"cai_claude_step_1": "Fai clic su «Collega a Claude»: la finestra di aggiunta si apre già compilata.",
+	"cai_claude_step_2": "In Claude, fai clic su «Aggiungi», poi su «Connetti».",
+	"cai_chatgpt_where": "Su chatgpt.com, con la modalità sviluppatore attiva.",
+	"cai_chatgpt_step_1": "Apri ChatGPT, poi App e connettori, Impostazioni avanzate, e attiva la modalità sviluppatore.",
+	"cai_chatgpt_step_2": "Fai clic su «Crea», dai un nome e incolla l’indirizzo copiato qui.",
+	"cai_chatgpt_step_3": "Scegli l’autenticazione OAuth, poi conferma.",
+	"cai_cursor_where": "Nell’editor Cursor installato su questo computer.",
+	"cai_cursor_step_1": "Fai clic su «Aggiungi a Cursor»: Cursor si apre con il server già compilato.",
+	"cai_cursor_step_2": "In Cursor, fai clic su «Installa», poi su «Connetti».",
+	"cai_code_where": "In un terminale in cui è installato Claude Code.",
+	"cai_code_step_1": "Copia il comando ed eseguilo nel terminale.",
+	"cai_code_step_2": "In Claude Code, digita /mcp, scegli questo server, poi «Connetti».",
+	"cai_claude_button": "Collega a Claude",
+	"cai_cursor_button": "Aggiungi a Cursor",
+	"cai_chatgpt_button": "Apri ChatGPT",
+	"cai_copy_address": "Copia l’indirizzo",
+	"cai_copy_command": "Copia il comando",
+	"cai_copied": "Copiato",
+	"cai_rights_title": "Cosa può fare un assistente collegato",
+	"cai_rights_role": "Agisce con il tuo ruolo su questo sito, mai oltre, e lo scolleghi qui quando vuoi.",
+	"cai_list_title": "Assistenti collegati al tuo account",
+	"cai_list_empty": "Nessun assistente è collegato per ora.",
+	"cai_connected_on": "collegato il {date}",
+	"apv_title": "Richiesta del tuo assistente",
+	"apv_intro": "Sul sito non cambia nulla finché non accetti.",
+	"apv_page_publish": "Pubblicare la pagina «{title}» ({path})",
+	"apv_links": "Questa pagina rimanda a: {hosts}.",
+	"apv_no_links": "Non rimanda a nessun altro sito.",
+	"apv_page_settings": "Modificare la pagina online «{title}» ({path})",
+	"apv_page_delete": "Eliminare definitivamente la pagina «{title}» ({path})",
+	"apv_delete_online": "È online: i visitatori non la troveranno più e i link verso di essa non porteranno da nessuna parte.",
+	"apv_delete_final": "La pagina, le sue versioni e i suoi commenti vengono cancellati. Questa azione non può essere annullata.",
+	"apv_new_title": "Nuovo titolo: {value}",
+	"apv_new_slug": "Nuovo indirizzo: /{value} (il vecchio vi reindirizza)",
+	"apv_preview_page": "Vedi la bozza nell’editor prima di accettare",
+	"apv_preview_post": "Vedi l’articolo prima di accettare",
+	"apv_seo_title": "Titolo per i motori di ricerca: {value}",
+	"apv_seo_description": "Descrizione per i motori di ricerca: {value}",
+	"apv_noindex_on": "La pagina sarà nascosta ai motori di ricerca.",
+	"apv_noindex_off": "La pagina torna visibile ai motori di ricerca.",
+	"apv_post_publish": "Pubblicare l’articolo «{title}»",
+	"apv_post_update": "Mettere online le modifiche all’articolo «{title}»",
+	"apv_menu_create": "Creare il menu «{slug}», visibile subito",
+	"apv_settings_publish": "Mettere online le impostazioni del sito",
+	"apv_styles": "Stili del sito",
+	"apv_menu": "Menu «{slug}»",
+	"apv_everywhere": "La modifica appare su tutte le pagine del sito.",
+	"apv_accept": "Accetta",
+	"apv_refuse": "Rifiuta",
+	"apv_accepted": "Accettato. Di’ al tuo assistente di proseguire.",
+	"apv_refused": "Rifiutato. Sul sito non è cambiato nulla.",
+	"apv_expired": "Questa richiesta è scaduta. Chiedi al tuo assistente di rifarla.",
+	"apv_done": "Questa richiesta è già stata gestita o è scaduta.",
+	"apv_not_found": "Richiesta non trovata.",
+	"apv_pending_title": "Richieste del tuo assistente in attesa",
+	"apv_open": "Vedi la richiesta",
+	"aut_title": "Pubblicazioni del tuo assistente",
+	"aut_text": "Per impostazione predefinita, il tuo assistente ti chiede qui il consenso prima di mettere online qualsiasi cosa. Puoi lasciarlo fare.",
+	"aut_ask": "Chiedermi il consenso ogni volta",
+	"aut_hour": "Lasciarlo fare per 1 ora",
+	"aut_day": "Lasciarlo fare per 24 ore",
+	"aut_always": "Lasciarlo fare sempre",
+	"aut_warning": "Senza consenso, un contenuto insidioso letto dal tuo assistente (una pagina, un’e-mail) potrebbe fargli pubblicare qualcosa a tua insaputa. Le versioni precedenti delle pagine restano recuperabili.",
+	"aut_until": "Il tuo assistente pubblica senza consenso fino al {date}.",
+	"aut_forever": "Il tuo assistente pubblica senza consenso, senza limiti di tempo.",
+	"aut_save": "Salva",
+	"aut_saved": "Impostazione salvata.",
+	"cai_disconnect": "Scollega",
+	"cai_site_open_title": "{assistant} ha accesso a questo sito.",
+	"cai_site_open_text": "Apri {assistant} e chiedigli di lavorare su questo sito. Togliere l’accesso non tocca gli altri tuoi siti.",
+	"cai_site_closed_title": "{assistant} è collegato al tuo account, ma non a questo sito.",
+	"cai_site_closed_text": "Un assistente vede solo i siti che gli apri, uno per uno.",
+	"cai_site_grant": "Dai accesso a questo sito",
+	"cai_site_revoke": "Togli l’accesso a questo sito",
+	"cai_site_open_badge": "accesso a questo sito",
+	"cai_site_closed_badge": "nessun accesso a questo sito",
+	"cai_list_text": "«Scollega» stacca l’assistente da tutti i tuoi siti in una volta.",
+	"cai_grants_title": "Assistenti con accesso a questo sito",
+	"cai_grants_text": "Tutti gli account. Togliere un accesso stacca subito l’assistente da questo sito, senza toccare i suoi altri siti.",
+	"cai_grant_meta": "account {email} · dal {date}",
+	"ed_tab_pending": "Da pubblicare",
+	"hist_views_label": "Vista della cronologia",
+	"hist_view_versions": "Versioni",
+	"hist_view_journal": "Registro",
+	"jrn_intro": "Ogni modifica della bozza, dalla più recente alla più vecchia. Il dettaglio è conservato per 90 giorni. «Ripristina lo stato precedente» ripristina la bozza com’era prima di un gruppo di modifiche; il sito pubblico cambia solo alla pubblicazione.",
+	"jrn_empty": "Nessuna modifica registrata per ora. Il registro inizia dalla prossima modifica di questa pagina.",
+	"jrn_loading": "Caricamento del registro…",
+	"jrn_unavailable": "Registro non disponibile.",
+	"jrn_list_label": "Modifiche della pagina",
+	"jrn_restore_before": "Ripristina lo stato precedente",
+	"jrn_restore_hint": "Ripristina nella bozza lo stato conservato subito prima di queste modifiche. La bozza attuale resta nelle versioni.",
+	"pend_intro": "Tutto ciò che è in bozza sul sito e che i visitatori non vedono ancora.",
+	"pend_loading": "Caricamento…",
+	"pend_unavailable": "Elenco non disponibile.",
+	"pend_empty": "Niente in attesa: il sito online è aggiornato.",
+	"pend_modified_title": "Pagine modificate",
+	"pend_settings_title": "Stili e menu",
+	"pend_styles": "Stili del sito",
+	"pend_menu": "Menu «{name}»",
+	"pend_settings_note": "Pubblicati insieme, su tutte le pagine.",
+	"pend_publish": "Pubblica",
+	"pend_all_go": "Pubblica tutto",
+	"pend_unpublished_title": "Pagine mai pubblicate",
+	"pend_unpublished_note": "Non partono con «Pubblica tutto»: ognuna si pubblica a parte.",
+	"pend_denied": "Solo editor e amministratori possono pubblicare.",
+	"jrn_group_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} modifica",
+				"countPlural=other": "{count} modifiche"
+			}
+		}
+	],
+	"jrn_more": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "+ {count} altro",
+				"countPlural=other": "+ {count} altri"
+			}
+		}
+	],
+	"pend_all": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Pubblica tutto ({count} elemento)",
+				"countPlural=other": "Pubblica tutto ({count} elementi)"
+			}
+		}
+	],
+	"pend_all_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} elemento va online subito, visibile ai visitatori.",
+				"countPlural=other": "{count} elementi vanno online subito, visibili ai visitatori."
+			}
+		}
+	],
+	"pend_changed": "Una bozza è cambiata dopo la visualizzazione di questo elenco. È appena stato ricaricato: controllalo e riprova.",
+	"brf_title": "Istruzioni per i tuoi assistenti",
+	"brf_text": "Scrivi qui ciò che ogni assistente deve sapere prima di toccare il sito: il tono, ciò che va mantenuto, ciò che non deve mai fare. Le riceve alla sua prima azione: non devi più ripeterle a ogni conversazione.",
+	"brf_label": "Istruzioni",
+	"brf_placeholder": "Esempio: tono sobrio, senza superlativi. Non inventare mai un prezzo né una data. Lavorare sempre in bozza.",
+	"brf_saved": "Istruzioni salvate.",
+	"brf_readonly": "Solo gli amministratori del sito possono modificare queste istruzioni.",
+	"brf_empty": "Ancora nessuna istruzione.",
+	"nbk_title": "Taccuino di lavoro degli assistenti",
+	"nbk_text": "I tuoi assistenti annotano qui ciò che è stato deciso, fatto o resta da fare. Una nuova conversazione lo legge all’arrivo e riprende da dove si era fermata la precedente. Puoi cancellare una nota o tutto il taccuino.",
+	"nbk_empty": "Il taccuino è vuoto.",
+	"nbk_list_label": "Note del taccuino",
+	"nbk_kind_decision": "Deciso",
+	"nbk_kind_done": "Fatto",
+	"nbk_kind_todo": "Da fare",
+	"nbk_kind_question": "Domanda",
+	"nbk_closed": "Risolta",
+	"nbk_clear": "Cancella tutto il taccuino",
+	"nbk_clear_confirm": "Conferma la cancellazione",
+	"wp_catalogue_number": "Numero di catalogo",
+	"wp_artist_in_request": "Artista (riportato nella richiesta)",
+	"wp_image_side_notice": "Immagine (in scheda)",
+	"wp_ask_button": "Pulsante «Richiedi quest’opera»",
+	"wp_ask_page": "Pagina del modulo (vuoto: questa pagina)",
+	"wo_card": "Miniatura",
+	"wo_notice": "Scheda (opera intera, prezzo in grande)",
+	"ed_tab_comments": "Commenti",
+	"cmt_intro": "Lascia un’osservazione su un blocco o sulla pagina. Le persone del sito e l’assistente IA collegato le leggono e rispondono qui.",
+	"cmt_loading": "Caricamento dei commenti…",
+	"cmt_unavailable": "Impossibile caricare i commenti.",
+	"cmt_empty": "Nessun commento su questa pagina.",
+	"cmt_new_on_block": "Commenta il blocco «{name}»",
+	"cmt_new_on_page": "Commenta la pagina",
+	"cmt_placeholder": "La tua osservazione…",
+	"cmt_send": "Invia",
+	"cmt_reply_placeholder": "Rispondi…",
+	"cmt_reply": "Rispondi",
+	"cmt_resolve": "Segna come risolto",
+	"cmt_reopen": "Riapri",
+	"cmt_delete": "Elimina la discussione",
+	"cmt_on_page": "Pagina intera",
+	"cmt_block_gone": "Blocco rimosso",
+	"cmt_assistant": "Assistente IA",
+	"cmt_settled": "Risolto",
+	"cmt_settled_count": "Discussioni risolte ({count})",
+	"cmt_show_block": "Mostra il blocco",
+	"cmt_err_empty": "Il commento è vuoto.",
+	"cmt_err_too_long": "Il commento supera i {max} caratteri.",
+	"cmt_err_page_full": "Questa pagina ha troppi commenti: elimina le discussioni risolte prima di aggiungerne altre.",
+	"cmt_err_unknown_thread": "Questa discussione non esiste più.",
+	"cmt_err_failed": "Impossibile salvare il commento.",
+	"speed_runs_pending": "Passaggio {done} di {total}: i successivi partono da soli entro un quarto d’ora e il punteggio mostrato diventerà la mediana.",
+	"speed_runs_median": "Mediana di {count} passaggi. Punteggi di prestazioni misurati: da {low} a {high}.",
+	"speed_runs_single": "Un solo passaggio: il punteggio può variare di diversi punti da una misura all’altra.",
+	"speed_pinned_title": "Istantanee fissate",
+	"speed_pinned_hint": "Fissa l’ultima analisi per conservarla senza limiti di tempo, ad esempio prima di un restyling.",
+	"speed_pin": "Fissa",
+	"speed_pin_label": "Nome dell’istantanea",
+	"speed_pin_placeholder": "Prima del restyling",
+	"speed_unpin": "Rimuovi",
+	"speed_unpin_aria": "Rimuovi l’istantanea {label}",
+	"speed_external_title": "Misurare un indirizzo esterno",
+	"speed_external_hint": "Per misurare un sito che non è ancora su LightFrame, come un vecchio sito prima del passaggio.",
+	"speed_external_label": "Indirizzo",
+	"speed_external_group": "Indirizzi esterni",
+	"speed_err_external_url": "Indirizzo non valido: indica un indirizzo pubblico completo che inizi con https://.",
+	"speed_err_external_limit": "Limite raggiunto: {count} misure di indirizzi esterni all’ora. Riprova più tardi.",
+	"speed_err_pin_label": "Dai un nome all’istantanea.",
+	"speed_err_pin_none": "Nessuna analisi da fissare per questa pagina.",
+	"speed_err_pin_limit": "Limite raggiunto: {count} istantanee fissate per sito. Rimuovine una per continuare.",
+	"speed_archived_group": "Pagine rimosse, con istantanea",
+	"speed_mib": "{value} MiB",
+	"speed_weight_title": "Peso della pagina",
+	"speed_weight_summary": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Trasferiti {size} in {count} richiesta.",
+				"countPlural=other": "Trasferiti {size} in {count} richieste."
+			}
+		}
+	],
+	"speed_requests_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} richiesta",
+				"countPlural=other": "{count} richieste"
+			}
+		}
+	],
+	"speed_third_party_share": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Di cui {size} da servizi di terze parti, in {count} richiesta.",
+				"countPlural=other": "Di cui {size} da servizi di terze parti, in {count} richieste."
+			}
+		}
+	],
+	"speed_type_document": "Pagina HTML",
+	"speed_type_stylesheet": "Fogli di stile",
+	"speed_type_script": "Script",
+	"speed_type_image": "Immagini",
+	"speed_type_font": "Font",
+	"speed_type_media": "Video e audio",
+	"speed_type_other": "Altro",
+	"speed_findings_title": "File coinvolti",
+	"speed_findings_hint": "I problemi rilevati da Google, con i file che li causano.",
+	"speed_findings_none": "Google non segnala alcun file in questa misurazione.",
+	"speed_col_resource": "File",
+	"speed_col_type": "Tipo",
+	"speed_col_size": "Peso",
+	"speed_col_saving": "Risparmio possibile",
+	"speed_col_timing": "Caricamento",
+	"speed_open_media": "Apri {name} nella libreria multimediale",
+	"speed_third_party_badge": "terze parti",
+	"speed_lcp_title": "Elemento più grande visualizzato (LCP)",
+	"speed_waterfall_title": "Cascata delle richieste",
+	"speed_waterfall_hint": "Dall’avvio di ogni richiesta alla sua fine. Durata totale: {duration}.",
+	"speed_request_span": "Da {start} a {end}",
+	"speed_film_title": "Sequenza del caricamento",
+	"speed_film_load": "Mostra la sequenza",
+	"speed_detail_load": "Carica il dettaglio",
+	"speed_film_hint": "Le immagini della pagina durante il caricamento, scattate da Google.",
+	"speed_film_none": "Google non ha fornito alcuna immagine per questa misurazione.",
+	"speed_film_frame_alt": "La pagina dopo {time}",
+	"speed_film_final_alt": "La pagina a caricamento completato",
+	"speed_film_final": "Fine",
+	"speed_detail_missing": "Il dettaglio dei file non è stato conservato per questa analisi. Avvia una nuova analisi per ottenerlo.",
+	"speed_err_report_gone": "Il rapporto di questa analisi non è più disponibile.",
+	"speed_site_all": "Tutto il sito",
+	"speed_site_hint": "Il CMS rilegge da solo ogni pagina pubblicata e ne elenca i problemi, senza Google né quote. Le pagine con più problemi vengono per prime.",
+	"speed_site_scan": "Analizza tutto il sito",
+	"speed_site_scanning": "Analisi in corso…",
+	"speed_site_done": "Pagine analizzate: {count}.",
+	"speed_site_unread": "Pagine illeggibili: {count}.",
+	"speed_col_issues": "Problemi",
+	"speed_scan_title": "Diagnosi del CMS",
+	"speed_scan_hint": "Letta nell’HTML della pagina, senza Google. Analizzata il {date}.",
+	"speed_scan_never": "Il CMS non ha ancora analizzato questa pagina.",
+	"speed_scan_clean": "Nessun problema rilevato nell’HTML di questa pagina.",
+	"speed_scan_run": "Analizza questa pagina",
+	"speed_scan_counts": "Immagini: {images}. Script: {scripts}. Fogli di stile: {stylesheets}. HTML: {size}.",
+	"speed_err_scan_failed": "Il CMS non è riuscito a rileggere la pagina. Controlla che sia pubblicata.",
+	"speed_rule_image_unsized_title": "Immagini senza dimensioni",
+	"speed_rule_image_unsized_text": "Senza larghezza e altezza, la pagina salta quando arriva l’immagine.",
+	"speed_rule_image_eager_title": "Immagini caricate subito",
+	"speed_rule_image_eager_text": "Dopo le prime, conviene caricare un’immagine solo quando si avvicina allo schermo.",
+	"speed_rule_image_no_srcset_title": "Immagini senza versioni ridotte",
+	"speed_rule_image_no_srcset_text": "Un telefono scarica lo stesso file di un grande schermo.",
+	"speed_rule_image_legacy_format_title": "Immagini in un formato datato",
+	"speed_rule_image_legacy_format_text": "WebP e AVIF pesano meno di JPEG, PNG o GIF.",
+	"speed_rule_script_blocking_title": "Script che bloccano la visualizzazione",
+	"speed_rule_script_blocking_text": "Messo nell’intestazione senza async né defer, uno script ritarda tutto il resto.",
+	"speed_rule_script_third_party_title": "Script di servizi di terze parti",
+	"speed_rule_script_third_party_text": "Ogni servizio esterno aggiunge richieste che non controlli.",
+	"speed_rule_style_blocking_title": "Molti fogli di stile bloccanti",
+	"speed_rule_style_blocking_text": "Il browser aspetta ciascuno prima di mostrare la pagina.",
+	"speed_rule_font_preload_crossorigin_title": "Font precaricati due volte",
+	"speed_rule_font_preload_crossorigin_text": "Senza l’attributo crossorigin, il browser scarica il font una seconda volta.",
+	"speed_coverage_title": "Copertura delle misure reali",
+	"speed_coverage_hint": "Non tutti i browser forniscono tutte le misure: lo spostamento del layout (CLS) arriva solo da Chrome e dai suoi derivati.",
+	"speed_col_browser": "Browser",
+	"speed_col_visits": "Pagine viste",
+	"speed_browser_unknown": "Sconosciuto",
+	"speed_milestones_title": "Fasi del caricamento",
+	"speed_milestone_tti": "Pagina utilizzabile",
+	"speed_milestone_load": "Caricamento completo",
+	"speed_timing_redirect": "Reindirizzamenti",
+	"speed_timing_server": "Tempo di elaborazione del server",
+	"speed_chains_title": "Catene di richieste critiche",
+	"speed_chains_hint": "I file che il browser deve caricare uno dopo l’altro prima di mostrare la pagina. Più una catena è lunga, più la pagina tarda ad apparire.",
+	"speed_filter_all": "Tutti",
+	"speed_filter_aria": "Filtra i consigli per misura",
+	"speed_filter_none": "Nessun consiglio riguarda questa misura.",
+	"speed_weight_trend": "Andamento del peso della pagina",
+	"speed_weight_chart_aria": "Andamento del peso della pagina su mobile e su computer",
+	"speed_weight_point_title": "{device}: {size} il {date}",
+	"speed_engine_note": "Misura effettuata da Google PageSpeed Insights, con Lighthouse, il suo motore open source. Da una misura all’altra, il punteggio può variare di qualche punto.",
+	"speed_dash_scores_meta": "Media delle pagine misurate da Google: {count} su {total}.",
+	"speed_dash_no_measure": "Nessuna pagina è ancora stata misurata da Google.",
+	"speed_dash_pages": "Pagine analizzate",
+	"speed_dash_avg_weight": "Peso medio",
+	"speed_dash_heaviest": "Pagina più pesante",
+	"speed_dash_visitors": "Tra i tuoi visitatori",
+	"speed_dash_issues_by_type": "Problemi per tipo",
+	"speed_dash_heaviest_pages": "Pagine più pesanti",
+	"speed_dash_no_issue": "Nessun problema rilevato sul sito.",
+	"speed_dash_no_weight": "Il peso delle pagine apparirà man mano che arrivano le misure.",
+	"speed_measure_queued": "Misure in attesa: {count}. I risultati arrivano da soli, due misure ogni cinque minuti, a partire dalle pagine più viste.",
+	"speed_scan_progress": "{done} su {total}",
+	"speed_scan_progress_aria": "Analisi del sito",
+	"speed_pages_title": "Pagine",
+	"speed_pages_all": "Tutte",
+	"speed_pages_with_issues": "Con problemi",
+	"speed_pages_none": "Nessuna pagina con problemi.",
+	"speed_row_detail": "Vedi il dettaglio completo",
+	"speed_row_not_scanned": "Non analizzata",
+	"speed_row_no_issue": "Nessun problema",
+	"speed_row_issues": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} problema",
+				"countPlural=other": "{count} problemi"
+			}
+		}
+	],
+	"speed_tab_summary": "Riepilogo",
+	"speed_tab_advice": "Consigli",
+	"speed_tab_network": "Cascata",
+	"speed_tab_film": "Sequenza",
+	"speed_tab_history": "Cronologia",
+	"speed_tabs_aria": "Sezioni dell’analisi",
+	"speed_film_play": "Riproduci",
+	"speed_film_pause": "Pausa",
+	"speed_film_scrub": "Posizione nella sequenza",
+	"speed_film_marks_note": "Queste fasi provengono dalle misure di Google, per lo più calcolate su una connessione simulata: non seguono l’orologio delle immagini della sequenza.",
+	"media_folders_label": "Cartelle",
+	"media_folder_new": "Nuova cartella",
+	"media_folder_name": "Nome della cartella",
+	"media_folder_create": "Crea",
+	"media_folder_rename": "Rinomina la cartella {name}",
+	"media_folder_delete": "Elimina la cartella {name}",
+	"media_folder_delete_confirm": "Eliminare la cartella «{name}»? I file e le sottocartelle non vengono eliminati: salgono di un livello.",
+	"media_folder_deleted": "Cartella eliminata. Il contenuto è salito di un livello.",
+	"media_folder_open": "Apri la cartella {name}",
+	"media_folder_all": "Tutte le cartelle",
+	"media_folder_root": "Livello principale della libreria",
+	"media_move_to": "Sposta in",
+	"media_move": "Sposta",
+	"media_move_failed": "Impossibile spostare i file.",
+	"media_select": "Seleziona {name}",
+	"media_selection_clear": "Deseleziona tutto",
+	"media_in_folder": "In {path}",
+	"media_folder_err_name": "Assegnare alla cartella un nome di {max} caratteri al massimo.",
+	"media_folder_err_duplicate": "Qui esiste già una cartella con questo nome.",
+	"media_folder_err_unknown": "Questa cartella non esiste più.",
+	"media_folder_err_depth": "Le cartelle si annidano su {max} livelli al massimo.",
+	"media_folder_err_limit": "Questo sito ha raggiunto il numero massimo di cartelle ({max}).",
+	"media_folder_err_too_many": "Spostare al massimo {max} file alla volta.",
+	"media_folder_err_failed": "Impossibile salvare la cartella.",
+	"media_moved": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} file spostato.",
+				"countPlural=other": "{count} file spostati."
+			}
+		}
+	],
+	"media_selected": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} file selezionato",
+				"countPlural=other": "{count} file selezionati"
+			}
+		}
+	],
+	"imp_site_title": "Riprendere un altro sito, qualunque sia la tecnologia",
+	"imp_site_help": "L’assistente IA legge il sito pubblico, pagina per pagina, e ne ricostruisce le pagine qui con i blocchi di LightFrame. Testi e immagini vengono ripresi così come sono. Il layout viene rifatto: vicino all’originale, non identico. Tutto arriva come bozza, nulla va online senza il tuo consenso.",
+	"imp_site_step_connect": "1. Collega il tuo assistente a questo sito",
+	"imp_site_connect_link": "Apri la pagina di connessione",
+	"imp_site_step_ask": "2. Dagli questa richiesta",
+	"imp_site_url_label": "Indirizzo del sito da riprendere",
+	"imp_site_prompt": "Riprendi il sito {url} nel mio sito LightFrame. Elenca prima le sue pagine e dimmi quali intendi riprendere. Dopo il mio accordo, ricostruiscile come bozze con gli stessi testi, le stesse immagini e gli stessi indirizzi.",
+	"imp_site_copy": "Copia la richiesta",
+	"imp_site_copied": "Richiesta copiata.",
+	"imp_site_copy_failed": "Copia non riuscita. Seleziona il testo e copialo.",
+	"imp_site_limits": "Ciò che non viene ripreso: i moduli, gli script e un sito il cui testo compare solo dopo l’esecuzione di JavaScript. L’assistente lo segnalerà.",
+	"imp_wp_title": "Da un file di esportazione di WordPress",
+	"hist_assistant_for": "{assistant}, assistente IA di {user}",
+	"hist_assistant": "{assistant}, assistente IA",
+	"hist_assistant_unnamed": "Un assistente",
+	"media_unused": "Non utilizzato",
+	"media_unused_filter": "Non utilizzati",
+	"media_delete_used_confirm": "Questo file è utilizzato: {list}. Eliminandolo resterà un vuoto in quei punti. Eliminarlo comunque?",
+	"media_use_page": "pagina «{title}»",
+	"media_use_post": "articolo «{title}»",
+	"media_use_artwork": "opera «{title}»",
+	"media_use_product": "prodotto «{title}»",
+	"media_use_collection": "collezione «{title}»",
+	"media_use_site": "impostazioni del sito",
+	"media_used_in": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Utilizzato in {count} contenuto",
+				"countPlural=other": "Utilizzato in {count} contenuti"
+			}
+		}
+	],
+	"media_use_menu": "menu «{title}»",
+	"speed_compare": "Confronta",
+	"speed_compare_title": "Confronta due misure",
+	"speed_compare_hint": "Due siti, o la stessa pagina prima e dopo: scegli una misura per ogni lato.",
+	"speed_compare_a": "Misura A",
+	"speed_compare_b": "Misura B",
+	"speed_compare_choose": "Scegli…",
+	"speed_compare_empty": "Scegli due misure per confrontarle.",
+	"speed_compare_need_two": "Servono almeno due misure: analizza una pagina, misura un indirizzo esterno o fissa un’istantanea.",
+	"speed_compare_no_device": "Una delle due misure non esiste per questo dispositivo.",
+	"speed_compare_same": "I due lati contengono la stessa misura.",
+	"speed_cmp_score_better": "B ottiene {points} punti in più nelle prestazioni.",
+	"speed_cmp_score_worse": "B ottiene {points} punti in meno nelle prestazioni.",
+	"speed_cmp_score_equal": "I punteggi delle prestazioni sono equivalenti.",
+	"speed_cmp_lcp_better": "B mostra il contenuto principale {time} prima.",
+	"speed_cmp_lcp_worse": "B mostra il contenuto principale {time} dopo.",
+	"speed_cmp_lcp_equal": "Il contenuto principale appare nello stesso tempo su entrambi i lati.",
+	"speed_cmp_weight_better": "B pesa {size} in meno.",
+	"speed_cmp_weight_worse": "B pesa {size} in più.",
+	"speed_cmp_weight_equal": "Le due pagine pesano uguale.",
+	"speed_cmp_warn_version": "Le due misure non sono state fatte con la stessa versione di Lighthouse: confronta con prudenza.",
+	"speed_cmp_warn_runs": "Le due misure non si basano sullo stesso numero di passaggi.",
+	"speed_cmp_warn_detail": "Manca il dettaglio dei file per una delle due misure: peso e richieste non vengono confrontati.",
+	"speed_cmp_better": "Meglio",
+	"speed_cmp_worse": "Peggio",
+	"speed_cmp_equal": "Equivalente",
+	"speed_cmp_col_metric": "Indicatore",
+	"speed_cmp_col_delta": "Differenza",
+	"speed_cmp_bytes": "Peso trasferito",
+	"speed_cmp_requests": "Richieste",
+	"speed_cmp_third_party": "Servizi di terze parti",
+	"speed_cmp_measured_at": "Misurato il {date}",
+	"speed_cmp_film_title": "Sequenze del caricamento",
+	"speed_cmp_film_missing": "La sequenza non è disponibile per una delle due misure.",
+	"speed_cmp_note": "Una differenza più piccola della variazione tra una misura e l’altra è considerata equivalente.",
+	"speed_cmp_scores_title": "Punteggi di Google",
+	"speed_cmp_metrics_title": "Misure del caricamento",
+	"speed_cmp_weight_title": "Peso e richieste",
+	"speed_cmp_col_verdict": "Esito",
+	"sec_ev_preview_links_revoked": "Link di anteprima del sito tolti",
+	"prv_title": "Link di anteprima",
+	"prv_text": "Un link di anteprima mostra le bozze del sito senza account, fino alla data di scadenza: 7 giorni per un link condiviso dall’editor, 1 ora per quelli che riceve l’assistente. È possibile togliere in una sola volta tutti i link già consegnati.",
+	"prv_revoke": "Togli tutti i link di anteprima",
+	"prv_confirm": "Togliere tutti i link di anteprima già consegnati? Le persone e gli assistenti che ne hanno uno non vedranno più le bozze. In seguito si potrà condividere un nuovo link.",
+	"prv_revoked": "Tutti i link di anteprima consegnati finora sono stati tolti.",
+	"prv_last": "Ultima rimozione: {date}. I link consegnati prima non funzionano più.",
+	"prv_never": "Nessun link è stato ancora tolto."
+}

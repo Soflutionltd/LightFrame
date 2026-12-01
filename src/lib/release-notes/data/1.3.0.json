@@ -1,0 +1,78 @@
+{
+	"version": "1.3.0",
+	"date": "2026-10-28",
+	"items": [
+		{
+			"title": {
+				"fr": "Statistiques sans cookie",
+				"en": "Cookie-free statistics",
+				"de": "Statistiken ohne Cookies",
+				"it": "Statistiche senza cookie",
+				"es": "Estadísticas sin cookies",
+				"pt": "Estatísticas sem cookies"
+			},
+			"text": {
+				"fr": "Visites, sources, appareils et temps réel, sans bandeau de cookies ni service extérieur.",
+				"en": "Visits, sources, devices and real time, with no cookie banner and no outside service.",
+				"de": "Besuche, Quellen, Geräte und Echtzeit, ohne Cookie-Banner und ohne externen Dienst.",
+				"it": "Visite, sorgenti, dispositivi e tempo reale, senza banner dei cookie né servizi esterni.",
+				"es": "Visitas, fuentes, dispositivos y tiempo real, sin banner de cookies ni servicios externos.",
+				"pt": "Visitas, origens, dispositivos e tempo real, sem aviso de cookies nem serviços externos."
+			}
+		},
+		{
+			"title": {
+				"fr": "Historique des pages",
+				"en": "Page history",
+				"de": "Seitenverlauf",
+				"it": "Cronologia delle pagine",
+				"es": "Historial de páginas",
+				"pt": "Histórico das páginas"
+			},
+			"text": {
+				"fr": "Comparez les versions d’une page et reprenez-en une ancienne sans rien perdre.",
+				"en": "Compare the versions of a page and bring back an older one without losing anything.",
+				"de": "Vergleichen Sie die Versionen einer Seite und holen Sie eine ältere zurück, ohne etwas zu verlieren.",
+				"it": "Confronta le versioni di una pagina e ripristinane una precedente senza perdere nulla.",
+				"es": "Compara las versiones de una página y recupera una anterior sin perder nada.",
+				"pt": "Compare as versões de uma página e recupere uma anterior sem perder nada."
+			}
+		},
+		{
+			"title": {
+				"fr": "Aperçu réel dans l’éditeur",
+				"en": "Real preview in the editor",
+				"de": "Echte Vorschau im Editor",
+				"it": "Anteprima reale nell’editor",
+				"es": "Vista previa real en el editor",
+				"pt": "Pré-visualização real no editor"
+			},
+			"text": {
+				"fr": "Modifiez votre page directement dans son aperçu et partagez un lien pour la faire relire avant publication.",
+				"en": "Edit your page right in its preview and share a link to have it reviewed before publishing.",
+				"de": "Bearbeiten Sie Ihre Seite direkt in der Vorschau und teilen Sie einen Link zum Gegenlesen vor der Veröffentlichung.",
+				"it": "Modifica la pagina direttamente nell’anteprima e condividi un link per farla rivedere prima della pubblicazione.",
+				"es": "Edita tu página directamente en su vista previa y comparte un enlace para revisarla antes de publicarla.",
+				"pt": "Edite a página diretamente na pré-visualização e partilhe uma ligação para a rever antes de publicar."
+			}
+		},
+		{
+			"title": {
+				"fr": "Rôles et administration sur mobile",
+				"en": "Roles and mobile administration",
+				"de": "Rollen und Verwaltung auf dem Handy",
+				"it": "Ruoli e amministrazione da mobile",
+				"es": "Roles y administración en el móvil",
+				"pt": "Funções e administração no telemóvel"
+			},
+			"text": {
+				"fr": "Chaque membre a son rôle sur le site, et l’administration s’utilise aussi sur téléphone.",
+				"en": "Each member has a role on the site, and the administration also works on a phone.",
+				"de": "Jedes Mitglied hat seine Rolle auf der Website, und die Verwaltung funktioniert auch auf dem Handy.",
+				"it": "Ogni membro ha il suo ruolo sul sito, e l’amministrazione si usa anche da telefono.",
+				"es": "Cada miembro tiene su rol en el sitio, y la administración también funciona en el móvil.",
+				"pt": "Cada membro tem a sua função no site, e a administração também funciona no telemóvel."
+			}
+		}
+	]
+}

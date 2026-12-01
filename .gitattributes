@@ -1,0 +1,12 @@
+# Ce qui ne part pas dans le dépôt public du code (scripts/release/export-source.mjs, via `git archive`).
+# Configurations des sites de la flotte : identifiants de comptes et sites de clients.
+/instances export-ignore
+# Configuration du service de mise à jour de la flotte : compte de l'éditeur (le code du service reste public).
+/updater/wrangler.toml export-ignore
+# Notes internes.
+/LIGHTFRAME_HANDOFF.md export-ignore
+/research export-ignore
+# Publication des versions et mise à jour de la flotte : elles tournent dans le dépôt privé.
+/.github/workflows/fleet.yml export-ignore
+/.github/workflows/recette.yml export-ignore
+/.github/workflows/release.yml export-ignore

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { parseCatalog } from './catalog';
+import { locales } from '#lib/i18n.js';
+import { CATALOG, CATALOG_LOCALES } from '../../../updater/src/catalog';
+
+const entry = {
+	id: 'gallery',
+	author: 'Lightframe',
+	featured: true,
+	recommended: false,
+	name: { en: 'Art gallery', fr: 'Galerie d’art' },
+	description: { en: 'Artworks.', fr: 'Œuvres.' }
+};
+
+describe('bibliothèque des extensions', () => {
+	it('le service et l’administration ont les mêmes langues', () => {
+		expect([...CATALOG_LOCALES].sort()).toEqual([...locales].sort());
+	});
+
+	it('lit le catalogue du service dans chaque langue', () => {
+		for (const locale of locales) {
+			const parsed = parseCatalog({ extensions: CATALOG }, locale);
+			expect(parsed.map((ext) => ext.id)).toEqual(CATALOG.map((ext) => ext.id));
+			expect(parsed[0].name).toBe(CATALOG[0].name[locale]);
+		}
+	});
+
+	it('texte anglais quand la langue manque', () => {
+		const [parsed] = parseCatalog({ extensions: [entry] }, 'de');
+		expect(parsed.name).toBe('Art gallery');
+		expect(parsed.description).toBe('Artworks.');
+	});
+
+	it('refuse une réponse mal formée', () => {
+		expect(() => parseCatalog(null, 'fr')).toThrow();
+		expect(() => parseCatalog({ extensions: 'gallery' }, 'fr')).toThrow();
+		expect(() => parseCatalog({ extensions: [{ ...entry, id: '../x' }] }, 'fr')).toThrow();
+		expect(() => parseCatalog({ extensions: [{ ...entry, featured: 'oui' }] }, 'fr')).toThrow();
+		expect(() => parseCatalog({ extensions: [{ ...entry, name: { fr: 'Galerie' } }] }, 'de')).toThrow();
+		expect(() => parseCatalog({ extensions: [entry, entry] }, 'fr')).toThrow();
+	});
+});

@@ -1,0 +1,24 @@
+{
+	"version": "1.1.0",
+	"date": "2026-09-29",
+	"items": [
+		{
+			"title": {
+				"fr": "Mises à jour automatiques",
+				"en": "Automatic updates",
+				"de": "Automatische Updates",
+				"it": "Aggiornamenti automatici",
+				"es": "Actualizaciones automáticas",
+				"pt": "Atualizações automáticas"
+			},
+			"text": {
+				"fr": "LightFrame se met à jour tout seul, vérifie que le site répond et revient en arrière si quelque chose ne va pas.",
+				"en": "LightFrame updates itself, checks that the site answers and rolls back if something goes wrong.",
+				"de": "LightFrame aktualisiert sich selbst, prüft, ob die Website antwortet, und macht bei Problemen alles rückgängig.",
+				"it": "LightFrame si aggiorna da solo, verifica che il sito risponda e torna indietro se qualcosa non va.",
+				"es": "LightFrame se actualiza solo, comprueba que el sitio responde y vuelve atrás si algo falla.",
+				"pt": "O LightFrame atualiza-se sozinho, verifica se o site responde e volta atrás se algo correr mal."
+			}
+		}
+	]
+}

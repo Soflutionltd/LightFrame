@@ -1,0 +1,114 @@
+{
+	"version": "1.6.0",
+	"date": null,
+	"items": [
+		{
+			"title": {
+				"fr": "Sauvegardes complètes et incrémentales",
+				"en": "Full and incremental backups",
+				"de": "Voll- und inkrementelle Sicherungen",
+				"it": "Backup completi e incrementali",
+				"es": "Copias completas e incrementales",
+				"pt": "Cópias completas e incrementais"
+			},
+			"text": {
+				"fr": "Programmez des sauvegardes complètes et des incrémentales, plus rapides. Chacune se restaure seule, en un clic.",
+				"en": "Schedule full backups and faster incremental ones. Each restores on its own, in one click.",
+				"de": "Planen Sie Vollsicherungen und schnellere inkrementelle Sicherungen. Jede lässt sich einzeln mit einem Klick wiederherstellen.",
+				"it": "Programma backup completi e incrementali, più rapidi. Ognuno si ripristina da solo, con un clic.",
+				"es": "Programa copias completas e incrementales, más rápidas. Cada una se restaura por sí sola, con un clic.",
+				"pt": "Programe cópias completas e incrementais, mais rápidas. Cada uma restaura-se sozinha, com um clique."
+			}
+		},
+		{
+			"title": {
+				"fr": "Nouveau tableau de bord",
+				"en": "New dashboard",
+				"de": "Neues Dashboard",
+				"it": "Nuova bacheca",
+				"es": "Nuevo escritorio",
+				"pt": "Novo painel"
+			},
+			"text": {
+				"fr": "Un accueil qui montre ce qu’il y a à faire, les raccourcis utiles et les prochaines étapes pour votre site.",
+				"en": "A home screen that shows what needs doing, useful shortcuts and the next steps for your site.",
+				"de": "Eine Startseite, die zeigt, was zu tun ist, mit nützlichen Abkürzungen und den nächsten Schritten für Ihre Website.",
+				"it": "Una schermata iniziale che mostra cosa c’è da fare, le scorciatoie utili e i prossimi passi per il tuo sito.",
+				"es": "Una pantalla de inicio que muestra lo que hay que hacer, los accesos útiles y los próximos pasos para tu sitio.",
+				"pt": "Um ecrã inicial que mostra o que há para fazer, os atalhos úteis e os próximos passos para o seu site."
+			}
+		},
+		{
+			"title": {
+				"fr": "Nouveautés des mises à jour",
+				"en": "What’s new in each update",
+				"de": "Neuigkeiten zu jedem Update",
+				"it": "Novità di ogni aggiornamento",
+				"es": "Novedades de cada actualización",
+				"pt": "Novidades de cada atualização"
+			},
+			"text": {
+				"fr": "Chaque mise à jour est maintenant expliquée ici, en clair. Retrouvez cette fenêtre depuis le bouton étoile, le tableau de bord ou la page Extensions.",
+				"en": "Every update is now explained here, in plain words. Open this window from the star button, the dashboard or the Extensions page.",
+				"de": "Jedes Update wird jetzt hier verständlich erklärt. Sie öffnen dieses Fenster über die Stern-Schaltfläche, das Dashboard oder die Seite Erweiterungen.",
+				"it": "Ogni aggiornamento ora è spiegato qui, in parole semplici. Apri questa finestra dal pulsante con la stella, dalla bacheca o dalla pagina Estensioni.",
+				"es": "Cada actualización se explica ahora aquí, con palabras claras. Abre esta ventana desde el botón de la estrella, el escritorio o la página Extensiones.",
+				"pt": "Cada atualização é agora explicada aqui, em palavras simples. Abra esta janela a partir do botão da estrela, do painel ou da página Extensões."
+			}
+		},
+		{
+			"title": {
+				"fr": "Site public plus rapide",
+				"en": "Faster public site",
+				"de": "Schnellere öffentliche Website",
+				"it": "Sito pubblico più veloce",
+				"es": "Sitio público más rápido",
+				"pt": "Site público mais rápido"
+			},
+			"text": {
+				"fr": "Les pages de votre site sont servies depuis le réseau mondial de Cloudflare et se chargent plus vite pour vos visiteurs.",
+				"en": "Your site’s pages are served from Cloudflare’s worldwide network and load faster for your visitors.",
+				"de": "Die Seiten Ihrer Website werden über das weltweite Netz von Cloudflare ausgeliefert und laden für Ihre Besucher schneller.",
+				"it": "Le pagine del tuo sito sono servite dalla rete mondiale di Cloudflare e si caricano più in fretta per i visitatori.",
+				"es": "Las páginas de tu sitio se sirven desde la red mundial de Cloudflare y cargan más rápido para tus visitantes.",
+				"pt": "As páginas do seu site são servidas a partir da rede mundial da Cloudflare e carregam mais depressa para os visitantes."
+			}
+		},
+		{
+			"title": {
+				"fr": "Polices hébergées sur votre site",
+				"en": "Fonts hosted on your site",
+				"de": "Schriften auf Ihrer Website gehostet",
+				"it": "Font ospitati sul tuo sito",
+				"es": "Fuentes alojadas en tu sitio",
+				"pt": "Tipos de letra alojados no seu site"
+			},
+			"text": {
+				"fr": "Les polices ne viennent plus d’un service extérieur : c’est plus rapide et plus respectueux de la vie privée de vos visiteurs.",
+				"en": "Fonts no longer come from an outside service: faster, and kinder to your visitors’ privacy.",
+				"de": "Schriften kommen nicht mehr von einem externen Dienst: schneller und besser für die Privatsphäre Ihrer Besucher.",
+				"it": "I font non arrivano più da un servizio esterno: più veloce e più rispettoso della privacy dei visitatori.",
+				"es": "Las fuentes ya no vienen de un servicio externo: más rápido y más respetuoso con la privacidad de tus visitantes.",
+				"pt": "Os tipos de letra já não vêm de um serviço externo: mais rápido e mais respeitador da privacidade dos visitantes."
+			}
+		},
+		{
+			"title": {
+				"fr": "Administration en pleine largeur",
+				"en": "Full-width administration",
+				"de": "Verwaltung in voller Breite",
+				"it": "Amministrazione a tutta larghezza",
+				"es": "Administración a todo el ancho",
+				"pt": "Administração em largura total"
+			},
+			"text": {
+				"fr": "Les listes et les tableaux utilisent toute la largeur de l’écran, et la page Extensions s’ouvre sans attendre.",
+				"en": "Lists and tables use the full width of the screen, and the Extensions page opens without waiting.",
+				"de": "Listen und Tabellen nutzen die ganze Bildschirmbreite, und die Seite Erweiterungen öffnet sich ohne Wartezeit.",
+				"it": "Elenchi e tabelle usano tutta la larghezza dello schermo, e la pagina Estensioni si apre senza attese.",
+				"es": "Las listas y tablas usan todo el ancho de la pantalla, y la página Extensiones se abre sin esperas.",
+				"pt": "As listas e tabelas usam toda a largura do ecrã, e a página Extensões abre sem espera."
+			}
+		}
+	]
+}

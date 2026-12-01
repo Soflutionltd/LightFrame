@@ -1,0 +1,33 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
+# Archive de version fabriquée par scripts/release/pack.mjs
+/dist
+
+# Traductions compilées (npm run i18n)
+/src/lib/paraglide/
+
+# Clone de référence (dépôt tiers imbriqué, étudié dans research/puck-analysis.md)
+/research/puck/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.dev.vars
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+.env*.local

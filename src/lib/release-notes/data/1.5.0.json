@@ -1,0 +1,150 @@
+{
+	"version": "1.5.0",
+	"date": "2026-11-18",
+	"items": [
+		{
+			"title": {
+				"fr": "Blog complet",
+				"en": "A complete blog",
+				"de": "Ein vollständiger Blog",
+				"it": "Blog completo",
+				"es": "Blog completo",
+				"pt": "Blog completo"
+			},
+			"text": {
+				"fr": "Articles avec éditeur de texte riche, catégories, étiquettes, commentaires validés avant affichage, flux RSS et publication programmée.",
+				"en": "Posts with a rich text editor, categories, tags, comments approved before they show, an RSS feed and scheduled publishing.",
+				"de": "Beiträge mit Rich-Text-Editor, Kategorien, Schlagwörtern, vorab freigegebenen Kommentaren, RSS-Feed und geplanter Veröffentlichung.",
+				"it": "Articoli con editor di testo avanzato, categorie, tag, commenti approvati prima della pubblicazione, feed RSS e pubblicazione programmata.",
+				"es": "Artículos con editor de texto enriquecido, categorías, etiquetas, comentarios aprobados antes de mostrarse, RSS y publicación programada.",
+				"pt": "Artigos com editor de texto rico, categorias, etiquetas, comentários aprovados antes de aparecerem, RSS e publicação agendada."
+			}
+		},
+		{
+			"title": {
+				"fr": "Boutique en ligne",
+				"en": "Online shop",
+				"de": "Onlineshop",
+				"it": "Negozio online",
+				"es": "Tienda en línea",
+				"pt": "Loja online"
+			},
+			"text": {
+				"fr": "Vendez des produits physiques ou numériques, avec paiement par Stripe ou PayPal.",
+				"en": "Sell physical or digital products, with payment through Stripe or PayPal.",
+				"de": "Verkaufen Sie physische oder digitale Produkte, mit Zahlung über Stripe oder PayPal.",
+				"it": "Vendi prodotti fisici o digitali, con pagamento tramite Stripe o PayPal.",
+				"es": "Vende productos físicos o digitales, con pago por Stripe o PayPal.",
+				"pt": "Venda produtos físicos ou digitais, com pagamento por Stripe ou PayPal."
+			}
+		},
+		{
+			"title": {
+				"fr": "Site en plusieurs langues",
+				"en": "Multilingual site",
+				"de": "Mehrsprachige Website",
+				"it": "Sito multilingue",
+				"es": "Sitio multilingüe",
+				"pt": "Site multilingue"
+			},
+			"text": {
+				"fr": "Ajoutez des langues à votre site, avec traduction automatique à relire. L’administration est disponible en six langues.",
+				"en": "Add languages to your site, with automatic translation you can review. The administration is available in six languages.",
+				"de": "Fügen Sie Ihrer Website Sprachen hinzu, mit automatischer Übersetzung zum Gegenlesen. Die Verwaltung gibt es in sechs Sprachen.",
+				"it": "Aggiungi lingue al tuo sito, con traduzione automatica da rivedere. L’amministrazione è disponibile in sei lingue.",
+				"es": "Añade idiomas a tu sitio, con traducción automática para revisar. La administración está disponible en seis idiomas.",
+				"pt": "Acrescente línguas ao seu site, com tradução automática para rever. A administração está disponível em seis línguas."
+			}
+		},
+		{
+			"title": {
+				"fr": "Sauvegardes et restauration",
+				"en": "Backups and restore",
+				"de": "Sicherung und Wiederherstellung",
+				"it": "Backup e ripristino",
+				"es": "Copias y restauración",
+				"pt": "Cópias e restauro"
+			},
+			"text": {
+				"fr": "Sauvegardez tout le site, téléchargez une archive et restaurez en un clic.",
+				"en": "Back up the whole site, download an archive and restore in one click.",
+				"de": "Sichern Sie die ganze Website, laden Sie ein Archiv herunter und stellen Sie mit einem Klick wieder her.",
+				"it": "Salva tutto il sito, scarica un archivio e ripristina con un clic.",
+				"es": "Guarda todo el sitio, descarga un archivo y restaura con un clic.",
+				"pt": "Guarde todo o site, descarregue um arquivo e restaure com um clique."
+			}
+		},
+		{
+			"title": {
+				"fr": "Sécurité renforcée",
+				"en": "Stronger security",
+				"de": "Mehr Sicherheit",
+				"it": "Sicurezza rafforzata",
+				"es": "Seguridad reforzada",
+				"pt": "Segurança reforçada"
+			},
+			"text": {
+				"fr": "Contrôle de sécurité toutes les heures avec alerte par e-mail, journal des connexions et double authentification.",
+				"en": "A security check every hour with e-mail alerts, a sign-in log and two-factor authentication.",
+				"de": "Stündliche Sicherheitsprüfung mit E-Mail-Warnung, Anmeldeprotokoll und Zwei-Faktor-Authentifizierung.",
+				"it": "Controllo di sicurezza ogni ora con avviso via e-mail, registro degli accessi e autenticazione a due fattori.",
+				"es": "Control de seguridad cada hora con aviso por correo, registro de accesos y autenticación en dos pasos.",
+				"pt": "Verificação de segurança a cada hora com alerta por e-mail, registo de acessos e autenticação de dois fatores."
+			}
+		},
+		{
+			"title": {
+				"fr": "Référencement",
+				"en": "Search engine optimisation",
+				"de": "Suchmaschinenoptimierung",
+				"it": "Posizionamento sui motori di ricerca",
+				"es": "Posicionamiento en buscadores",
+				"pt": "Otimização para motores de busca"
+			},
+			"text": {
+				"fr": "Aperçu Google, redirections automatiques, suivi des adresses introuvables et envoi des nouvelles pages aux moteurs de recherche.",
+				"en": "Google preview, automatic redirects, tracking of addresses not found, and new pages sent to search engines.",
+				"de": "Google-Vorschau, automatische Weiterleitungen, Übersicht nicht gefundener Adressen und Meldung neuer Seiten an Suchmaschinen.",
+				"it": "Anteprima Google, reindirizzamenti automatici, elenco degli indirizzi non trovati e invio delle nuove pagine ai motori di ricerca.",
+				"es": "Vista previa de Google, redirecciones automáticas, seguimiento de direcciones no encontradas y envío de páginas nuevas a los buscadores.",
+				"pt": "Pré-visualização do Google, redirecionamentos automáticos, lista de endereços não encontrados e envio das novas páginas aos motores de busca."
+			}
+		},
+		{
+			"title": {
+				"fr": "Édition à plusieurs",
+				"en": "Editing together",
+				"de": "Gemeinsam bearbeiten",
+				"it": "Modifica a più mani",
+				"es": "Edición en equipo",
+				"pt": "Edição em equipa"
+			},
+			"text": {
+				"fr": "Travaillez à plusieurs sur une page en même temps, avec enregistrement automatique. Invitez des membres par e-mail.",
+				"en": "Work on a page with several people at once, with automatic saving. Invite members by e-mail.",
+				"de": "Arbeiten Sie zu mehreren gleichzeitig an einer Seite, mit automatischem Speichern. Laden Sie Mitglieder per E-Mail ein.",
+				"it": "Lavora insieme ad altre persone sulla stessa pagina, con salvataggio automatico. Invita i membri via e-mail.",
+				"es": "Trabaja con otras personas a la vez en una página, con guardado automático. Invita a miembros por correo.",
+				"pt": "Trabalhe com outras pessoas ao mesmo tempo numa página, com gravação automática. Convide membros por e-mail."
+			}
+		},
+		{
+			"title": {
+				"fr": "Import depuis WordPress",
+				"en": "Import from WordPress",
+				"de": "Import aus WordPress",
+				"it": "Importazione da WordPress",
+				"es": "Importación desde WordPress",
+				"pt": "Importação do WordPress"
+			},
+			"text": {
+				"fr": "Reprenez les pages, les articles et les images d’un site WordPress à partir de son fichier d’export.",
+				"en": "Bring over the pages, posts and images of a WordPress site from its export file.",
+				"de": "Übernehmen Sie Seiten, Beiträge und Bilder einer WordPress-Website aus ihrer Exportdatei.",
+				"it": "Recupera pagine, articoli e immagini di un sito WordPress dal suo file di esportazione.",
+				"es": "Recupera las páginas, artículos e imágenes de un sitio WordPress desde su archivo de exportación.",
+				"pt": "Recupere as páginas, artigos e imagens de um site WordPress a partir do ficheiro de exportação."
+			}
+		}
+	]
+}

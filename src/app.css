@@ -1,0 +1,1011 @@
+/**
+ * LIGHTFRAME - Global Styles
+ * LiquidGlass Design System - Light Theme
+ */
+
+@import 'tailwindcss';
+
+/* ============================================
+   CSS CUSTOM PROPERTIES (Design Tokens)
+   ============================================ */
+
+:root {
+  /* Brand logo: core of the light (LightframeLogo) */
+  --lf-mark-core: #ffd27a;
+  --lf-mark-mid: #ffb347;
+
+  /* Primary Colors */
+  --color-primary: #6366f1;
+  --color-primary-light: #818cf8;
+  --color-primary-dark: #4f46e5;
+  --color-primary-50: #eef2ff;
+  --color-primary-100: #e0e7ff;
+  --color-primary-500: #6366f1;
+  --color-primary-600: #4f46e5;
+  --color-primary-700: #4338ca;
+
+  /* Secondary Colors */
+  --color-secondary: #ec4899;
+  --color-secondary-light: #f472b6;
+  --color-secondary-dark: #db2777;
+
+  /* Semantic Colors */
+  --color-success: #10b981;
+  --color-success-light: #34d399;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #f59e0b;
+  --color-warning-light: #fbbf24;
+  --color-warning-bg: #fffbeb;
+  --color-error: #ef4444;
+  --color-error-light: #f87171;
+  --color-error-bg: #fef2f2;
+  --color-info: #3b82f6;
+  --color-info-bg: #eff6ff;
+
+  /* Light Theme Backgrounds */
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #f8fafc;
+  --color-bg-tertiary: #f1f5f9;
+  --color-bg-elevated: #ffffff;
+  --color-bg-canvas: #e2e8f0;
+
+  /* Borders */
+  --color-border: rgba(0, 0, 0, 0.08);
+  --color-border-hover: rgba(0, 0, 0, 0.12);
+  --color-border-focus: rgba(99, 102, 241, 0.5);
+
+  /* Text */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #94a3b8;
+  --color-text-disabled: #cbd5e1;
+
+  /* Glassmorphism - Light */
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-bg-hover: rgba(255, 255, 255, 0.85);
+  --glass-bg-active: rgba(255, 255, 255, 0.95);
+  --glass-border: rgba(0, 0, 0, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.6);
+  --glass-blur: 16px;
+
+  /* Panel Glass */
+  --panel-bg: rgba(255, 255, 255, 0.85);
+  --panel-border: rgba(0, 0, 0, 0.05);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 10px 10px -5px rgba(0, 0, 0, 0.03);
+  --shadow-glow: 0 0 40px rgba(99, 102, 241, 0.15);
+  --shadow-glow-lg: 0 0 80px rgba(99, 102, 241, 0.2);
+
+  /* Transitions */
+  --transition-fast: 100ms ease;
+  --transition-normal: 150ms ease;
+  --transition-slow: 250ms ease;
+  --transition-smooth: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Border Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+  
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+
+  /* Z-Index Scale */
+  --z-base: 0;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-fixed: 300;
+  --z-modal-backdrop: 400;
+  --z-modal: 500;
+  --z-popover: 600;
+  --z-tooltip: 700;
+  --z-toast: 800;
+
+  color-scheme: light;
+}
+
+/* ============================================
+   DARK THEME
+   Activated via <html data-theme="dark">
+   ============================================ */
+
+[data-theme='dark'] {
+  --lf-mark-core: #fff3d6;
+  --lf-mark-mid: #ffc75f;
+
+  /* Primary stays vivid but slightly lighter for contrast on dark */
+  --color-primary: #818cf8;
+  --color-primary-light: #a5b4fc;
+  --color-primary-dark: #6366f1;
+  --color-primary-50: #1e1b4b;
+  --color-primary-100: #312e81;
+
+  /* Backgrounds */
+  --color-bg-primary: #16181d;
+  --color-bg-secondary: #0f1115;
+  --color-bg-tertiary: #1f232b;
+  --color-bg-elevated: #1c1f26;
+  --color-bg-canvas: #0a0c0f;
+
+  /* Borders */
+  --color-border: rgba(255, 255, 255, 0.09);
+  --color-border-hover: rgba(255, 255, 255, 0.16);
+  --color-border-focus: rgba(129, 140, 248, 0.6);
+
+  /* Text */
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #b4bdcb;
+  --color-text-muted: #7b8494;
+  --color-text-disabled: #4b5563;
+
+  /* Semantic surfaces tuned for dark */
+  --color-success-bg: rgba(16, 185, 129, 0.14);
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
+  --color-error-bg: rgba(239, 68, 68, 0.16);
+  --color-info-bg: rgba(59, 130, 246, 0.16);
+
+  /* Glassmorphism - Dark */
+  --glass-bg: rgba(28, 31, 38, 0.7);
+  --glass-bg-hover: rgba(28, 31, 38, 0.85);
+  --glass-bg-active: rgba(28, 31, 38, 0.95);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+
+  --panel-bg: rgba(28, 31, 38, 0.85);
+  --panel-border: rgba(255, 255, 255, 0.06);
+
+  /* Shadows deepen on dark */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.55), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
+
+  color-scheme: dark;
+}
+
+/* ============================================
+   ADMIN THEME (verre, matière soufflée, accent noir)
+   Only on admin routes (<html data-lf-admin>, see hooks.server.ts):
+   public site pages keep the tokens above.
+   ============================================ */
+
+[data-lf-admin] {
+  --color-primary: #16171a;
+  --color-primary-light: #3a3c42;
+  --color-primary-dark: #000000;
+  --color-primary-50: rgba(20, 22, 28, 0.05);
+  --color-primary-100: rgba(20, 22, 28, 0.09);
+  --color-primary-500: #16171a;
+  --color-primary-600: #000000;
+  --color-primary-700: #000000;
+  --color-on-primary: #f6f6f7;
+  --color-selection: #0a84ff;
+
+  --color-success: #138a4b;
+  --color-success-light: #2fb36b;
+  --color-success-bg: rgba(19, 138, 75, 0.1);
+  --color-warning: #a35a00;
+  --color-warning-light: #e8a33a;
+  --color-warning-bg: rgba(232, 140, 20, 0.13);
+  --color-error: #c22c3c;
+  --color-error-light: #e5484d;
+  --color-error-bg: rgba(220, 50, 70, 0.1);
+  --color-info: #0a6cdf;
+  --color-info-bg: rgba(10, 108, 223, 0.1);
+
+  --color-bg-primary: rgba(255, 255, 255, 0.74);
+  --color-bg-secondary: #eef0f3;
+  --color-bg-tertiary: rgba(20, 22, 28, 0.05);
+  --color-bg-elevated: rgba(255, 255, 255, 0.9);
+  --color-bg-canvas: #e6e8ec;
+
+  --color-border: rgba(20, 22, 28, 0.07);
+  --color-border-hover: rgba(20, 22, 28, 0.13);
+  --color-border-focus: rgba(20, 22, 28, 0.35);
+
+  --color-text-primary: #16171a;
+  --color-text-secondary: #575b63;
+  --color-text-muted: #80858e;
+  --color-text-disabled: #b8bcc3;
+
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-hover: rgba(255, 255, 255, 0.72);
+  --glass-bg-active: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.82);
+  --glass-highlight: rgba(255, 255, 255, 0.95);
+  --glass-blur: 28px;
+  --glass-shadow:
+    0 1px 1px rgba(16, 18, 24, 0.04), 0 8px 24px rgba(16, 18, 24, 0.06), 0 28px 64px rgba(16, 18, 24, 0.07);
+
+  --panel-bg: rgba(255, 255, 255, 0.7);
+  --panel-border: rgba(255, 255, 255, 0.75);
+
+  --shadow-xs: 0 1px 2px rgba(16, 18, 24, 0.05);
+  --shadow-sm: 0 1px 2px rgba(16, 18, 24, 0.05), 0 4px 12px rgba(16, 18, 24, 0.05);
+  --shadow-md: 0 1px 2px rgba(16, 18, 24, 0.05), 0 8px 24px rgba(16, 18, 24, 0.07);
+  --shadow-lg: 0 2px 4px rgba(16, 18, 24, 0.05), 0 12px 32px rgba(16, 18, 24, 0.08), 0 28px 64px rgba(16, 18, 24, 0.07);
+  --shadow-xl: 0 4px 8px rgba(16, 18, 24, 0.06), 0 24px 48px rgba(16, 18, 24, 0.1), 0 40px 90px rgba(16, 18, 24, 0.1);
+  --shadow-glow: 0 0 0 4px rgba(20, 22, 28, 0.06);
+  --shadow-glow-lg: 0 18px 50px -12px rgba(16, 18, 24, 0.25);
+
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-fast: 120ms var(--ease-out);
+  --transition-normal: 180ms var(--ease-out);
+  --transition-slow: 260ms var(--ease-out);
+  --transition-smooth: 320ms var(--ease-out);
+
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace;
+
+  --ambient-1: rgba(255, 176, 128, 0.42);
+  --ambient-2: rgba(132, 214, 172, 0.32);
+  --ambient-3: rgba(150, 196, 255, 0.28);
+
+  --puff-orange: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(155deg, #ffe0c2 0%, #ffab6e 38%, #ff7a63 70%, #ff5f93 100%);
+  --puff-orange-ink: #2b1209;
+  --puff-orange-glow: rgba(255, 95, 120, 0.42);
+  --puff-green: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.5), transparent 55%),
+    linear-gradient(172deg, #f7dcbc 0%, #d6e3a0 34%, #86d27f 66%, #34b46a 100%);
+  --puff-green-ink: #0d2716;
+  --puff-green-glow: rgba(52, 180, 106, 0.4);
+  --puff-sky: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(160deg, #e4f1ff 0%, #a9d2ff 45%, #6aa8ff 100%);
+  --puff-sky-ink: #0b2347;
+  --puff-sky-glow: rgba(70, 140, 255, 0.36);
+  --puff-sand: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(160deg, #fff4dc 0%, #f8d68e 50%, #eeb24f 100%);
+  --puff-sand-ink: #3d2700;
+  --puff-sand-glow: rgba(230, 160, 50, 0.36);
+}
+
+[data-lf-admin][data-theme='dark'] {
+  --color-primary: #f1f1f3;
+  --color-primary-light: #ffffff;
+  --color-primary-dark: #d4d5d9;
+  --color-primary-50: rgba(255, 255, 255, 0.06);
+  --color-primary-100: rgba(255, 255, 255, 0.1);
+  --color-primary-500: #f1f1f3;
+  --color-primary-600: #d4d5d9;
+  --color-primary-700: #c2c3c8;
+  --color-on-primary: #121316;
+
+  --color-success: #4fd18b;
+  --color-success-light: #6fe0a2;
+  --color-success-bg: rgba(79, 209, 139, 0.12);
+  --color-warning: #f5b453;
+  --color-warning-light: #f8c878;
+  --color-warning-bg: rgba(245, 180, 83, 0.13);
+  --color-error: #ff7a86;
+  --color-error-light: #ff98a1;
+  --color-error-bg: rgba(255, 122, 134, 0.12);
+  --color-info: #6cb2ff;
+  --color-info-bg: rgba(108, 178, 255, 0.12);
+
+  --color-bg-primary: rgba(30, 32, 38, 0.66);
+  --color-bg-secondary: #0b0c0f;
+  --color-bg-tertiary: rgba(255, 255, 255, 0.06);
+  --color-bg-elevated: rgba(34, 36, 42, 0.92);
+  --color-bg-canvas: #08090b;
+
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-hover: rgba(255, 255, 255, 0.14);
+  --color-border-focus: rgba(255, 255, 255, 0.4);
+
+  --color-text-primary: #ececef;
+  --color-text-secondary: #a4a8b0;
+  --color-text-muted: #7c8089;
+  --color-text-disabled: #4b4f57;
+
+  --glass-bg: rgba(30, 32, 38, 0.56);
+  --glass-bg-hover: rgba(38, 40, 47, 0.72);
+  --glass-bg-active: rgba(44, 46, 54, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35), 0 30px 70px rgba(0, 0, 0, 0.35);
+
+  --panel-bg: rgba(30, 32, 38, 0.7);
+  --panel-border: rgba(255, 255, 255, 0.08);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.4), 0 28px 64px rgba(0, 0, 0, 0.35);
+  --shadow-xl: 0 4px 8px rgba(0, 0, 0, 0.4), 0 24px 48px rgba(0, 0, 0, 0.45), 0 40px 90px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 0 0 4px rgba(255, 255, 255, 0.08);
+  --shadow-glow-lg: 0 18px 50px -12px rgba(0, 0, 0, 0.6);
+
+  --ambient-1: rgba(255, 128, 84, 0.2);
+  --ambient-2: rgba(64, 170, 120, 0.16);
+  --ambient-3: rgba(80, 130, 220, 0.16);
+
+  --puff-orange: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.28), transparent 55%),
+    linear-gradient(155deg, #ffc89c 0%, #ff9a5a 38%, #f8665a 70%, #e94b86 100%);
+  --puff-orange-glow: rgba(233, 75, 134, 0.3);
+  --puff-green: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.26), transparent 55%),
+    linear-gradient(172deg, #e9cfa9 0%, #c4d68c 34%, #6fc46e 66%, #239d58 100%);
+  --puff-green-glow: rgba(35, 157, 88, 0.3);
+  --puff-sky: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.26), transparent 55%),
+    linear-gradient(160deg, #cfe4ff 0%, #8fc0ff 45%, #4f8ff0 100%);
+  --puff-sky-glow: rgba(79, 143, 240, 0.3);
+  --puff-sand: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.26), transparent 55%),
+    linear-gradient(160deg, #fbe9c4 0%, #f1c56f 50%, #df9c35 100%);
+  --puff-sand-glow: rgba(223, 156, 53, 0.3);
+}
+
+/* Smooth transition when switching themes */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color var(--transition-slow),
+    border-color var(--transition-slow),
+    color var(--transition-slow) !important;
+}
+
+/* ============================================
+   RESET & BASE STYLES
+   ============================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  background: var(--color-bg-secondary);
+  min-height: 100vh;
+}
+
+/* ============================================
+   TYPOGRAPHY
+   ============================================ */
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+}
+
+h1 { font-size: var(--text-4xl); }
+h2 { font-size: var(--text-3xl); }
+h3 { font-size: var(--text-2xl); }
+h4 { font-size: var(--text-xl); }
+h5 { font-size: var(--text-lg); }
+h6 { font-size: var(--text-base); }
+
+p {
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+a:hover {
+  color: var(--color-primary-dark);
+}
+
+code, pre {
+  font-family: var(--font-mono);
+}
+
+/* ============================================
+   FOCUS STATES
+   ============================================ */
+
+*:focus {
+  outline: none;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* ============================================
+   SCROLLBAR
+   ============================================ */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-hover);
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* ============================================
+   SELECTION
+   ============================================ */
+
+::selection {
+  background: var(--color-primary);
+  color: white;
+}
+
+/* ============================================
+   UTILITY CLASSES
+   ============================================ */
+
+/* Glass Panel - Light */
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.glass-panel:hover {
+  background: var(--glass-bg-hover);
+  box-shadow: var(--shadow-md);
+}
+
+/* Glass Card - Light */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-smooth);
+}
+
+.glass-card:hover {
+  border-color: var(--color-primary-100);
+  box-shadow: var(--shadow-lg), var(--shadow-glow);
+  transform: translateY(-2px);
+}
+
+/* Gradient Text */
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Gradient Border */
+.gradient-border {
+  position: relative;
+  background: var(--color-bg-primary);
+  border-radius: var(--radius-lg);
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  border-radius: inherit;
+  z-index: -1;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
+  padding: 1px;
+}
+
+/* Glow Effect */
+.glow {
+  box-shadow: var(--shadow-glow);
+}
+
+.glow-lg {
+  box-shadow: var(--shadow-glow-lg);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  border-radius: var(--radius-md);
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-normal);
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  color: white;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-bg-secondary);
+  border-color: var(--color-border-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+}
+
+.btn-danger {
+  background: var(--color-error);
+  color: white;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-error-light);
+}
+
+/* Inputs */
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-xs);
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.input:hover {
+  border-color: var(--color-border-hover);
+}
+
+.input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+/* Badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
+}
+
+.badge-primary {
+  background: var(--color-primary-50);
+  color: var(--color-primary);
+}
+
+.badge-success {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.badge-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.badge-error {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+/* ============================================
+   ADMIN MATERIALS
+   ============================================ */
+
+[data-lf-admin] body {
+  font-size: 15px;
+  letter-spacing: -0.006em;
+  font-feature-settings: 'kern' 1, 'liga' 1;
+}
+
+[data-lf-admin] :is(h1, h2, h3, h4) {
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: -0.022em;
+}
+
+[data-lf-admin] ::selection {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* No drag ghost when a link or image is click-dragged. Elements marked draggable="true"
+   (artwork reordering, builder blocks) keep their drag, and their images no longer hijack it.
+   Firefox ignores -webkit-user-drag: the root layout cancels the dragstart instead. */
+[data-lf-admin] :is(a, img):not([draggable='true']) {
+  -webkit-user-drag: none;
+}
+
+/* Soft ambient light behind the glass. Put on the admin page root. */
+.lf-ambient {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-bg-secondary);
+}
+
+.lf-ambient::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(48vw 40vw at 8% -6%, var(--ambient-1), transparent 70%),
+    radial-gradient(44vw 38vw at 104% 18%, var(--ambient-3), transparent 70%),
+    radial-gradient(52vw 42vw at 70% 112%, var(--ambient-2), transparent 70%);
+}
+
+/* Frosted glass with a lit top edge. */
+[data-lf-admin] .lf-glass,
+[data-lf-admin] .glass-panel,
+[data-lf-admin] .glass-card {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+[data-lf-admin] .lf-glass-strong {
+  background: var(--glass-bg-active);
+  -webkit-backdrop-filter: blur(40px) saturate(190%);
+  backdrop-filter: blur(40px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+[data-lf-admin] .glass-panel {
+  border-radius: var(--radius-xl);
+}
+
+[data-lf-admin] .glass-card {
+  border-radius: var(--radius-2xl);
+}
+
+[data-lf-admin] .glass-panel:hover,
+[data-lf-admin] .glass-card:hover {
+  background: var(--glass-bg-hover);
+  border-color: var(--glass-border);
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Puffy data cards: living gradient, inner relief, tinted glow. */
+.lf-puff {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-2xl);
+  color: var(--puff-ink);
+  background: var(--puff-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -24px 48px rgba(255, 255, 255, 0.12),
+    0 2px 4px rgba(16, 18, 24, 0.05),
+    0 24px 48px -16px var(--puff-glow);
+}
+
+.lf-puff::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 30%);
+  mix-blend-mode: soft-light;
+}
+
+.lf-puff > * {
+  position: relative;
+  z-index: 1;
+}
+
+.lf-puff-orange { --puff-bg: var(--puff-orange); --puff-ink: var(--puff-orange-ink); --puff-glow: var(--puff-orange-glow); }
+.lf-puff-green { --puff-bg: var(--puff-green); --puff-ink: var(--puff-green-ink); --puff-glow: var(--puff-green-glow); }
+.lf-puff-sky { --puff-bg: var(--puff-sky); --puff-ink: var(--puff-sky-ink); --puff-glow: var(--puff-sky-glow); }
+.lf-puff-sand { --puff-bg: var(--puff-sand); --puff-ink: var(--puff-sand-ink); --puff-glow: var(--puff-sand-glow); }
+
+.lf-numeral {
+  font-family: var(--font-display);
+  font-weight: 250;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+}
+
+/* Pill buttons. */
+/* :where() keeps these at single-class weight so a component's scoped .btn / .input always wins. */
+:where([data-lf-admin]) .btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--radius-full);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    transform var(--transition-normal),
+    background-color var(--transition-normal),
+    box-shadow var(--transition-normal),
+    color var(--transition-normal);
+}
+
+:where([data-lf-admin]) .btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 80ms;
+}
+
+:where([data-lf-admin]) .btn-primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    0 6px 16px rgba(0, 0, 0, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:where([data-lf-admin]) .btn-primary:hover:not(:disabled) {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.16),
+    0 10px 24px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:where([data-lf-admin]) .btn-secondary {
+  background: var(--glass-bg-active);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+:where([data-lf-admin]) .btn-secondary:hover:not(:disabled) {
+  background: var(--color-bg-elevated);
+  border-color: var(--glass-border);
+}
+
+:where([data-lf-admin]) .btn-danger {
+  background: var(--color-error);
+  color: #ffffff;
+}
+
+:where([data-lf-admin]) .input {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--color-bg-tertiary);
+  border-color: var(--color-border);
+  font-size: 14px;
+  box-shadow: inset 0 1px 2px rgba(16, 18, 24, 0.05);
+}
+
+:where([data-lf-admin]) .input:focus {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 4px var(--color-primary-50);
+}
+
+:where([data-lf-admin]) .badge {
+  padding: 4px 11px;
+  font-weight: 600;
+}
+
+:where([data-lf-admin]) .badge-primary {
+  background: var(--color-primary-100);
+  color: var(--color-text-primary);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-lf-admin] {
+    --color-bg-primary: #ffffff;
+    --glass-bg: #ffffff;
+    --glass-bg-hover: #ffffff;
+    --glass-bg-active: #ffffff;
+  }
+
+  [data-lf-admin][data-theme='dark'] {
+    --color-bg-primary: #1c1e23;
+    --glass-bg: #1c1e23;
+    --glass-bg-hover: #22242a;
+    --glass-bg-active: #26282e;
+  }
+
+  [data-lf-admin] .lf-glass,
+  [data-lf-admin] .lf-glass-strong,
+  [data-lf-admin] .glass-panel,
+  [data-lf-admin] .glass-card,
+  [data-lf-admin] .btn-secondary {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-fade-in { animation: fadeIn var(--transition-smooth); }
+.animate-slide-up { animation: slideUp var(--transition-smooth); }
+.animate-slide-down { animation: slideDown var(--transition-smooth); }
+.animate-scale-in { animation: scaleIn var(--transition-smooth); }
+.animate-spin { animation: spin 1s linear infinite; }
+.animate-pulse { animation: pulse 2s ease-in-out infinite; }
+
+/* ============================================
+   EDITOR-SPECIFIC STYLES
+   ============================================ */
+
+body.editor-mode {
+  overflow: hidden;
+  background: var(--color-bg-canvas);
+}
+
+/* ============================================
+   RESPONSIVE UTILITIES
+   ============================================ */
+
+@media (max-width: 768px) {
+  :root {
+    --text-4xl: 2rem;
+    --text-3xl: 1.5rem;
+    --text-2xl: 1.25rem;
+  }
+}

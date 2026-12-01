@@ -1,0 +1,38 @@
+/**
+ * LIGHTFRAME - API pages d'un site (création)
+ * POST /api/sites/:siteId/pages  → crée une page
+ */
+
+import { error } from '@sveltejs/kit';
+import { publicText } from '#lib/content-i18n/public-text.js';
+import { resolveSiteSettings } from '#lib/utils/site-settings.js';
+import type { RequestHandler } from './$types';
+import { getServerDb, hasD1 } from '#lib/db/server.js';
+import type { CreatePagePayload } from '#lib/types/page.js';
+import { requireSiteAccess } from '#lib/server/site-access.js';
+
+export const POST: RequestHandler = async ({ params, request, locals }) => {
+  if (!hasD1()) throw error(503, 'Backend inscriptible requis (D1).');
+
+  const body = (await request.json()) as Partial<CreatePagePayload>;
+  const { site } = await requireSiteAccess(
+    { locals },
+    params.siteId,
+    body.status === 'published' ? 'editor' : 'author'
+  );
+  if (body.slug === undefined) throw error(400, 'slug requis');
+  // Sans titre : « Nouvelle page » dans la langue du site, pas dans celle du compte.
+  const title = body.title?.trim() || publicText(resolveSiteSettings(site.settings).language, 'newPage');
+
+  const db = getServerDb();
+  const created = await db.createPage({
+    site_id: params.siteId,
+    title,
+    slug: body.slug,
+    content: body.content ?? { blocks: [] },
+    seo: body.seo ?? {},
+    is_homepage: body.is_homepage ?? false,
+    status: body.status ?? 'draft'
+  });
+  return Response.json(created);
+};

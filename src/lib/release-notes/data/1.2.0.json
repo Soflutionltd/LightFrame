@@ -1,0 +1,42 @@
+{
+	"version": "1.2.0",
+	"date": "2026-09-29",
+	"items": [
+		{
+			"title": {
+				"fr": "En-tête, pied de page et polices",
+				"en": "Header, footer and fonts",
+				"de": "Kopfzeile, Fußzeile und Schriften",
+				"it": "Intestazione, piè di pagina e font",
+				"es": "Cabecera, pie de página y fuentes",
+				"pt": "Cabeçalho, rodapé e tipos de letra"
+			},
+			"text": {
+				"fr": "Réglez l’en-tête, le pied de page, les polices et les animations de votre site publié.",
+				"en": "Set the header, footer, fonts and animations of your published site.",
+				"de": "Legen Sie Kopfzeile, Fußzeile, Schriften und Animationen Ihrer veröffentlichten Website fest.",
+				"it": "Imposta intestazione, piè di pagina, font e animazioni del tuo sito pubblicato.",
+				"es": "Ajusta la cabecera, el pie de página, las fuentes y las animaciones de tu sitio publicado.",
+				"pt": "Defina o cabeçalho, o rodapé, os tipos de letra e as animações do seu site publicado."
+			}
+		},
+		{
+			"title": {
+				"fr": "Nouveaux blocs",
+				"en": "New blocks",
+				"de": "Neue Blöcke",
+				"it": "Nuovi blocchi",
+				"es": "Nuevos bloques",
+				"pt": "Novos blocos"
+			},
+			"text": {
+				"fr": "Index d’artistes, bandeau défilant, frise d’expositions, presse, chiffres clés et image avec texte.",
+				"en": "Artist index, scrolling banner, exhibition timeline, press, key figures and image with text.",
+				"de": "Künstlerverzeichnis, Laufband, Ausstellungs-Zeitleiste, Presse, Kennzahlen und Bild mit Text.",
+				"it": "Indice degli artisti, banner scorrevole, cronologia delle mostre, stampa, numeri chiave e immagine con testo.",
+				"es": "Índice de artistas, banda en movimiento, cronología de exposiciones, prensa, cifras clave e imagen con texto.",
+				"pt": "Índice de artistas, faixa em movimento, cronologia de exposições, imprensa, números-chave e imagem com texto."
+			}
+		}
+	]
+}

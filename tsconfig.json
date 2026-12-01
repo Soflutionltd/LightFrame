@@ -1,0 +1,16 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"rewriteRelativeImportExtensions": true,
+		"sourceMap": true,
+		"strict": true
+	},
+	"include": [
+		"src",
+		"vite.config.ts"
+	],
+	"exclude": [
+		"node_modules/**",
+		"src/lib/paraglide/**/*.js"
+	]
+}

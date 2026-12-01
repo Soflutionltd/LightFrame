@@ -1,0 +1,64 @@
+# LIGHTFRAME — Configuration Cloudflare neutre (Workers + fichiers statiques).
+# Aucun identifiant de compte : c'est le modèle de l'auto-hébergement, repris dans l'archive de
+# chaque version (scripts/release/pack.mjs). Le script d'installation crée la base D1 et le
+# bucket R2 sur le compte de la personne puis inscrit `database_id` dans sa copie.
+# Les instances de la flotte ont leur propre fichier dans instances/<slug>/.
+name = "lightframe"
+main = ".svelte-kit/cloudflare/_worker.js"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+# Adresse <nom>.<sous-domaine>.workers.dev activée : c'est celle de la première visite, avant tout domaine.
+workers_dev = true
+# Pas d'adresse d'aperçu par version.
+preview_urls = false
+
+# Sortie de @sveltejs/adapter-cloudflare : fichiers statiques + _worker.js.
+# `.assetsignore` (généré au build) exclut le code serveur de la publication.
+[assets]
+directory = ".svelte-kit/cloudflare"
+binding = "ASSETS"
+
+# `wrangler deploy` échoue tant que ces secrets ne sont pas posés sur le Worker.
+[secrets]
+required = ["BETTER_AUTH_SECRET"]
+
+# D1 Database — auth (Better Auth) + contenu (modèle self-host)
+# Mono-base : le resolver serveur ($lib/db/server) utilise CONTENT_DB sinon AUTH_DB.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "lightframe-db"
+migrations_dir = "migrations"
+
+# R2 — stockage des médias (binaires). Métadonnées dans D1 (table media).
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "lightframe-media"
+
+# Édition à plusieurs : une salle (Durable Object) par page ouverte.
+# Sans ce bloc, l'éditeur garde l'enregistrement classique avec contrôle de révision.
+[[durable_objects.bindings]]
+name = "PAGE_ROOMS"
+class_name = "PageRoom"
+
+[[migrations]]
+tag = "v1-page-rooms"
+new_sqlite_classes = ["PageRoom"]
+
+# Navigateur côté Cloudflare : captures d'écran d'un brouillon pour les assistants IA (page_preview).
+[browser]
+binding = "BROWSER"
+
+# Workers AI — génération de contenu par défaut (zéro config, pas de clé externe).
+# BYOK : poser OPENAI_API_KEY en secret pour basculer sur OpenAI (prioritaire).
+[ai]
+binding = "AI"
+
+# Toutes les 5 minutes : publications programmées ; une fois par heure (passage de :15) : sécurité, sauvegardes, traductions.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Médias servis via la route Worker /r2/[key] (même origine, pas de bucket public requis).
+[vars]
+MEDIA_PUBLIC_URL = "/r2"
+# Sert le premier site créé à la racine ; tant qu'il n'existe pas, / mène à /setup.
+SITE_MODE = "true"

@@ -1,0 +1,24 @@
+{
+	"version": "1.4.0",
+	"date": "2026-10-28",
+	"items": [
+		{
+			"title": {
+				"fr": "Socle technique à jour",
+				"en": "Updated technical foundation",
+				"de": "Aktualisierte technische Basis",
+				"it": "Base tecnica aggiornata",
+				"es": "Base técnica actualizada",
+				"pt": "Base técnica atualizada"
+			},
+			"text": {
+				"fr": "Le moteur de LightFrame passe à sa nouvelle génération : rien ne change à l’écran, tout est prêt pour la suite.",
+				"en": "LightFrame’s engine moves to its new generation: nothing changes on screen, everything is ready for what comes next.",
+				"de": "Der Motor von LightFrame wechselt auf die neue Generation: Auf dem Bildschirm ändert sich nichts, alles ist bereit für die nächsten Schritte.",
+				"it": "Il motore di LightFrame passa alla nuova generazione: nulla cambia sullo schermo, tutto è pronto per il seguito.",
+				"es": "El motor de LightFrame pasa a su nueva generación: nada cambia en pantalla, todo queda listo para lo que viene.",
+				"pt": "O motor do LightFrame passa à nova geração: nada muda no ecrã, tudo fica pronto para o que vem a seguir."
+			}
+		}
+	]
+}

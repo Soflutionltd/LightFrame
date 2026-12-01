@@ -1,0 +1,14 @@
+# Secrets d'une instance LightFrame (copier en .dev.vars pour `wrangler dev`).
+# En production : npx wrangler secret put <NOM>
+
+# Obligatoire. 32 caractères minimum : openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# Emails (codes de connexion, notifications de demandes) via Resend.
+RESEND_API_KEY=
+RESEND_FROM=
+# Adresse qui reçoit les demandes envoyées depuis le site.
+INQUIRY_TO=
+
+# Optionnel : génération de pages par OpenAI au lieu de Workers AI.
+OPENAI_API_KEY=
