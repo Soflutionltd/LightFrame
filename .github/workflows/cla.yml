@@ -22,7 +22,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/version1/cla.json
-          path-to-document: https://github.com/Soflutionltd/lightframe-cms/blob/main/CLA.md
+          path-to-document: https://github.com/Soflutionltd/LightFrame/blob/main/CLA.md
           # Branche dédiée : un commit de signature sur main déclencherait la release.
           branch: cla-signatures
           allowlist: Soflution1,bot*

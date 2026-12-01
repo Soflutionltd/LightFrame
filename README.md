@@ -161,8 +161,8 @@ LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PH
 ## Development
 
 ```bash
-git clone https://github.com/Soflutionltd/lightframe-cms.git
-cd lightframe-cms
+git clone https://github.com/Soflutionltd/LightFrame.git
+cd LightFrame
 npm install
 cp .dev.vars.example .dev.vars   # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
 npm run db:local                 # local database schema, nothing is created on Cloudflare
@@ -213,7 +213,7 @@ Contributions: `CONTRIBUTING.md` and `CLA.md`. Name and logo: `TRADEMARKS.md`.
 
 - **Website**: [lightframe.pages.dev](https://lightframe.pages.dev)
 - **Download**: [lightframe.pages.dev/download](https://lightframe.pages.dev/download)
-- **GitHub**: [github.com/Soflutionltd/lightframe-cms](https://github.com/Soflutionltd/lightframe-cms)
+- **GitHub**: [github.com/Soflutionltd/LightFrame](https://github.com/Soflutionltd/LightFrame)
 
 ---
 
