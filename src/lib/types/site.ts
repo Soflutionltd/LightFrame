@@ -3,6 +3,7 @@
  */
 
 import type { ExtensionId } from '#lib/extensions/index.js';
+import type { LinkedScreen } from '#lib/extensions/linked-screens.js';
 
 /** Global styles configuration */
 export interface GlobalStyles {
@@ -26,6 +27,35 @@ export interface GlobalStyles {
   borderRadius?: string;
   /** Animations d'apparition au défilement sur le site publié (désactivées par défaut). */
   motion?: 'none' | 'reveal';
+  /** Polices ajoutées depuis la bibliothèque, copiées dans le stockage du site. */
+  installedFonts?: InstalledFont[];
+  /** Réglages fins `--lf-*` lus par les composants publics (voir `site-css-vars.ts`). */
+  cssVars?: Record<string, string>;
+}
+
+/** Fichier d'une police installée : un alphabet et un style. */
+export interface InstalledFontFile {
+  /** Alphabet Fontsource (`latin`, `latin-ext`). */
+  subset: string;
+  style: 'normal' | 'italic';
+  /** Graisse fixe (`400`) ou étendue d'une police variable (`300 900`). */
+  weight: string;
+  /** Plage Unicode couverte par le fichier. */
+  unicodeRange: string;
+  /** Adresse du fichier, servie depuis le domaine du site (`/r2/...`). */
+  url: string;
+}
+
+/** Police de la bibliothèque installée sur un site. */
+export interface InstalledFont {
+  /** Identifiant Fontsource (`darker-grotesque`). */
+  id: string;
+  family: string;
+  category: string;
+  variable: boolean;
+  /** Version des fichiers copiés, pour qu'une réinstallation change leur adresse. */
+  version: string;
+  files: InstalledFontFile[];
 }
 
 /** SEO defaults */
@@ -52,6 +82,14 @@ export interface SiteSettings {
   inquiryEmail?: string;
   /** Commentaires des articles ouverts aux visiteurs (validés avant affichage). */
   comments?: boolean;
+  /** Logo (image du site) affiché dans l'en-tête à la place du nom ; vide = le nom en texte. */
+  logo?: string;
+  /** Adresses des comptes sociaux, affichées en icônes dans le pied de page. */
+  social?: Partial<Record<import('#lib/utils/social-links.js').SocialNetwork, string>>;
+  /** Nom du site en très grand en bas du pied de page ; affiché par défaut. */
+  footerWordmark?: boolean;
+  /** Extensions intégrées récemment retirées, récupérables en un clic depuis l'onglet Supprimées. */
+  trashedExtensions?: ExtensionId[];
 }
 
 /** Site data */
@@ -69,6 +107,10 @@ export interface Site {
   settings: SiteSettings;
   /** Extensions intégrées actives (galerie d'art…). */
   extensions: ExtensionId[];
+  /** Extensions actives dont le sous-menu est retiré de la barre latérale. */
+  sidebar_hidden_extensions: ExtensionId[];
+  /** Écrans d'administration servis par un autre Worker sur le même hôte, ajoutés au menu. */
+  linked_screens: LinkedScreen[];
   is_published: boolean;
   published_at?: string;
   created_at: string;
@@ -95,5 +137,7 @@ export interface UpdateSitePayload {
   seo_defaults?: SEODefaults;
   settings?: SiteSettings;
   extensions?: ExtensionId[];
+  sidebar_hidden_extensions?: ExtensionId[];
+  linked_screens?: LinkedScreen[];
   is_published?: boolean;
 }

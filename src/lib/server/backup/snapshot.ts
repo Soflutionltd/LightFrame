@@ -168,13 +168,18 @@ export async function restoreTables(dbs: BackupDatabases, input: RestoreInput): 
 	);
 	const { target, created } = await matchAccounts(dbs.auth, savedUsers);
 	const createdIds = new Set(created.map((user) => user.id));
-	const authColumns = await tableColumns(dbs.auth, ['user', 'account', 'twoFactor']);
+	const authColumns = await tableColumns(dbs.auth, ['user', 'account', 'twoFactor', 'totp_authenticators']);
 	const auth: Statement[] = [];
 	const userColumns = (authColumns.get('user') ?? []).filter((column) => !USER_SKIPPED.has(column));
 	for (const user of created) auth.push(insertStatement('user', user, userColumns));
 	for (const table of ['account', 'twoFactor'] as const) {
 		for (const row of tables[table] ?? []) {
 			if (createdIds.has(String(row.userId))) auth.push(insertStatement(table, row, authColumns.get(table) ?? [], 'INSERT OR IGNORE'));
+		}
+	}
+	for (const row of tables.totp_authenticators ?? []) {
+		if (createdIds.has(String(row.user_id))) {
+			auth.push(insertStatement('totp_authenticators', row, authColumns.get('totp_authenticators') ?? [], 'INSERT OR IGNORE'));
 		}
 	}
 

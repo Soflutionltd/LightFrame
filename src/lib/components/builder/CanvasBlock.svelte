@@ -7,7 +7,8 @@
   import { widgetName } from '#lib/utils/widget-labels.js';
   import type { Block } from '#lib/types/index.js';
   import type { Component } from 'svelte';
-  import { components, isContainerComponent } from '#lib/utils/widgets.js';
+  import { isContainerComponent } from '#lib/utils/widgets.js';
+  import { widgetComponentsContext } from './widget-components-context.js';
   import {
     Trash2,
     Copy,
@@ -71,7 +72,8 @@
   let isHovered = $derived(hoveredBlockId === block.id && !isSelected);
   let peerMark = $derived(isPreviewing ? undefined : peerMarks.find((mark) => mark.blockId === block.id));
   let isContainer = $derived(isContainerComponent(block.component));
-  let Cmp = $derived(components[block.component] as Component<Record<string, unknown>> | undefined);
+  let registry = $derived(widgetComponentsContext());
+  let Cmp = $derived(registry[block.component] as Component<Record<string, unknown>> | undefined);
   let childBlocks = $derived(block.children ?? []);
   let activeDropIndex = $state<number | null>(null);
   let dropIntoActive = $state(false);

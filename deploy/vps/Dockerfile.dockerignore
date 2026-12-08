@@ -1,0 +1,5 @@
+# Build context = the release folder. Never send the secrets to the image.
+vps/.env
+vps/.env.*
+!vps/.env.example
+*.zip

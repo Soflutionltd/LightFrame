@@ -1,6 +1,6 @@
 /**
  * Mises à jour d'une instance auto-hébergée, appelées uniquement par le déclencheur `scheduled`
- * du Worker : clôt une mise à jour en attente et, une fois par heure, installe la version
+ * du Worker, une fois par heure : clôt une mise à jour en attente et installe la version
  * disponible si « Mises à jour automatiques » est coché. Sans effet dans la flotte.
  */
 import { error, json } from '@sveltejs/kit';

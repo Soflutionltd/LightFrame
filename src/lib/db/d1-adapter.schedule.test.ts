@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createD1DatabaseAdapter } from './d1-adapter';
 import { memoryD1 } from '../../test/memory-d1';
 
-const MIGRATIONS = ['0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0022_post_rich_content.sql', '0025_scheduled_publish.sql', '0027_post_drafts.sql'];
+const MIGRATIONS = ['0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0022_post_rich_content.sql', '0025_scheduled_publish.sql', '0027_post_drafts.sql', '0049_page_parent.sql'];
 
 describe('programmation dans la base', () => {
 	it('dépublier une page lève sa programmation', async () => {

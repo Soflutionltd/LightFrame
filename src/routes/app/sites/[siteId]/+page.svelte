@@ -29,6 +29,13 @@
 
   const locale = getLocale();
   const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+  const installedDateFormat = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
   const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const numberFormat = new Intl.NumberFormat(locale);
   const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', signDisplay: 'always' });
@@ -37,6 +44,12 @@
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
   }
+
+  let installedDateLabel = $derived.by(() => {
+    if (!data.installedAt) return null;
+    const date = new Date(data.installedAt);
+    return Number.isNaN(date.getTime()) ? null : installedDateFormat.format(date);
+  });
 
   const inquiryStatusLabels: Record<Inquiry['status'], () => string> = {
     new: m.inquiry_status_new,
@@ -142,7 +155,12 @@
     <section class="panel lf-glass" aria-labelledby="news-title">
       <div class="panel-header">
         <h2 id="news-title" class="panel-title">{m.wn_title()}</h2>
-        {#if latestNotes}<span class="news-version">{m.wn_version({ version: latestNotes.version })}</span>{/if}
+        <span class="news-meta">
+          <span class="news-version">{m.wn_version({ version: latestNotes?.version ?? data.installedVersion })}</span>
+          {#if installedDateLabel}
+            <span class="news-installed">{m.wn_installed_on({ date: installedDateLabel })}</span>
+          {/if}
+        </span>
       </div>
       {#if latestNotes}
         <ul class="news">
@@ -639,10 +657,23 @@
     color: var(--color-success);
   }
 
+  .news-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+  }
+
   .news-version {
     font-size: 12.5px;
     font-weight: 600;
     color: var(--color-text-secondary);
+  }
+
+  .news-installed {
+    font-size: 11.5px;
+    color: var(--color-text-muted);
   }
 
   .news {

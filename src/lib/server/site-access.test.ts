@@ -24,6 +24,27 @@ vi.mock('#lib/db/server.js', () => ({
 	})
 }));
 
+/** Activité notée par le contrôle d'accès : `site:compte:assistant:action:page`. */
+const activity: string[] = [];
+let activityChanged = true;
+let activityFails = false;
+const announced: string[] = [];
+
+vi.mock('#lib/server/mcp/site-grants.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/mcp/site-grants.js')>()),
+	noteAssistantActivity: async (_db: unknown, who: { userId: string; clientId: string }, siteId: string, what: { action: string; pageId: string | null }) => {
+		if (activityFails) throw new Error('no such column: last_used_at');
+		activity.push(`${siteId}:${who.userId}:${who.clientId}:${what.action}:${what.pageId}`);
+		return activityChanged;
+	}
+}));
+
+vi.mock('#lib/server/collab/room-namespace.js', () => ({
+	announceAssistants: async (siteId: string) => {
+		announced.push(siteId);
+	}
+}));
+
 const { requirePageAccess, requireSiteAccess, roleAtLeast } = await import('./site-access');
 
 const as = (id?: string) => ({ locals: { user: id ? { id } : undefined } });
@@ -44,6 +65,10 @@ beforeEach(() => {
 	pages.clear();
 	members.clear();
 	grants.clear();
+	activity.length = 0;
+	announced.length = 0;
+	activityChanged = true;
+	activityFails = false;
 	sites.set('site-a', { id: 'site-a', user_id: 'alice', slug: 'a' });
 	pages.set('page-a', { id: 'page-a', site_id: 'site-a' });
 });
@@ -112,5 +137,36 @@ describe('accès d’un assistant IA', () => {
 		members.set('site-a:bob', 'author');
 		grants.add('site-a:bob:claude');
 		expect(await status(requireSiteAccess(viaAssistant('bob', 'claude'), 'site-a', 'editor'))).toBe(403);
+	});
+
+	it('note ce que fait l’assistant, et sur quelle page, puis prévient la présence du site', async () => {
+		grants.add('site-a:alice:claude');
+		const working = { locals: { user: { id: 'alice' }, assistant: { clientId: 'claude', action: 'edit' as const } } };
+		await requirePageAccess(working, 'page-a');
+		await requireSiteAccess(working, 'site-a');
+		expect(activity).toEqual(['site-a:alice:claude:edit:page-a', 'site-a:alice:claude:edit:null']);
+		expect(announced).toEqual(['site-a', 'site-a']);
+	});
+
+	it('ne prévient pas la présence quand rien n’a changé, ni ne note un accès refusé', async () => {
+		members.set('site-a:bob', 'author');
+		grants.add('site-a:bob:claude');
+		activityChanged = false;
+		const working = { locals: { user: { id: 'bob' }, assistant: { clientId: 'claude', action: 'read' as const } } };
+		await requireSiteAccess(working, 'site-a');
+		expect(await status(requireSiteAccess(working, 'site-a', 'editor'))).toBe(403);
+		expect(activity).toEqual(['site-a:bob:claude:read:null']);
+		expect(announced).toEqual([]);
+	});
+
+	it('laisse l’assistant travailler quand l’activité ne peut pas être notée', async () => {
+		grants.add('site-a:alice:claude');
+		activityFails = true;
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const working = { locals: { user: { id: 'alice' }, assistant: { clientId: 'claude', action: 'edit' as const } } };
+		expect(await status(requireSiteAccess(working, 'site-a'))).toBe(200);
+		expect(logged).toHaveBeenCalledOnce();
+		expect(announced).toEqual([]);
+		logged.mockRestore();
 	});
 });

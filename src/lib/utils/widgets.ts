@@ -6,66 +6,10 @@
 import type { WidgetDefinition, Block } from '#lib/types/index.js';
 import { localizedDefaults } from '#lib/content-i18n/widget-defaults.js';
 
-// Widget component imports (will be added as we create them)
-import Hero from '#lib/components/widgets/Hero.svelte';
-import Text from '#lib/components/widgets/Text.svelte';
-import Heading from '#lib/components/widgets/Heading.svelte';
-import Button from '#lib/components/widgets/Button.svelte';
-import Image from '#lib/components/widgets/Image.svelte';
-import Section from '#lib/components/widgets/Section.svelte';
-import Container from '#lib/components/widgets/Container.svelte';
-import Spacer from '#lib/components/widgets/Spacer.svelte';
-import Divider from '#lib/components/widgets/Divider.svelte';
-import BlogList from '#lib/components/widgets/BlogList.svelte';
-import BlogPost from '#lib/components/widgets/BlogPost.svelte';
-import CollectionGrid from '#lib/components/widgets/CollectionGrid.svelte';
-import Grid from '#lib/components/widgets/Grid.svelte';
-import Gallery from '#lib/components/widgets/Gallery.svelte';
-import ArtworkGrid from '#lib/components/widgets/ArtworkGrid.svelte';
-import HeroPremium from '#lib/components/widgets/HeroPremium.svelte';
-import CatalogueArtist from '#lib/components/widgets/CatalogueArtist.svelte';
-import CatalogueArtwork from '#lib/components/widgets/CatalogueArtwork.svelte';
-import InquiryForm from '#lib/components/widgets/InquiryForm.svelte';
-import Marquee from '#lib/components/widgets/Marquee.svelte';
-import ArtistIndex from '#lib/components/widgets/ArtistIndex.svelte';
-import ExhibitionTimeline from '#lib/components/widgets/ExhibitionTimeline.svelte';
-import PressWall from '#lib/components/widgets/PressWall.svelte';
-import Figures from '#lib/components/widgets/Figures.svelte';
-import SplitFeature from '#lib/components/widgets/SplitFeature.svelte';
-import SiteSearch from '#lib/components/widgets/SiteSearch.svelte';
-
-// Component registry - maps component names to Svelte components
-export const components: Record<string, typeof Hero> = {
-  Hero,
-  Text,
-  Heading,
-  Button,
-  Image,
-  Section,
-  Container,
-  Spacer,
-  Divider,
-  BlogList,
-  BlogPost,
-  CollectionGrid,
-  Grid,
-  Gallery,
-  ArtworkGrid,
-  HeroPremium,
-  CatalogueArtist,
-  CatalogueArtwork,
-  InquiryForm,
-  Marquee,
-  ArtistIndex,
-  ExhibitionTimeline,
-  PressWall,
-  Figures,
-  SplitFeature,
-  SiteSearch
-};
+import { extensionWidgetDefinitions } from '#lib/extensions/widget-definitions.js';
 
 // Widget definitions with props schemas
-export const widgetDefinitions: WidgetDefinition[] = [
+const coreWidgetDefinitions: WidgetDefinition[] = [
   // ============================================
   // LAYOUT WIDGETS
   // ============================================
@@ -250,7 +194,8 @@ export const widgetDefinitions: WidgetDefinition[] = [
     },
     propsSchema: [
       { key: 'src', label: 'Image URL', type: 'image', default: '' },
-      { key: 'alt', label: 'Alt Text', type: 'text', default: '' }
+      { key: 'alt', label: 'Alt Text', type: 'text', default: '' },
+      { key: 'link', label: 'Link', type: 'link', default: '' }
     ]
   },
 
@@ -268,7 +213,10 @@ export const widgetDefinitions: WidgetDefinition[] = [
       subtitle: 'Build beautiful websites without code',
       buttonText: 'Get Started',
       buttonLink: '#',
-      backgroundImage: ''
+      backgroundImage: '',
+      overlayOpacity: 0.4,
+      overlayCss: '',
+      showOverlay: true
     },
     defaultStyles: {
       padding: '100px 40px',
@@ -281,7 +229,10 @@ export const widgetDefinitions: WidgetDefinition[] = [
       { key: 'subtitle', label: 'Subtitle', type: 'text', default: 'Your subtitle here' },
       { key: 'buttonText', label: 'Button Text', type: 'text', default: 'Get Started' },
       { key: 'buttonLink', label: 'Button Link', type: 'link', default: '#' },
-      { key: 'backgroundImage', label: 'Background Image', type: 'image', default: '' }
+      { key: 'backgroundImage', label: 'Background Image', type: 'image', default: '' },
+      { key: 'overlayOpacity', label: 'Overlay opacity (0–1)', type: 'text', default: '0.4' },
+      { key: 'overlayCss', label: 'Overlay CSS (optional)', type: 'text', default: '' },
+      { key: 'showOverlay', label: 'Show overlay on photo', type: 'toggle', default: true }
     ]
   },
 
@@ -377,9 +328,11 @@ export const widgetDefinitions: WidgetDefinition[] = [
     name: 'CollectionGrid',
     icon: 'layout-grid',
     category: 'content',
-    description: 'Collection items as cards (key/value rows)',
+    description: 'Collection items as cards (live collection by slug or manual rows)',
     defaultProps: {
       title: 'Items',
+      collectionSlug: '',
+      limit: 0,
       columns: 3,
       layout: 'grid',
       items: [
@@ -395,6 +348,8 @@ export const widgetDefinitions: WidgetDefinition[] = [
     },
     propsSchema: [
       { key: 'title', label: 'Title', type: 'text', default: 'Items' },
+      { key: 'collectionSlug', label: 'Collection slug (live data)', type: 'text', default: '' },
+      { key: 'limit', label: 'Max items (0 = all)', type: 'number', default: 0, min: 0, max: 100 },
       { key: 'columns', label: 'Columns', type: 'number', default: 3, min: 1, max: 6 },
       {
         key: 'layout',
@@ -465,67 +420,6 @@ export const widgetDefinitions: WidgetDefinition[] = [
     ]
   },
   {
-    id: 'artworkgrid',
-    name: 'ArtworkGrid',
-    icon: 'layout-grid',
-    category: 'content',
-    description: 'Premium editorial grid of the site\u2019s artworks (auto-connected to published works)',
-    defaultProps: {
-      title: 'Sélection',
-      columns: 2
-    },
-    defaultStyles: {},
-    propsSchema: [
-      { key: 'title', label: 'Title', type: 'text', default: 'Sélection' },
-      { key: 'columns', label: 'Columns', type: 'number', default: 2, min: 1, max: 4 },
-      { key: 'artist', label: 'Artiste (filtre)', type: 'text', default: '' },
-      {
-        key: 'selection',
-        label: 'Œuvres choisies (adresses des fiches, une par ligne ; vide = toutes)',
-        type: 'textarea',
-        default: ''
-      },
-      { key: 'limit', label: 'Nombre max. (0 = toutes)', type: 'number', default: 0, min: 0, max: 60 },
-      {
-        key: 'layout',
-        label: 'Mise en page',
-        type: 'select',
-        options: [
-          { label: 'Éditoriale (cadres décalés)', value: 'editorial' },
-          { label: 'Mosaïque (proportions réelles)', value: 'masonry' }
-        ],
-        default: 'editorial'
-      },
-      { key: 'moreText', label: 'Lien « voir tout » : texte', type: 'text', default: '' },
-      { key: 'moreLink', label: 'Lien « voir tout » : adresse', type: 'link', default: '' }
-    ]
-  },
-  {
-    id: 'artistindex',
-    name: 'ArtistIndex',
-    icon: 'list',
-    category: 'content',
-    description:
-      'Index des artistes en très grand ; une œuvre suit le curseur au survol (image auto depuis les œuvres publiées)',
-    defaultProps: {
-      title: 'Artistes',
-      items: [
-        { name: "Nom de l'artiste", href: '#', meta: 'Peinture' },
-        { name: "Nom de l'artiste", href: '#', meta: 'Sculpture' }
-      ]
-    },
-    defaultStyles: {},
-    propsSchema: [
-      { key: 'title', label: 'Titre', type: 'text', default: 'Artistes' },
-      {
-        key: 'items',
-        label: 'Artistes (JSON : name, href, meta, image)',
-        type: 'array',
-        default: []
-      }
-    ]
-  },
-  {
     id: 'marquee',
     name: 'Marquee',
     icon: 'minus',
@@ -565,32 +459,6 @@ export const widgetDefinitions: WidgetDefinition[] = [
           { label: 'Vers la droite', value: 'right' }
         ],
         default: 'left'
-      }
-    ]
-  },
-  {
-    id: 'exhibitiontimeline',
-    name: 'ExhibitionTimeline',
-    icon: 'columns',
-    category: 'content',
-    description:
-      'Frise des expositions : une année par panneau, défilement horizontal épinglé sur le site publié',
-    defaultProps: {
-      title: 'Expositions',
-      intro: '',
-      items: [
-        { year: '2025', title: "Titre de l'exposition", place: 'Lieu', artists: 'Artistes', images: [] }
-      ]
-    },
-    defaultStyles: {},
-    propsSchema: [
-      { key: 'title', label: 'Titre', type: 'text', default: 'Expositions' },
-      { key: 'intro', label: 'Introduction', type: 'textarea', default: '' },
-      {
-        key: 'items',
-        label: 'Expositions (JSON : year, title, place, dates, artists, images[])',
-        type: 'array',
-        default: []
       }
     ]
   },
@@ -736,6 +604,8 @@ export const widgetDefinitions: WidgetDefinition[] = [
       subtitle: '',
       align: 'left',
       backgroundImage: '',
+      overlayGradient: '',
+      showOverlay: true,
       ctaText: '',
       ctaLink: '#'
     },
@@ -755,92 +625,17 @@ export const widgetDefinitions: WidgetDefinition[] = [
         default: 'left'
       },
       { key: 'backgroundImage', label: 'Background image', type: 'image', default: '' },
+      { key: 'overlayGradient', label: 'Overlay gradient CSS', type: 'text', default: '' },
+      { key: 'showOverlay', label: 'Show overlay on photo', type: 'toggle', default: true },
       { key: 'ctaText', label: 'CTA text', type: 'text', default: '' },
       { key: 'ctaLink', label: 'CTA link', type: 'link', default: '#' }
     ]
-  },
-
-  // ============================================
-  // CATALOGUE WIDGETS (galerie d'art)
-  // ============================================
-  {
-    id: 'catalogueartist',
-    name: 'CatalogueArtist',
-    icon: 'user',
-    category: 'content',
-    description: "En-tête d'un artiste du catalogue : numéro, nom, origine et biographie",
-    defaultProps: {
-      index: 'I',
-      name: "Nom de l'artiste",
-      origin: '1970, Ville, PAYS',
-      bio: 'Biographie de l’artiste. Utilisez des retours à la ligne pour séparer les paragraphes.'
-    },
-    defaultStyles: {},
-    propsSchema: [
-      { key: 'index', label: 'Numéro (chiffre romain)', type: 'text', default: 'I' },
-      { key: 'name', label: 'Nom', type: 'text', default: '' },
-      { key: 'origin', label: 'Origine (année, ville, pays)', type: 'text', default: '' },
-      { key: 'bio', label: 'Biographie', type: 'textarea', default: '' }
-    ]
-  },
-  {
-    id: 'catalogueartwork',
-    name: 'CatalogueArtwork',
-    icon: 'image',
-    category: 'content',
-    description: "Fiche d'œuvre : visuel + titre, année, technique, support, dimensions, prix, leasing. En vignette (grille) ou en notice (œuvre entière, prix en grand), avec numéro et bouton de demande",
-    defaultProps: {
-      image: '',
-      title: 'TITRE',
-      year: '2025',
-      technique: 'Technique mixte',
-      support: 'Toile',
-      dimensions: '100 x 100',
-      price: '10 000 €',
-      leasing: '250€/mois',
-      reference: '',
-      artist: '',
-      layout: 'card',
-      imageSide: 'left',
-      askButton: false,
-      askPage: ''
-    },
-    defaultStyles: {},
-    propsSchema: [
-      { key: 'image', label: 'Image', type: 'image', default: '' },
-      { key: 'title', label: 'Titre', type: 'text', default: '' },
-      { key: 'year', label: 'Année', type: 'text', default: '' },
-      { key: 'technique', label: 'Technique', type: 'text', default: '' },
-      { key: 'support', label: 'Support', type: 'text', default: '' },
-      { key: 'dimensions', label: 'Dimensions', type: 'text', default: '' },
-      { key: 'price', label: 'Prix', type: 'text', default: '' },
-      { key: 'leasing', label: 'Leasing', type: 'text', default: '' },
-      { key: 'reference', label: 'Numéro au catalogue', type: 'text', default: '' },
-      { key: 'artist', label: 'Artiste (repris dans la demande)', type: 'text', default: '' },
-      {
-        key: 'layout',
-        label: 'Présentation',
-        type: 'select',
-        options: [
-          { label: 'Vignette', value: 'card' },
-          { label: 'Notice (œuvre entière, prix en grand)', value: 'notice' }
-        ],
-        default: 'card'
-      },
-      {
-        key: 'imageSide',
-        label: 'Côté de l’image (en notice)',
-        type: 'select',
-        options: [
-          { label: 'À gauche', value: 'left' },
-          { label: 'À droite', value: 'right' }
-        ],
-        default: 'left'
-      },
-      { key: 'askButton', label: 'Bouton « Demander cette œuvre »', type: 'toggle', default: false },
-      { key: 'askPage', label: 'Page du formulaire (vide : cette page)', type: 'text', default: '', placeholder: '/contact' }
-    ]
   }
+];
+
+export const widgetDefinitions: WidgetDefinition[] = [
+  ...coreWidgetDefinitions,
+  ...extensionWidgetDefinitions
 ];
 
 // ============================================
@@ -891,13 +686,6 @@ export function createBlockFromWidget(widgetId: string, lang?: string): Block | 
 /** True if this block component can hold nested children (InnerBlocks). */
 export function isContainerComponent(component: string): boolean {
   return widgetDefinitions.some((w) => w.name === component && w.isContainer);
-}
-
-/**
- * Get component by name
- */
-export function getComponent(name: string): typeof Hero | undefined {
-  return components[name];
 }
 
 /**

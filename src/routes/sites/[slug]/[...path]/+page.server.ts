@@ -3,13 +3,13 @@
  */
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
 import { liveSite, withoutDraft } from '#lib/server/site-loader.js';
 import { isSiteMember } from '#lib/server/site-access.js';
 import type { Page } from '#lib/types/index.js';
 import type { Site } from '#lib/types/index.js';
 import { sitePublishedArtworks } from '#lib/server/extensions.js';
+import { loadPageCollections } from '#lib/server/collections.js';
 
 function pathKeyFromParams(pathParam: string | undefined): string {
 	if (pathParam === undefined || pathParam === '') return '';
@@ -24,6 +24,8 @@ const MOCK_SITE: Site = {
 	global_styles: {},
 	settings: {},
 	extensions: ['gallery'],
+	sidebar_hidden_extensions: [],
+	linked_screens: [],
 	seo_defaults: {
 		title: 'Demo Studio',
 		description: 'Site de démonstration Lightframe',
@@ -47,7 +49,7 @@ const MOCK_PAGE: Page = {
 				component: 'Hero',
 				props: {
 					title: 'Bienvenue',
-					subtitle: 'Mode démo — configure Supabase pour du contenu réel.',
+					subtitle: 'Mode démo — branche une base D1 pour du contenu réel.',
 					buttonText: 'Découvrir',
 					buttonLink: '#',
 					backgroundImage: ''
@@ -70,7 +72,7 @@ const MOCK_PAGE: Page = {
 				component: 'Text',
 				props: {
 					content:
-						'Ce rendu utilise des données fictives tant que les variables Supabase ne sont pas définies.'
+						'Ce rendu utilise des données fictives tant qu\'aucune base D1 n\'est branchée.'
 				},
 				styles: { fontSize: '16px', lineHeight: '1.7', color: '#52525b' }
 			}
@@ -91,8 +93,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const slug = params.slug;
 	const pathKey = pathKeyFromParams(params.path);
 
-	// Dev pur (ni D1 ni Supabase) → contenu de démonstration
-	if (!hasD1() && !isSupabaseConfigured) {
+	// Dev pur (sans D1) → contenu de démonstration
+	if (!hasD1()) {
 		const site = { ...MOCK_SITE, slug };
 		if (pathKey !== '' && pathKey !== '/') {
 			throw error(404, 'Page not found');
@@ -125,9 +127,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		throw error(404, 'Page not found');
 	}
 
-	const artworks = await sitePublishedArtworks(db, site);
 	// Édition directe seulement pour un membre du site ; les autres ne reçoivent pas le brouillon.
 	const editable = hasD1() && (await isSiteMember(locals, site));
+	const shownPage = editable ? pageRow : withoutDraft(pageRow);
+	const [artworks, collections] = await Promise.all([
+		sitePublishedArtworks(db, site),
+		loadPageCollections(db, site.id, shownPage.content?.blocks ?? [], false)
+	]);
 
-	return { site: liveSite(site, false), page: editable ? pageRow : withoutDraft(pageRow), artworks, editable, pageId: pageRow.id };
+	return { site: liveSite(site, false), page: shownPage, artworks, collections, editable, pageId: pageRow.id };
 };

@@ -82,7 +82,8 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
 	{ name: 'site_domains', base: 'content', select: 'SELECT * FROM site_domains WHERE site_id = ?1', restore: 'keep' },
 	{ name: 'user', base: 'auth', select: 'SELECT * FROM user WHERE id IN', restore: 'merge' },
 	{ name: 'account', base: 'auth', select: 'SELECT * FROM account WHERE userId IN', restore: 'merge' },
-	{ name: 'twoFactor', base: 'auth', select: 'SELECT * FROM twoFactor WHERE userId IN', restore: 'merge' }
+	{ name: 'twoFactor', base: 'auth', select: 'SELECT * FROM twoFactor WHERE userId IN', restore: 'merge' },
+	{ name: 'totp_authenticators', base: 'auth', select: 'SELECT * FROM totp_authenticators WHERE user_id IN', restore: 'merge' }
 ];
 
 export const TABLE_NAMES = BACKUP_TABLES.map((table) => table.name);

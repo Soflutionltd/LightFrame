@@ -2,7 +2,7 @@
  * LIGHTFRAME — Liens de menu admis à l'enregistrement, quelle que soit la porte d'entrée
  * (écran Menus, API v1, assistant IA) : page du site, ancre, adresse web, courriel ou téléphone.
  */
-import type { MenuItem } from '#lib/supabase/menus.js';
+import type { MenuItem } from '#lib/types/content.js';
 import { safeLinkHref } from '#lib/utils/rich-text.js';
 import { isExecutableUrl } from '#lib/utils/safe-href.js';
 

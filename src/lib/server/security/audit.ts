@@ -60,6 +60,9 @@ export function classifyAuthResponse(input: {
 
 export function classifyAppResponse(input: { pathname: string; method: string; status: number }): SecurityEventKind | null {
 	const { pathname, method, status } = input;
+	// Mesure d'audience (site et application) : le journal de sécurité garde l'adresse IP, que ces
+	// points d'envoi promettent de ne jamais enregistrer. Leurs refus n'y entrent donc pas.
+	if (pathname === '/api/collect' || pathname.startsWith('/api/collect/')) return null;
 	const ok = status >= 200 && status < 300;
 	if (pathname === '/api/settings/api-keys' && method === 'POST' && ok) return 'api_key_created';
 	if (pathname.startsWith('/api/settings/api-keys/') && method === 'DELETE' && ok) return 'api_key_revoked';
@@ -71,7 +74,14 @@ export function classifyAppResponse(input: { pathname: string; method: string; s
 	return null;
 }
 
-const TWO_FACTOR_EXEMPT_API = ['/api/auth/', '/api/collect', '/api/internal/', '/api/lightframe/status', '/api/v1/'];
+const TWO_FACTOR_EXEMPT_API = [
+	'/api/auth/',
+	'/api/collect',
+	'/api/internal/',
+	'/api/lightframe/status',
+	'/api/presence/client.js',
+	'/api/v1/'
+];
 
 /**
  * Espaces réservés aux comptes protégés par la double authentification. Les points d'API publics

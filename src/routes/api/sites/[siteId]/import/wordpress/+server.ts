@@ -14,6 +14,7 @@ import { cleanRichDoc, richDocToPlain } from '#lib/utils/rich-text.js';
 import { COMMENT_LIMITS } from '#lib/utils/comments.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { Block } from '#lib/types/index.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 const MAX_ITEMS = { media: 4, post: 3, page: 10 } as const;
 const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
@@ -160,13 +161,15 @@ async function importPage(siteId: string, item: Item) {
 }
 
 export const POST: RequestHandler = async ({ params, locals, request }) => {
-	await requireSiteAccess({ locals }, params.siteId, 'admin');
+	const { userId } = await requireSiteAccess({ locals }, params.siteId, 'admin');
 	if (!getServerD1()) throw error(503, m.common_db_unavailable());
 	const body = (await request.json().catch(() => null)) as { kind?: unknown; items?: unknown } | null;
 	const kind = body?.kind;
 	if ((kind !== 'media' && kind !== 'post' && kind !== 'page') || !Array.isArray(body?.items)) throw error(400, m.common_invalid_request());
 	const items = (body.items as unknown[]).filter((entry): entry is Item => typeof entry === 'object' && entry !== null).slice(0, MAX_ITEMS[kind]);
 	if (kind === 'media' && !hasR2()) throw error(503, m.media_err_storage());
+	// L'import arrive par lots : le premier prend le point, les suivants le réutilisent.
+	await checkpointBefore(params.siteId, 'import', userId);
 	const results = [];
 	for (const item of items) {
 		results.push(kind === 'media' ? await importMedia(params.siteId, item) : kind === 'post' ? await importPost(params.siteId, item) : await importPage(params.siteId, item));

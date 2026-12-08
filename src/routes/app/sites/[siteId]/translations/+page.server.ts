@@ -8,7 +8,7 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getServerD1 } from '#lib/db/server.js';
 import { listOwners, ownerProgress, type LangProgress } from '#lib/server/content-i18n/admin.js';
-import { providerChoice, providerFor, requestSiteTranslation, translationContext } from '#lib/server/content-i18n/context.js';
+import { providerChoice, providerFor, requestSiteTranslation, translatesInBrowser, translationContext } from '#lib/server/content-i18n/context.js';
 import { runQueue } from '#lib/server/content-i18n/engine.js';
 import { getTranslationSettings, saveTranslationSettings, TranslationSettingsError } from '#lib/server/content-i18n/settings.js';
 import { listQueue, usageOf } from '#lib/server/content-i18n/store.js';
@@ -111,6 +111,8 @@ export const actions: Actions = {
 		const { site } = await requireSiteAccess(event, event.params.siteId, 'editor');
 		const ctx = translationContext();
 		if (!ctx) return fail(503, { action: 'run' as const, error: m.common_db_unavailable() });
+		// Lingojet traduit dans le navigateur, par ses propres routes : rien à lancer ici.
+		if (await translatesInBrowser(site.id)) return fail(409, { action: 'run' as const, error: m.common_invalid_request() });
 		const report = await runQueue(ctx, { deadline: Date.now() + 25_000 }, site.id);
 		return { action: 'run' as const, report };
 	},

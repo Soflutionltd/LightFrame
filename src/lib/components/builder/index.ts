@@ -10,6 +10,7 @@ export { default as PropertiesPanel } from './PropertiesPanel.svelte';
 export { default as PageSettingsPanel } from './PageSettingsPanel.svelte';
 export { default as Toolbar } from './Toolbar.svelte';
 export { default as AIGenerateModal } from './AIGenerateModal.svelte';
+export { default as BuilderAIChat } from './BuilderAIChat.svelte';
 export { default as PreviewFrame } from './PreviewFrame.svelte';
 export { default as HistoryPanel } from './HistoryPanel.svelte';
 export { default as PendingPanel } from './PendingPanel.svelte';

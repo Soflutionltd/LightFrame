@@ -1,7 +1,7 @@
 /**
  * LIGHTFRAME - Editor Page Server
  * Charge le site + la page à éditer depuis la source de données serveur
- * (D1 prioritaire, repli Supabase). Crée une page d'accueil brouillon si absente.
+ * (D1). Crée une page d'accueil brouillon si absente.
  */
 
 import { error } from '@sveltejs/kit';
@@ -43,6 +43,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
   const { siteId } = params;
   const pageId = url.searchParams.get('page');
   const writable = hasD1();
+  // Sans D1 (vite dev seul) : l'éditeur retombe sur sa page de démonstration.
+  if (!writable) return { siteId, site: null, page: null, writable, framePath: null, collab: false };
   const db = getServerDb();
 
   let site = null;
@@ -64,12 +66,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
       });
     }
   } catch {
-    // Backend indisponible (ex. vite dev sans D1) → l'éditeur retombe sur la démo
+    // Lecture en échec → l'éditeur retombe sur la démo
   }
 
   if (page && page.site_id !== siteId) throw error(404, 'Page introuvable');
 
   const framePath = await framePathFor(db, page, siteId);
+  // Sous-page : le début de son lien vient de sa page parente, affichée dans les réglages.
+  const parentPage = page?.parent_id ? await db.getPage(page.parent_id).catch(() => null) : null;
+  const parent = parentPage ? { title: parentPage.title, slug: parentPage.slug } : null;
   // Avec une salle, la page s'édite à plusieurs en direct ; sinon enregistrement automatique classique.
   return {
     siteId,
@@ -77,6 +82,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
     page,
     writable,
     framePath,
+    parent,
     collab: writable && hasPageRooms()
   };
 };

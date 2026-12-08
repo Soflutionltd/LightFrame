@@ -8,10 +8,18 @@
   import { DEVICE_WIDTHS } from '#lib/types/index.js';
   import { createBlockFromWidget } from '#lib/utils/widgets.js';
   import type { PeerMark } from '#lib/utils/preview-protocol.js';
+  import type { ExtensionId } from '#lib/extensions/index.js';
+  import {
+    buildCoreWidgetComponents,
+    buildWidgetComponents,
+    type WidgetComponentMap
+  } from '#lib/utils/widget-registry.js';
+  import { setWidgetComponentsContext } from './widget-components-context.js';
   import CanvasBlock from './CanvasBlock.svelte';
 
   let {
     lang,
+    extensions = [] as ExtensionId[],
     blocks = [],
     selectedBlockId = null,
     hoveredBlockId = null,
@@ -32,6 +40,8 @@
   }: {
     /** Langue principale du site, pour les textes d'exemple des widgets insérés. */
     lang?: string;
+    /** Extensions actives du site (registre de widgets du canevas). */
+    extensions?: ExtensionId[];
     blocks: Block[];
     selectedBlockId: string | null;
     hoveredBlockId: string | null;
@@ -54,6 +64,18 @@
   } = $props();
 
   let canvasWidth = $derived(DEVICE_WIDTHS[device as keyof typeof DEVICE_WIDTHS]);
+  let widgetComponents = $state<WidgetComponentMap>(buildCoreWidgetComponents());
+  $effect.pre(() => {
+    const active = extensions;
+    let cancelled = false;
+    void buildWidgetComponents(active).then((registry) => {
+      if (!cancelled) widgetComponents = registry;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+  setWidgetComponentsContext(() => widgetComponents);
   let activeDropKey = $state<string | null>(null);
 
   function handleCanvasClick(e: MouseEvent) {

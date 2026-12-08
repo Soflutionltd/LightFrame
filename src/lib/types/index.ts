@@ -36,6 +36,8 @@ export type {
 // Site types
 export type {
   GlobalStyles,
+  InstalledFont,
+  InstalledFontFile,
   SEODefaults,
   Site,
   SiteSettings,

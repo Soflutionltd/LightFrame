@@ -502,6 +502,7 @@ describe('réglages et clé du stockage externe', () => {
 		frequency: 'daily',
 		fullFrequency: 'weekly',
 		keepCount: 5,
+		checkpointsEnabled: true,
 		r2Enabled: true,
 		s3Enabled: true,
 		s3Endpoint: 'https://s3.exemple.test/',

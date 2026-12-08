@@ -54,6 +54,7 @@
     searchPlaceholder = m.table_search(),
     tabs = [],
     activeTab = $bindable('all'),
+    query = $bindable(''),
     selectable = false,
     bulkActions,
     toolbarEnd,
@@ -73,6 +74,8 @@
     searchPlaceholder?: string;
     tabs?: Tab[];
     activeTab?: string;
+    /** Texte de la recherche, lisible par le parent (ex. tout déplier pendant une recherche). */
+    query?: string;
     selectable?: boolean;
     bulkActions?: Snippet<[string[], () => void]>;
     toolbarEnd?: Snippet;
@@ -85,7 +88,6 @@
     pageSize?: number;
   } = $props();
 
-  let query = $state('');
   let sortKey = $state<string | null>(null);
   let sortDir = $state<'asc' | 'desc'>('asc');
   let pageIndex = $state(0);

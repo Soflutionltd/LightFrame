@@ -8,18 +8,20 @@
 	import { AppTopbar } from '#lib/components/app/index.js';
 	import StatsChart from '#lib/components/app/statistics/StatsChart.svelte';
 	import StatsHeatmap from '#lib/components/app/statistics/StatsHeatmap.svelte';
+	import StatsPeriods from '#lib/components/app/statistics/StatsPeriods.svelte';
 	import StatsRealtime from '#lib/components/app/statistics/StatsRealtime.svelte';
 	import StatsTable from '#lib/components/app/statistics/StatsTable.svelte';
 	import {
 		FILTER_TITLES,
 		METRICS,
 		deltaOf,
+		formatNumber,
 		rangeLabel,
 		rowLabel,
 		type MetricId
 	} from '#lib/components/app/statistics/format.js';
-	import { ArrowDown, ArrowUp, BarChart3, CalendarDays, X } from '#lib/components/icons.js';
-	import type { AnalyticsFilterDimension, AnalyticsPeriod } from '#lib/types/analytics.js';
+	import { ArrowDown, ArrowUp, BarChart3, X } from '#lib/components/icons.js';
+	import type { AnalyticsFilterDimension } from '#lib/types/analytics.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageData } from './$types';
 
@@ -27,15 +29,6 @@
 
 	let siteId = $derived(page.params.siteId ?? '');
 	let report = $derived(data.report);
-
-	const periods: Array<{ id: Exclude<AnalyticsPeriod, 'custom'>; label: string }> = [
-		{ id: 'today', label: m.stats_today() },
-		{ id: 'yesterday', label: m.stats_yesterday() },
-		{ id: '7d', label: m.stats_n_days({ count: 7 }) },
-		{ id: '30d', label: m.stats_n_days({ count: 30 }) },
-		{ id: '90d', label: m.stats_n_days({ count: 90 }) },
-		{ id: '12m', label: m.stats_n_months({ count: 12 }) }
-	];
 
 	function hrefWith(changes: Record<string, string | null>): string {
 		const params = new URLSearchParams(page.url.search);
@@ -52,11 +45,6 @@
 	let filters = $derived(
 		Object.entries(report?.filters ?? {}) as Array<[AnalyticsFilterDimension, string]>
 	);
-
-	let customOpen = $state(false);
-	let showCustom = $derived(customOpen || data.period === 'custom');
-	/** Jour UTC, comme les bornes des périodes côté serveur. */
-	const today = new Date().toISOString().slice(0, 10);
 
 	let chartMetricId = $state<MetricId>('visitors');
 	let chartMetric = $derived(METRICS.find((metric) => metric.id === chartMetricId) ?? METRICS[0]);
@@ -78,50 +66,11 @@
 />
 
 <div class="wrap">
-	<div class="toolbar">
-		<nav class="periods" aria-label={m.stats_period_label()}>
-			{#each periods as option (option.id)}
-				<a
-					class="period"
-					class:active={data.period === option.id}
-					href={hrefWith({ period: option.id, from: null, to: null })}
-					data-sveltekit-reset="false"
-					data-sveltekit-replacestate
-					aria-current={data.period === option.id ? 'page' : undefined}
-				>
-					{option.label}
-				</a>
-			{/each}
-			<button
-				type="button"
-				class="period"
-				class:active={showCustom}
-				aria-expanded={showCustom}
-				onclick={() => (customOpen = !customOpen)}
-			>
-				<CalendarDays size={14} />
-				{m.stats_dates()}
-			</button>
-		</nav>
-
-		{#if showCustom && report}
-			<form class="custom" method="GET" data-sveltekit-reset="false" data-sveltekit-replacestate>
-				<input type="hidden" name="period" value="custom" />
-				{#each filters as [dimension, value] (dimension)}
-					<input type="hidden" name="f_{dimension}" {value} />
-				{/each}
-				<label>
-					<span>{m.stats_from()}</span>
-					<input type="date" name="from" value={report.range.from} max={today} required />
-				</label>
-				<label>
-					<span>{m.stats_to()}</span>
-					<input type="date" name="to" value={report.range.to} max={today} required />
-				</label>
-				<button type="submit" class="apply">{m.stats_apply()}</button>
-			</form>
-		{/if}
-	</div>
+	<StatsPeriods
+		period={data.period}
+		range={report?.range ?? null}
+		keep={filters.map(([dimension, value]) => [`f_${dimension}`, value])}
+	/>
 
 	{#if !report}
 		<p class="notice" role="status">
@@ -203,7 +152,13 @@
 						<span class="legend-item"><span class="swatch swatch-previous"></span>{m.stats_legend_previous()}</span>
 					</div>
 				</div>
-				<StatsChart series={report.series} previousSeries={report.previousSeries} metric={chartMetric} />
+				<StatsChart
+					series={report.series}
+					previousSeries={report.previousSeries}
+					metric={chartMetric}
+					detail={(point) =>
+						`${m.stats_n_visits({ count: point.sessions, formatted: formatNumber(point.sessions) })} · ${m.dash_n_pageviews({ count: point.pageviews, formatted: formatNumber(point.pageviews) })}`}
+				/>
 			</section>
 			<StatsRealtime endpoint="{page.url.pathname}/realtime" />
 		</div>
@@ -286,95 +241,6 @@
 		margin: 0 auto;
 	}
 
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
-		margin-bottom: 16px;
-	}
-
-	.periods {
-		display: inline-flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		padding: 4px;
-		border-radius: 999px;
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-primary);
-	}
-
-	.period {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 8px 16px;
-		border: none;
-		border-radius: 999px;
-		background: transparent;
-		color: var(--color-text-secondary);
-		font: 500 13px/1 ui-sans-serif, system-ui, sans-serif;
-		text-decoration: none;
-		cursor: pointer;
-		transition:
-			background 180ms ease,
-			color 180ms ease;
-	}
-
-	.period:hover {
-		background: var(--color-bg-tertiary);
-		color: var(--color-text-primary);
-	}
-
-	.period.active {
-		background: var(--color-text-primary);
-		color: var(--color-bg-primary);
-	}
-
-	.custom {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.custom label {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 13px;
-		color: var(--color-text-secondary);
-	}
-
-	.custom input {
-		padding: 7px 10px;
-		border-radius: 10px;
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-primary);
-		color: var(--color-text-primary);
-		font: 500 13px/1.2 ui-sans-serif, system-ui, sans-serif;
-	}
-
-	.apply {
-		padding: 8px 16px;
-		border: none;
-		border-radius: 999px;
-		background: var(--color-primary);
-		color: var(--color-bg-primary);
-		font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
-		cursor: pointer;
-		transition:
-			opacity 180ms ease,
-			transform 180ms ease;
-	}
-
-	.apply:hover {
-		opacity: 0.9;
-	}
-
-	.period:focus-visible,
-	.apply:focus-visible,
-	.custom input:focus-visible,
 	.chip:focus-visible,
 	.clear:focus-visible,
 	.kpi:focus-visible {

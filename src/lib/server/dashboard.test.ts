@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { recentActivity, siteHealth } from './dashboard';
 import { memoryD1 } from '../../test/memory-d1';
 import type { Page } from '#lib/types/index.js';
-import type { Post } from '#lib/supabase/posts.js';
+import type { Post } from '#lib/types/content.js';
 import type { SiteDomain } from '#lib/types/domains.js';
 
 const NOW = new Date('2026-10-31T10:00:00Z');

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createD1DatabaseAdapter } from './d1-adapter';
 import { memoryD1 } from '../../test/memory-d1';
 
-const MIGRATIONS = ['0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0025_scheduled_publish.sql'];
+const MIGRATIONS = ['0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0025_scheduled_publish.sql', '0049_page_parent.sql'];
 
 describe('page d’accueil', () => {
 	it('n’en garde qu’une par site quand une autre page le devient', async () => {

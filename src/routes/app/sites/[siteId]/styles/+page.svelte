@@ -7,11 +7,11 @@
 	import { untrack } from 'svelte';
 	import { AppTopbar, SettingsPublishBar } from '#lib/components/app/index.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
-	import { Check, Loader2, Palette } from '#lib/components/icons.js';
+	import { Check, Download, Loader2, Palette, Search, Trash2 } from '#lib/components/icons.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { GlobalStyles } from '#lib/types/index.js';
-	import { FONT_OPTIONS } from '#lib/utils/fonts.js';
+	import type { GlobalStyles, InstalledFont } from '#lib/types/index.js';
+	import { fontOptions } from '#lib/utils/fonts.js';
 	import { siteFontFaces } from '#lib/site-fonts.js';
 
 	let { data }: {
@@ -47,7 +47,114 @@
 	let fontBody = $state(gs.fonts?.body ?? DEFAULTS.fontBody);
 	let radius = $state(gs.borderRadius ?? DEFAULTS.borderRadius);
 	let motion = $state(gs.motion === 'reveal');
-	let fontCss = $derived(siteFontFaces({ heading: fontHeading, body: fontBody }).css);
+	let installedFonts = $state<InstalledFont[]>(gs.installedFonts ?? []);
+	let options = $derived(fontOptions(installedFonts));
+	let fontCss = $derived(siteFontFaces({ heading: fontHeading, body: fontBody }, installedFonts).css);
+
+	/** Bibliothèque de polices : recherche dans le catalogue, installation dans le stockage du site. */
+	interface FontResult {
+		id: string;
+		family: string;
+		category: string;
+		variable: boolean;
+		weights: number[];
+		previewUrl: string;
+	}
+	const CATEGORIES = [
+		{ id: 'sans-serif', label: () => m.fonts_cat_sans_serif() },
+		{ id: 'serif', label: () => m.fonts_cat_serif() },
+		{ id: 'display', label: () => m.fonts_cat_display() },
+		{ id: 'handwriting', label: () => m.fonts_cat_handwriting() },
+		{ id: 'monospace', label: () => m.fonts_cat_monospace() }
+	];
+	const PREVIEW_URL = /^https:\/\/cdn\.jsdelivr\.net\/fontsource\/fonts\/[a-z0-9-]+@latest\/latin-\d{3}-normal\.woff2$/;
+	let query = $state('');
+	let category = $state('');
+	let results = $state<FontResult[]>([]);
+	let searching = $state(false);
+	let searchFailed = $state(false);
+	let installingId = $state<string | null>(null);
+	let removingId = $state<string | null>(null);
+	let installedIds = $derived(new Set(installedFonts.map((font) => font.id)));
+	/** Aperçus chargés depuis jsDelivr : administration seulement, jamais sur le site publié. */
+	let previewCss = $derived(
+		results
+			.filter((font) => /^[a-z0-9-]+$/.test(font.id) && PREVIEW_URL.test(font.previewUrl))
+			.map((font) => `@font-face{font-family:'lf-preview-${font.id}';font-display:swap;src:url(${font.previewUrl}) format('woff2')}`)
+			.join('')
+	);
+
+	$effect(() => {
+		if (!data.writable) return;
+		const q = query;
+		const c = category;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			searching = true;
+			try {
+				const params = new URLSearchParams({ q, category: c });
+				const res = await fetch(`/api/sites/${data.siteId}/fonts?${params}`, { signal: controller.signal });
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				results = ((await res.json()) as { fonts: FontResult[] }).fonts;
+				searchFailed = false;
+			} catch {
+				if (controller.signal.aborted) return;
+				searchFailed = true;
+				results = [];
+			} finally {
+				if (!controller.signal.aborted) searching = false;
+			}
+		}, 250);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	});
+
+	async function errorMessage(res: Response): Promise<string> {
+		const body = (await res.json().catch(() => null)) as { message?: string } | null;
+		return body?.message ?? m.common_save_failed();
+	}
+
+	async function install(font: FontResult) {
+		if (installingId) return;
+		installingId = font.id;
+		try {
+			const res = await fetch(`/api/sites/${data.siteId}/fonts`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ id: font.id })
+			});
+			if (!res.ok) {
+				ui.error(await errorMessage(res));
+				return;
+			}
+			installedFonts = ((await res.json()) as { installedFonts: InstalledFont[] }).installedFonts;
+			saveCount += 1;
+			ui.success(m.fonts_installed_toast({ family: font.family }));
+		} finally {
+			installingId = null;
+		}
+	}
+
+	async function remove(font: InstalledFont) {
+		if (removingId) return;
+		removingId = font.id;
+		try {
+			const res = await fetch(`/api/sites/${data.siteId}/fonts?${new URLSearchParams({ id: font.id })}`, {
+				method: 'DELETE'
+			});
+			if (!res.ok) {
+				ui.error(await errorMessage(res));
+				return;
+			}
+			installedFonts = ((await res.json()) as { installedFonts: InstalledFont[] }).installedFonts;
+			saveCount += 1;
+			ui.success(m.fonts_removed_toast({ family: font.family }));
+		} finally {
+			removingId = null;
+		}
+	}
 
 	let saving = $state(false);
 	let savedAt = $state<string | null>(null);
@@ -69,8 +176,11 @@
 
 	function buildStyles(): GlobalStyles {
 		return {
+			// Les styles que cet écran ne montre pas (réglages fins `cssVars`, espacements) restent.
+			...gs,
 			colors: { background: bg, text, muted, primary, accent, border },
 			fonts: { heading: fontHeading, body: fontBody },
+			installedFonts,
 			borderRadius: radius,
 			motion: motion ? 'reveal' : 'none'
 		};
@@ -112,6 +222,7 @@
 <svelte:head>
 	<title>{m.nav_global_styles()} — Lightframe</title>
 	{#if fontCss}{@html `<style>${fontCss}</style>`}{/if}
+	{#if previewCss}{@html `<style>${previewCss}</style>`}{/if}
 </svelte:head>
 
 <AppTopbar title={m.nav_global_styles()} description={m.styles_description()} siteId={data.siteId} siteSlug={data.siteSlug} monoSite={data.monoSite} />
@@ -146,16 +257,81 @@
 			<div class="field">
 				<label for="fh">{m.styles_headings()}</label>
 				<select id="fh" bind:value={fontHeading}>
-					{#each FONT_OPTIONS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+					{#each options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 				</select>
 			</div>
 			<div class="field">
 				<label for="fb">{m.styles_body()}</label>
 				<select id="fb" bind:value={fontBody}>
-					{#each FONT_OPTIONS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+					{#each options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 				</select>
 			</div>
 		</section>
+
+		{#if data.writable}
+			<section class="block">
+				<h2><Download size={16} /> {m.fonts_library()}</h2>
+				<p class="help">{m.fonts_library_help()}</p>
+				<div class="lib-filters">
+					<div class="field lib-search">
+						<label for="font-q">{m.fonts_search_label()}</label>
+						<div class="search-input">
+							<Search size={15} />
+							<input id="font-q" type="search" bind:value={query} placeholder={m.fonts_search_ph()} autocomplete="off" />
+						</div>
+					</div>
+					<div class="field">
+						<label for="font-cat">{m.fonts_category_label()}</label>
+						<select id="font-cat" bind:value={category}>
+							<option value="">{m.fonts_category_all()}</option>
+							{#each CATEGORIES as c (c.id)}<option value={c.id}>{c.label()}</option>{/each}
+						</select>
+					</div>
+				</div>
+
+				<ul class="lib-results" aria-busy={searching}>
+					{#each results as font (font.id)}
+						<li>
+							<span class="lib-sample" style:font-family={`'lf-preview-${font.id}', system-ui`}>{font.family}</span>
+							<span class="lib-meta">
+								{font.variable ? m.fonts_variable() : m.fonts_weights({ count: font.weights.length })}
+							</span>
+							{#if installedIds.has(font.id)}
+								<span class="lib-badge"><Check size={13} /> {m.fonts_installed_badge()}</span>
+							{:else}
+								<button class="btn ghost small" onclick={() => install(font)} disabled={installingId !== null}>
+									{#if installingId === font.id}<Loader2 size={14} /> {m.fonts_installing()}{:else}{m.fonts_install()}{/if}
+								</button>
+							{/if}
+						</li>
+					{:else}
+						{#if !searching}
+							<li class="lib-empty">{searchFailed ? m.fonts_search_failed() : m.fonts_no_results()}</li>
+						{/if}
+					{/each}
+				</ul>
+
+				{#if installedFonts.length}
+					<h3 class="lib-subtitle">{m.fonts_installed_title()}</h3>
+					<ul class="lib-installed">
+						{#each installedFonts as font (font.id)}
+							<li>
+								<span style:font-family={`'${font.family}', system-ui`}>{font.family}</span>
+								<button
+									class="icon-btn"
+									onclick={() => remove(font)}
+									disabled={removingId !== null}
+									aria-label={m.fonts_remove_label({ family: font.family })}
+									title={m.fonts_remove()}
+								>
+									{#if removingId === font.id}<Loader2 size={14} />{:else}<Trash2 size={14} />{/if}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
 
 		<section class="block">
 			<h2>{m.styles_radius()}</h2>
@@ -387,6 +563,164 @@
 	.btn.primary:disabled {
 		opacity: 0.55;
 		cursor: not-allowed;
+	}
+
+	.help {
+		margin: -6px 0 16px;
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--color-text-muted);
+	}
+
+	.lib-filters {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 180px;
+		gap: 12px;
+		align-items: end;
+	}
+
+	.lib-filters .field + .field {
+		margin-top: 0;
+	}
+
+	.search-input {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+
+	.search-input :global(svg) {
+		position: absolute;
+		left: 12px;
+		color: var(--color-text-muted);
+		pointer-events: none;
+	}
+
+	.field .search-input input {
+		padding-left: 34px;
+	}
+
+	.lib-results,
+	.lib-installed {
+		list-style: none;
+		margin: 14px 0 0;
+		padding: 0;
+	}
+
+	.lib-results {
+		max-height: 360px;
+		overflow-y: auto;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+	}
+
+	.lib-results li {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 14px;
+	}
+
+	.lib-results li + li {
+		border-top: 1px solid var(--color-border);
+	}
+
+	.lib-sample {
+		flex: 1;
+		min-width: 0;
+		font-size: 20px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--color-text-primary);
+	}
+
+	.lib-meta {
+		font-size: 12px;
+		color: var(--color-text-muted);
+		white-space: nowrap;
+	}
+
+	.lib-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--color-primary);
+		white-space: nowrap;
+	}
+
+	.lib-empty {
+		justify-content: center;
+		font-size: 13px;
+		color: var(--color-text-muted);
+	}
+
+	.lib-subtitle {
+		margin: 20px 0 0;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-text-primary);
+	}
+
+	.lib-installed {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 10px;
+	}
+
+	.lib-installed li {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 6px 6px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		font-size: 15px;
+		color: var(--color-text-primary);
+	}
+
+	.icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border: none;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.icon-btn:hover:not(:disabled) {
+		background: var(--color-bg-secondary);
+		color: var(--color-text-primary);
+	}
+
+	.btn.ghost {
+		background: transparent;
+		color: var(--color-text-primary);
+		border: 1px solid var(--color-border);
+	}
+
+	.btn.small {
+		padding: 7px 12px;
+		font-size: 13px;
+	}
+
+	.btn.ghost:disabled,
+	.icon-btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	@media (max-width: 560px) {
+		.lib-filters {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	/* Aperçu — autonome (variables --site-*) */

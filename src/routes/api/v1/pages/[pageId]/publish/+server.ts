@@ -8,6 +8,7 @@ import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { publicPagePath } from '#lib/server/seo.js';
 import { scheduleSpeedAudit } from '#lib/server/pagespeed.js';
 import { scheduleSpeedScan } from '#lib/server/speed-scan.js';
+import { schedulePublicCacheWarm } from '#lib/server/public-cache.js';
 import { pageUrlPath } from '#lib/db/redirects.js';
 
 export const POST: RequestHandler = async ({ params, request, url, fetch }) => {
@@ -20,8 +21,10 @@ export const POST: RequestHandler = async ({ params, request, url, fetch }) => {
   if (!site || site.user_id !== auth.userId) throw error(404, 'Page not found');
 
   const page = await publishPage(params.pageId, { createdBy: auth.userId });
+  const publicPath = pageUrlPath(page);
   notifyIndexNow(page.site_id, url.origin, [publicPagePath(page)]);
-  scheduleSpeedAudit(page.site_id, url.origin, pageUrlPath(page));
-  scheduleSpeedScan(page.site_id, url.origin, pageUrlPath(page), fetch);
+  scheduleSpeedAudit(page.site_id, url.origin, publicPath);
+  scheduleSpeedScan(page.site_id, url.origin, publicPath, fetch);
+  schedulePublicCacheWarm(url.origin, publicPath, fetch);
   return Response.json(pageMutationResult(page, site.slug, url.origin));
 };

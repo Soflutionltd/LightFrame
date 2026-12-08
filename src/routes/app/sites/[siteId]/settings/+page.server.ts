@@ -64,7 +64,8 @@ export const actions: Actions = {
 			await db.updateSite(site.id, {
 				name,
 				favicon_url: imageUrl(form.get('faviconUrl'), m.set_icon()),
-				settings,
+				// Le formulaire ne porte pas tous les réglages (logo, réseaux sociaux…) : ceux qu'il n'a pas restent.
+				settings: { ...site.settings, ...settings },
 				seo_defaults: {
 					title: String(form.get('seoTitle') ?? '').trim(),
 					description: String(form.get('seoDescription') ?? '').trim(),

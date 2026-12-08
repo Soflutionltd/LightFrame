@@ -4,6 +4,12 @@
 declare global {
 	/** Version de LightFrame (package.json), injectée au build. */
 	const __LF_VERSION__: string;
+	/** Date et heure ISO UTC de compilation de ce build, injectées au build. */
+	const __LF_BUILD_TIME__: string;
+	/** Vrai dans la sortie « pages » (Worker public léger, `npm run build:pages`), injecté au build. */
+	const __LF_PAGES_BUILD__: boolean;
+	/** Adresse des fichiers du moteur Lingojet, publiés à part par le build (vite.config.ts). */
+	const __LF_LINGOJET_BASE__: string;
 
 	namespace App {
 		// interface Error {}
@@ -12,6 +18,8 @@ declare global {
 			user?: unknown;
 			/** Page servie en aperçu (brouillons) : autorisée dans le cadre de l'éditeur. */
 			lfPreview?: boolean;
+			/** Aperçu ouvert via un jeton signé (hors session admin) : autorisé dans un cadre MCP App. */
+			lfPreviewToken?: boolean;
 			/** Langue du site public servi (Réglages), reportée sur `<html lang>`. */
 			siteLang?: string;
 			/** Langue demandée par le préfixe de l'adresse publique (`/en/…`), absent pour la langue principale. */
@@ -20,6 +28,8 @@ declare global {
 			unprefixedPath?: string;
 			/** Page publique à servir sans hydratation (voir `utils/static-render.ts`). */
 			lfStatic?: boolean;
+			/** Version du contenu lue avant le rendu d'une page publique (voir `server/public-cache.ts`). */
+			lfPageGeneration?: number;
 		}
 		// interface PageData {}
 		// interface PageState {}
@@ -58,8 +68,13 @@ declare global {
 			UPDATER?: Fetcher;
 			/** Auto-hébergement : jeton Cloudflare de la personne (« Workers Scripts » et « D1 » en modification) pour les mises à jour depuis l'admin. */
 			CF_UPDATE_TOKEN?: string;
-			/** Auto-hébergement : compte Cloudflare qui héberge cette instance (inscrit par le script d'installation). */
+			/** Compte Cloudflare qui héberge cette instance (inscrit par le script d'installation, ou dans [vars]). */
 			CF_ACCOUNT_ID?: string;
+			/**
+			 * Jeton Cloudflare « Account Analytics : lecture » : la traduction par Workers AI s'arrête sur la
+			 * consommation de tout le compte (offre gratuite partagée), et non sur celle de cette seule instance.
+			 */
+			CF_AI_USAGE_TOKEN?: string;
 			/** Auto-hébergement : nom du Worker de cette instance (inscrit par le script d'installation). */
 			WORKER_NAME?: string;
 			/** Clé Google limitée à l'API PageSpeed Insights (onglet Vitesse). */

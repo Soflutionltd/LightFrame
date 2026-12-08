@@ -113,6 +113,12 @@ export function planPageEdits(requests: PageEdit[], blocks: Block[]): PlannedEdi
 					else batch.push({ t: 'set', id: request.block_id, field, key, value });
 				}
 			}
+			// Paragraphe mis en forme dans l'éditeur : un nouveau texte brut remplace sa mise en forme,
+			// sinon la page continuerait d'afficher l'ancien document.
+			const target = findBlock(doc.blocks, request.block_id);
+			if (target?.component === 'Text' && request.props && 'content' in request.props && !('contentDoc' in request.props)) {
+				batch.push({ t: 'set', id: request.block_id, field: 'props', key: 'contentDoc' });
+			}
 			touched = request.block_id;
 		} else if (request.op === 'insert') {
 			const block = withIds(request.block);

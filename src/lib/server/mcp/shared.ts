@@ -12,6 +12,8 @@ import { isSiteInstance } from '#lib/server/site-loader.js';
 import type { ApprovalDetails } from '#lib/utils/mcp-approval.js';
 import { recordSecurityEvent, securityDb, type RequestContext } from '#lib/server/security/events.js';
 import { consumeApproval, createApproval, getAutonomy } from './approvals.js';
+import type { AssistantAction } from './site-grants.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 /** Qui appelle : chaque outil agit avec les droits de ce compte, et de lui seul. */
 export interface McpCaller {
@@ -25,6 +27,14 @@ export interface McpCaller {
 	context: RequestContext;
 	/** Outils que ce serveur propose : un assistant dont la liste est ancienne s'en aperçoit. */
 	toolNames: readonly string[];
+	/** Ce que fait l'outil en cours (lire, modifier, publier), affiché dans la présence du site. */
+	action?: AssistantAction;
+}
+
+/** Nature d'un outil pour la présence : un outil qui met en ligne publie, un outil sans écriture lit. */
+export function toolAction(tool: Pick<McpTool, 'name' | 'annotations'>): AssistantAction {
+	if (tool.name.endsWith('_publish')) return 'publish';
+	return tool.annotations.readOnlyHint ? 'read' : 'edit';
 }
 
 export const PAGE_SIZE = 50;
@@ -40,10 +50,30 @@ export function success(payload: Record<string, unknown>): CallToolResult {
 }
 
 /** Réponse accompagnée d'images (captures d'écran), que l'assistant regarde comme une pièce jointe. */
-export function successWithImages(payload: Record<string, unknown>, images: Array<{ data: string; mimeType: string }>): CallToolResult {
+export function successWithImages(
+	payload: Record<string, unknown>,
+	images: Array<{ data: string; mimeType: string }>,
+	structuredContent?: Record<string, unknown>
+): CallToolResult {
 	return {
-		content: [{ type: 'text', text: JSON.stringify(payload) }, ...images.map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))]
+		content: [{ type: 'text', text: JSON.stringify(payload) }, ...images.map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))],
+		...(structuredContent ? { structuredContent } : {})
 	};
+}
+
+/** Empreinte courte et stable d'un réglage (menu, styles) pour refuser un écrasement silencieux. */
+export function settingsVersion(value: unknown): string {
+	const raw = JSON.stringify(value ?? null) ?? 'null';
+	let h1 = 0x811c9dc5;
+	let h2 = 0x9e3779b9;
+	for (let i = 0; i < raw.length; i += 1) {
+		const code = raw.charCodeAt(i);
+		h1 ^= code;
+		h1 = Math.imul(h1, 16777619);
+		h2 ^= code;
+		h2 = Math.imul(h2, 2246822519);
+	}
+	return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 export function failure(message: string): CallToolResult {
@@ -66,7 +96,9 @@ export async function guarded(run: () => Promise<CallToolResult>): Promise<CallT
 	}
 }
 
-export const eventOf = (caller: McpCaller) => ({ locals: { user: { id: caller.userId }, assistant: { clientId: caller.clientId } } });
+export const eventOf = (caller: McpCaller) => ({
+	locals: { user: { id: caller.userId }, assistant: { clientId: caller.clientId, ...(caller.action ? { action: caller.action } : {}) } }
+});
 
 export const offsetSchema = z.number().int().min(0).max(1_000_000).default(0).describe('Rows to skip. Pass the previous next_offset.');
 export const approvalIdSchema = z.string().optional().describe('The approval_id returned by the first call, once the user accepted on the site.');
@@ -130,6 +162,15 @@ function approvalUrl(caller: McpCaller, siteId: string, approvalId: string): str
 }
 
 /**
+ * Un assistant va changer le site en ligne : un point de restauration est pris juste avant (un seul
+ * par demi-heure), pour que la personne puisse tout remettre comme avant. Rend `null` : l'outil agit.
+ */
+async function proceedAfterCheckpoint(caller: McpCaller, siteId: string): Promise<null> {
+	await checkpointBefore(siteId, 'ai', caller.userId);
+	return null;
+}
+
+/**
  * Ce qui change le site en ligne demande l'accord de la personne, donné dans l'administration, sauf
  * si elle a choisi de laisser faire son assistant sur ce site (rend alors `null` tout de suite).
  * Sans `approvalId` : crée la demande et rend son résumé et son lien. Avec un identifiant accepté
@@ -151,7 +192,7 @@ export async function awaitingApproval(
 	const db = getServerD1();
 	if (!db) return failure('The site database is not available: nothing can be put online from here.');
 	// La personne a choisi de laisser faire son assistant sur ce site : rien à lui demander.
-	if (!input.always && (await getAutonomy(db, caller.userId, input.siteId)).mode === 'free') return null;
+	if (!input.always && (await getAutonomy(db, caller.userId, input.siteId)).mode === 'free') return proceedAfterCheckpoint(caller, input.siteId);
 	const restart = `Call ${input.tool} without approval_id to make a new request.`;
 
 	if (!input.approvalId) {
@@ -166,7 +207,7 @@ export async function awaitingApproval(
 		});
 	}
 	const check = await consumeApproval(db, { id: input.approvalId, userId: caller.userId, tool: input.tool, request: input.request });
-	if (check === 'granted') return null;
+	if (check === 'granted') return proceedAfterCheckpoint(caller, input.siteId);
 	if (check === 'pending') return failure('The user has not accepted yet. Ask them to open the approval_url and accept, then call again with the same approval_id.');
 	if (check === 'denied') return failure(`The user refused this request. Do not retry unless they ask. ${restart}`);
 	return failure(`This approval is unknown, expired, already used, or the request changed since it was made. ${restart}`);
@@ -179,6 +220,8 @@ export interface McpTool {
 	description: string;
 	inputSchema: z.ZodObject;
 	annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean };
+	/** Métadonnées facultatives (ex. lien MCP App `_meta.ui.resourceUri`). */
+	_meta?: Record<string, unknown>;
 	run: (caller: McpCaller, input: unknown) => Promise<CallToolResult>;
 }
 

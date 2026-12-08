@@ -14,8 +14,13 @@ const DOWN_AFTER_FAILURES = 2;
 export function registrableCandidates(domain: SiteDomain): string[] {
 	if (domain.state.zone) return [domain.state.zone.name];
 	if (domain.state.dns) return [domain.state.dns.apex];
-	const labels = domain.hostname.split('.');
-	if (labels.length <= 2) return [domain.hostname];
+	return parentDomains(domain.hostname);
+}
+
+/** Le nom lui-même s'il n'a que deux niveaux, sinon ses parents, du plus long au plus court (sans l'extension). */
+export function parentDomains(hostname: string): string[] {
+	const labels = hostname.split('.');
+	if (labels.length <= 2) return [hostname];
 	const candidates: string[] = [];
 	for (let start = 1; start <= labels.length - 2; start += 1) candidates.push(labels.slice(start).join('.'));
 	return candidates;

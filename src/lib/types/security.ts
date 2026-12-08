@@ -17,6 +17,7 @@ export const SECURITY_EVENTS = {
 	twofa_required: { label: m.sec_ev_twofa_required, severity: 'warning', group: 'access' },
 	password_changed: { label: m.sec_ev_password_changed, severity: 'warning', group: 'account' },
 	password_reset: { label: m.sec_ev_password_reset, severity: 'warning', group: 'account' },
+	password_reset_link: { label: m.sec_ev_password_reset_link, severity: 'warning', group: 'account' },
 	email_changed: { label: m.sec_ev_email_changed, severity: 'critical', group: 'account' },
 	account_created: { label: m.sec_ev_account_created, severity: 'warning', group: 'account' },
 	sessions_revoked: { label: m.sec_ev_sessions_revoked, severity: 'info', group: 'account' },
@@ -31,6 +32,8 @@ export const SECURITY_EVENTS = {
 	assistant_site_revoked: { label: m.sec_ev_assistant_site_revoked, severity: 'info', group: 'account' },
 	preview_links_revoked: { label: m.sec_ev_preview_links_revoked, severity: 'info', group: 'account' },
 	site_ownership_transferred: { label: m.sec_ev_site_ownership_transferred, severity: 'critical', group: 'account' },
+	super_admin_transfer_requested: { label: m.sec_ev_super_admin_transfer_requested, severity: 'critical', group: 'account' },
+	super_admin_transfer_cancelled: { label: m.sec_ev_super_admin_transfer_cancelled, severity: 'warning', group: 'account' },
 	upload_refused: { label: m.sec_ev_upload_refused, severity: 'warning', group: 'files' },
 	access_denied: { label: m.sec_ev_access_denied, severity: 'warning', group: 'access' },
 	alert_sent: { label: m.sec_ev_alert_sent, severity: 'info', group: 'alerts' }
@@ -88,7 +91,8 @@ export type FindingData =
 	| { code: 'domain_down'; params: { host: string; count: number; error: string | null; status: number | null } }
 	| { code: 'domain_ns_changed'; params: { host: string; found: string[]; expected: string[] } }
 	| { code: 'domain_mx_changed'; params: { before: string[]; after: string[] } }
-	| { code: 'domain_expiry'; params: { host: string; days: number; registrar: string | null } };
+	| { code: 'domain_expiry'; params: { host: string; days: number; registrar: string | null } }
+	| { code: 'resend_revoked'; params: Record<string, never> };
 
 /** Constat enregistré avant la traduction de l'administration : texte français figé. */
 type LegacyFinding = { code?: undefined; title: string; detail: string };

@@ -46,6 +46,8 @@ describe('normalizePath', () => {
 describe('validateRedirect', () => {
 	it('refuse les adresses réservées, identiques ou dangereuses', () => {
 		expect(() => validateRedirect('/admin/x', '/a')).toThrow(/réservée/);
+		// Un lien à jeton n'est jamais une page du site : ni règle, ni entrée au journal des 404.
+		expect(() => validateRedirect('/lf-speed/jeton', '/a')).toThrow(/réservée/);
 		expect(() => validateRedirect('/', '/a')).toThrow(/réservée/);
 		expect(() => validateRedirect('/a/', '/a')).toThrow(/identiques/);
 		expect(() => validateRedirect('/a', 'javascript:alert(1)')).toThrow();
@@ -115,6 +117,8 @@ describe('shouldLogNotFound', () => {
 		expect(shouldLogNotFound('/.env')).toBe(false);
 		expect(shouldLogNotFound('/favicon.ico')).toBe(false);
 		expect(shouldLogNotFound('/api/x')).toBe(false);
+		// Le jeton d'un lien partagé mort ne doit pas finir dans le journal.
+		expect(shouldLogNotFound('/lf-speed/jeton')).toBe(false);
 		expect(shouldLogNotFound('/ancienne-page')).toBe(true);
 		expect(shouldLogNotFound('/ancienne-page.html')).toBe(true);
 	});

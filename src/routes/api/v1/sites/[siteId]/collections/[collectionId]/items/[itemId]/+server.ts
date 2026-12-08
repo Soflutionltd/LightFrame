@@ -13,8 +13,13 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
   const collection = await db.getCollection(params.collectionId);
   if (!collection || collection.site_id !== params.siteId) throw error(404, 'Collection not found');
 
-  const body = z.object({ data: z.record(z.string(), z.unknown()) }).parse(await request.json());
-  await db.updateCollectionItem(params.itemId, body.data);
+  const body = z
+    .object({
+      data: z.record(z.string(), z.unknown()),
+      status: z.enum(['draft', 'published']).optional()
+    })
+    .parse(await request.json());
+  await db.updateCollectionItem(params.itemId, body.data, body.status);
   return Response.json({ ok: true });
 };
 

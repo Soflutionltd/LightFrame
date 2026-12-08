@@ -1,0 +1,48 @@
+# LIGHTFRAME — Your own server: LightFrame on celld, behind Caddy (HTTPS certificates by itself).
+# Settings in vps/.env (see .env.example); vps/install.sh fills it and starts everything.
+name: lightframe
+
+# Logs kept small on the server disk: 3 files of 10 MB per service.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  lightframe:
+    build:
+      context: ..
+      dockerfile: vps/Dockerfile
+    env_file: .env
+    # Forwards docker stop to celld at any moment of the start.
+    init: true
+    environment:
+      # celld warnings and errors, plus everything LightFrame writes to its console.
+      RUST_LOG: warn,cell_console=info
+    restart: unless-stopped
+    logging: *logging
+    # Reachable only by Caddy, on the compose network.
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - lightframe
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LIGHTFRAME_DOMAIN: ${LIGHTFRAME_DOMAIN:?LIGHTFRAME_DOMAIN is missing in vps/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

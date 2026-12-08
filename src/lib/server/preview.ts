@@ -16,9 +16,11 @@ import { env } from 'cloudflare:workers';
 import type { Cookies } from '@sveltejs/kit';
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { getServerD1 } from '#lib/db/server.js';
+import { EMBED_PARAM, PREVIEW_PARAM } from '#lib/utils/preview-protocol.js';
 
 export const PREVIEW_COOKIE = 'lf_preview';
-export const PREVIEW_PARAM = 'lf-preview';
+export const PREVIEW_TOKEN_PARAM = 'lf-token';
+export { PREVIEW_PARAM };
 export const PREVIEW_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Lien rendu à un assistant IA pour suivre son brouillon dans son propre navigateur : il tient le
@@ -26,6 +28,8 @@ export const PREVIEW_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * pas seul (il est signé, pas enregistré), seulement avec tous ceux du site : sa durée reste courte.
  */
 export const ASSISTANT_PREVIEW_TTL_MS = 60 * 60 * 1000;
+/** Renouvelle les liens courts d'assistant avant cette fenêtre, sans action de l'utilisateur. */
+export const SHORT_PREVIEW_RENEW_BEFORE_MS = 20 * 60 * 1000;
 
 const ADMIN_VALUE = 'admin';
 const encoder = new TextEncoder();
@@ -205,6 +209,52 @@ export function setPreviewCookie(cookies: Cookies, url: URL, value: string, expi
 	});
 }
 
+function previewTokenTiming(token: string, siteId: string): { expiresAt: Date; issuedAt: number } | null {
+	if (!token.startsWith(`${siteId}.`)) return null;
+	const parts = token.slice(siteId.length + 1).split('.');
+	if (parts.length !== 3) return null;
+	const [expPart, issuedPart, signaturePart] = parts;
+	if (!signaturePart || !/^\d{1,12}$/.test(expPart) || !/^\d{1,15}$/.test(issuedPart)) return null;
+	const exp = Number(expPart);
+	if (!Number.isFinite(exp)) return null;
+	const issuedAt = Number(issuedPart);
+	if (!Number.isFinite(issuedAt)) return null;
+	return { expiresAt: new Date(exp * 1000), issuedAt };
+}
+
+/**
+ * Prolonge le cookie d'un lien d'aperçu valide et, pour un lien court d'assistant bientôt expiré,
+ * émet un jeton neuf (même durée) sans quitter l'aperçu.
+ */
+export async function renewPreviewSession(
+	cookies: Cookies,
+	url: URL,
+	siteId: string
+): Promise<{ token: string; expiresAt: Date; rotated: boolean } | null> {
+	const value = cookies.get(PREVIEW_COOKIE);
+	if (!value || value === ADMIN_VALUE) return null;
+	if (!(await previewLinkAccessUntil(value, siteId))) return null;
+
+	let token = value;
+	let expiresAt = (await previewLinkAccessUntil(token, siteId))!;
+	let rotated = false;
+
+	const timing = previewTokenTiming(value, siteId);
+	if (timing) {
+		const isShort = timing.expiresAt.getTime() - timing.issuedAt <= ASSISTANT_PREVIEW_TTL_MS;
+		const remaining = timing.expiresAt.getTime() - Date.now();
+		if (isShort && remaining > 0 && remaining <= SHORT_PREVIEW_RENEW_BEFORE_MS) {
+			const fresh = await createPreviewToken(siteId, ASSISTANT_PREVIEW_TTL_MS);
+			token = fresh.token;
+			expiresAt = fresh.expiresAt;
+			rotated = true;
+		}
+	}
+
+	setPreviewCookie(cookies, url, token, expiresAt);
+	return { token, expiresAt, rotated };
+}
+
 /**
  * Durée d'une connexion d'aperçu ouverte par un membre connecté. Courte : à son terme la page
  * se rebranche, et le droit (session, rôle sur le site) est contrôlé de nouveau.
@@ -222,10 +272,15 @@ export async function previewAccessUntil(
 	cookies: Pick<Cookies, 'get'>,
 	locals: App.Locals,
 	siteId: string,
-	isMember: () => Promise<boolean>
+	isMember: () => Promise<boolean>,
+	queryToken?: string | null
 ): Promise<number | null> {
 	const value = cookies.get(PREVIEW_COOKIE);
-	if (!value) return null;
+	if (!value) {
+		if (!queryToken) return null;
+		const until = (await previewLinkAccessUntil(queryToken, siteId))?.getTime();
+		return until === undefined ? null : Math.min(until, Date.now() + MEMBER_WATCH_MS);
+	}
 	if (value !== ADMIN_VALUE) {
 		const until = (await previewLinkAccessUntil(value, siteId))?.getTime();
 		// Reconnexion régulière, comme pour un membre : un lien retiré cesse de suivre le brouillon
@@ -241,9 +296,22 @@ export async function previewAccessUntil(
 
 interface PreviewEvent {
 	url: URL;
+	request: Request;
 	cookies: Cookies;
 	locals: App.Locals;
 	setHeaders: (headers: Record<string, string>) => void;
+}
+
+/**
+ * L'aperçu ne se retient (cookie) que si on y entre par une page entière, comme le bouton « Aperçu ».
+ * Le cadre de l'éditeur et les lectures de l'administration (référencement) demandent aussi
+ * `?lf-preview=1`, pour cette seule réponse : sans quoi, après un passage dans l'éditeur, tout le
+ * site public s'ouvrirait en aperçu jusqu'à la fermeture du navigateur.
+ */
+function entersPreview(url: URL, request: Request): boolean {
+	if (url.searchParams.get(EMBED_PARAM) === '1') return false;
+	const destination = request.headers.get('sec-fetch-dest');
+	return destination === null || destination === 'document';
 }
 
 /**
@@ -251,7 +319,7 @@ interface PreviewEvent {
  * indexable, jamais mise en cache, et affichable dans le cadre de l'éditeur.
  */
 export async function resolvePreview(event: PreviewEvent, siteId: string): Promise<boolean> {
-	const { url, cookies, locals } = event;
+	const { url, request, cookies, locals } = event;
 	const param = url.searchParams.get(PREVIEW_PARAM);
 
 	if (param === '0') {
@@ -260,18 +328,31 @@ export async function resolvePreview(event: PreviewEvent, siteId: string): Promi
 	}
 
 	let active = false;
-	if (param === '1' && locals.user) {
-		setPreviewCookie(cookies, url, ADMIN_VALUE);
+	let bySignedToken = false;
+	const tokenParam = url.searchParams.get(PREVIEW_TOKEN_PARAM);
+	if (tokenParam) {
+		active = (await previewLinkAccessUntil(tokenParam, siteId)) !== null;
+		bySignedToken = active;
+	} else if (param === '1' && locals.user) {
+		if (entersPreview(url, request)) setPreviewCookie(cookies, url, ADMIN_VALUE);
 		active = true;
 	} else {
 		const value = cookies.get(PREVIEW_COOKIE);
 		if (value === ADMIN_VALUE) active = Boolean(locals.user);
-		else if (value) active = (await previewLinkAccessUntil(value, siteId)) !== null;
+		else if (value) {
+			active = (await previewLinkAccessUntil(value, siteId)) !== null;
+			bySignedToken = active;
+		}
 	}
 
 	if (active) {
 		event.setHeaders({ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' });
 		locals.lfPreview = true;
+		if (bySignedToken) locals.lfPreviewToken = true;
+		const cookieValue = cookies.get(PREVIEW_COOKIE);
+		if (cookieValue && cookieValue !== ADMIN_VALUE) {
+			await renewPreviewSession(cookies, url, siteId);
+		}
 	}
 	return active;
 }

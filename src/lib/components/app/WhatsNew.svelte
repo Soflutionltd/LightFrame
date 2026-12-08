@@ -11,11 +11,29 @@
   import { m } from '#lib/paraglide/messages.js';
   import type { LocalizedReleaseNotes } from '#lib/release-notes/index.js';
 
-  let { notes, installed, unseen }: { notes: LocalizedReleaseNotes[]; installed: string; unseen: boolean } = $props();
+  let {
+    notes,
+    installed,
+    installedAt = null,
+    unseen
+  }: { notes: LocalizedReleaseNotes[]; installed: string; installedAt?: string | null; unseen: boolean } = $props();
 
   const dateFormat = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
+  const installedDateFormat = new Intl.DateTimeFormat(getLocale(), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
   /** Midi UTC : la date affichée ne recule pas d'un jour selon le fuseau. */
   const formatDate = (day: string) => dateFormat.format(new Date(`${day}T12:00:00Z`));
+  function formatInstalledAt(iso: string | null): string | null {
+    if (!iso) return null;
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? null : installedDateFormat.format(date);
+  }
+  let installedDateLabel = $derived(formatInstalledAt(installedAt));
 
   let panel = $state<HTMLDivElement | null>(null);
   /** Vrai dès que l'enregistrement « version vue » est parti : il n'est envoyé qu'une fois par chargement. */
@@ -85,7 +103,9 @@
         <span class="wn-icon" aria-hidden="true"><Sparkles size={20} weight="duotone" /></span>
         <div class="wn-heading">
           <h2 id="wn-title">{m.wn_title()}</h2>
-          <p>{m.wn_installed({ version: installed })}</p>
+          <p>
+            {m.wn_installed({ version: installed })}{#if installedDateLabel} · {m.wn_installed_on({ date: installedDateLabel })}{/if}
+          </p>
         </div>
         <button type="button" class="wn-close" aria-label={m.common_close()} onclick={() => ui.closeWhatsNew()}>
           <X size={18} />

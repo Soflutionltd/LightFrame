@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
 import { PostConflictError, assertRevision, saveDraft } from '#lib/server/post-drafts.js';
 import { pickDraft } from '#lib/utils/post-draft.js';
-import type { CreatePostPayload, Post } from '#lib/supabase/posts.js';
+import type { CreatePostPayload, Post } from '#lib/types/content.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { publicPostPath } from '#lib/db/redirects.js';
@@ -17,6 +17,7 @@ import { BLOG_PATH } from '#lib/utils/blog.js';
 import { requestRichDoc } from '#lib/server/post-body.js';
 import { isScheduled, parsePostDate } from '#lib/utils/publish-date.js';
 import { m } from '#lib/paraglide/messages.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
   await requireSiteAccess({ locals }, params.siteId, 'author');
@@ -85,12 +86,13 @@ export const PUT: RequestHandler = async ({ params, request, locals, url }) => {
 };
 
 export const DELETE: RequestHandler = async ({ params, locals, url }) => {
-  await requireSiteAccess({ locals }, params.siteId, 'editor');
+  const { userId } = await requireSiteAccess({ locals }, params.siteId, 'editor');
   if (!hasD1()) throw error(503, 'Backend D1 requis.');
 
   const db = getServerDb();
   const existing = await db.getPost(params.postId);
   if (!existing || existing.site_id !== params.siteId) throw error(404, 'Article introuvable');
+  await checkpointBefore(params.siteId, 'delete', userId);
 
   await db.deletePost(params.postId);
   if (existing.status === 'published') {

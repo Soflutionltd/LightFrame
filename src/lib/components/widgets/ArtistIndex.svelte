@@ -57,7 +57,7 @@
 <!-- Le suivi du curseur et l'image active sont pilotés par le script du site (`data-lf-artist-index`). -->
 <section class="ai" style={inlineStyles} data-lf-motion="self" data-lf-artist-index>
 	{#if title}
-		<p class="ai-title">{title}</p>
+		<p class="ai-title" data-lf-text="title">{title}</p>
 	{/if}
 
 	<ul class="ai-list">

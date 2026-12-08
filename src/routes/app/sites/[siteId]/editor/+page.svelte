@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { editor, history, ui } from '#lib/stores/index.js';
-  import { sync, peersByBlock, SyncConflict, SyncOffline } from '#lib/collab/sync.svelte.js';
+  import { sync, peersByBlock, holdsWithin, SyncConflict, SyncOffline } from '#lib/collab/sync.svelte.js';
   import { peerHex } from '#lib/collab/presence.js';
   import { m } from '#lib/paraglide/messages.js';
   import { widgetDefinitions, createBlockFromWidget } from '#lib/utils/widgets.js';
@@ -19,7 +19,7 @@
     PropertiesPanel,
     PageSettingsPanel,
     Toolbar,
-    AIGenerateModal,
+    BuilderAIChat,
     PreviewFrame,
     HistoryPanel,
     PendingPanel,
@@ -27,7 +27,8 @@
     PresenceAvatars,
     PublishConfirm
   } from '#lib/components/builder/index.js';
-  import { Sparkles, Globe, Layout, Layers, Box, Link, Loader2, History, Upload, Settings, Eye, PenSquare, Plus, MessageSquare } from '#lib/components/icons.js';
+  import { PresenceDock } from '#lib/components/app/index.js';
+  import { Globe, Layout, Layers, Box, Link, Loader2, History, Upload, Settings, Eye, PenSquare, Plus, MessageSquare } from '#lib/components/icons.js';
   import { findBlockById } from '#lib/stores/editor.svelte.js';
   import { roleAtLeast } from '#lib/utils/site-roles.js';
   import { trackUnsavedWork } from '#lib/utils/unsaved-work.svelte.js';
@@ -39,7 +40,6 @@
   let { data } = $props();
   let availableWidgets = $derived(widgetDefinitions.filter((widget) => isComponentAvailable(widget.name, data.extensions)));
 
-  let aiOpen = $state(false);
   let rightTab = $state<'page' | 'block' | 'history' | 'pending' | 'comments'>('page');
   /** Change après une restauration, pour relire la liste des versions. */
   let historyKey = $state(0);
@@ -61,6 +61,13 @@
       color: peerHex(peer)
     }))
   );
+  /** Quelqu'un d'autre a la main sur le bloc sélectionné : ses réglages sont en lecture seule ici. */
+  let lockHolder = $derived(sync.holderOf(editor.selectedBlockId));
+  /** Quelqu'un a la main sur le bloc sélectionné ou sur un bloc qu'il contient : il ne se supprime pas d'ici. */
+  let deleteBlockedBy = $derived(
+    sync.mode === 'room' && editor.selectedBlockId ? holdsWithin(sync.peers, editor.blocks, editor.selectedBlockId) : null
+  );
+
   /** Le serveur n'a pas encore tout le brouillon affiché. */
   let notOnServer = $derived(sync.active ? sync.state !== 'saved' : editor.hasUnsavedChanges);
   let canPublish = $derived(!sync.active || sync.state === 'saved' || sync.state === 'saving');
@@ -81,6 +88,7 @@
     untrack(() => {
       if (notice.kind === 'published') ui.info(m.collab_notice_published({ name: notice.by }));
       else if (notice.kind === 'save_failed') ui.warning(m.collab_notice_save_failed());
+      else if (notice.kind === 'locked') ui.warning(m.collab_notice_locked({ name: notice.by }));
       else if (notice.kind === 'rejected') {
         ui.error(notice.reason === 'too_large' ? m.collab_notice_rejected_large() : m.collab_notice_rejected_invalid());
       } else if (notice.reason === 'session') ui.error(m.collab_notice_session());
@@ -109,10 +117,10 @@
     return m.ed_insert_root();
   });
 
-  function handleAIInsert(blocks: Block[]) {
+  function handleAIChatBlocks(blocks: Block[], touchedBlockId: string | null, editsCount: number) {
     history.save();
-    editor.appendBlocks(blocks);
-    ui.success(m.ed_ai_inserted({ count: blocks.length }));
+    editor.replaceBlocks(blocks, touchedBlockId);
+    ui.success(m.aichat_edits_applied({ count: editsCount }));
   }
 
   // Demo page for development
@@ -320,6 +328,24 @@
     }
   }
 
+  /**
+   * Texte modifié sur place dans l'aperçu. L'état d'avant n'entre dans l'historique qu'à la
+   * première frappe : une édition ouverte puis fermée sans changement n'y laisse rien, et
+   * Ctrl+Z annule ensuite toute l'édition d'un coup.
+   */
+  let inlineTextUnsaved: string | null = null;
+  function handleFrameText(
+    event: { phase: 'start' | 'end'; id: string } | { phase: 'change'; id: string; props: Record<string, unknown> }
+  ) {
+    if (event.phase === 'change') {
+      if (inlineTextUnsaved === event.id) {
+        history.save();
+        inlineTextUnsaved = null;
+      }
+      editor.updateBlockProps(event.id, event.props);
+    } else inlineTextUnsaved = event.phase === 'start' ? event.id : null;
+  }
+
   // Handle style updates
   function handleUpdateStyles(styles: Record<string, string>) {
     if (editor.selectedBlockId) {
@@ -330,6 +356,10 @@
 
   // Handle delete
   function handleDelete() {
+    if (deleteBlockedBy) {
+      ui.warning(m.collab_notice_locked({ name: deleteBlockedBy.name }));
+      return;
+    }
     if (editor.selectedBlockId) {
       history.save();
       editor.deleteBlock(editor.selectedBlockId);
@@ -650,6 +680,15 @@
         }}
         onlocate={(id) => handleSelectBlock(id)}
       />
+      {#if data.site?.id}
+        <PresenceDock
+          siteId={data.site.id}
+          basePath={data.monoSite ? '/admin' : `/app/sites/${data.site.id}`}
+          siteRole={data.siteRole}
+          linkedPaths={data.linkedScreens.map((screen) => screen.path)}
+          placement="toolbar"
+        />
+      {/if}
     {/snippet}
   </Toolbar>
 
@@ -735,47 +774,66 @@
         </div>
       {/if}
 
-      {#if useFrame && data.framePath}
-        <PreviewFrame
-          path={data.framePath}
+      <div class="canvas-stage">
+        {#if useFrame && data.framePath}
+          <PreviewFrame
+            path={data.framePath}
+            blocks={editor.blocks}
+            selectedBlockId={editor.selectedBlockId}
+            hoveredBlockId={editor.hoveredBlockId}
+            {peerMarks}
+            device={editor.device}
+            isPreviewing={editor.isPreviewing}
+            onselectBlock={(id) => handleSelectBlock(id)}
+            onhoverBlock={(id) => editor.hoverBlock(id)}
+            onaction={handleFrameAction}
+            ondrop={handleFrameDrop}
+            ontext={handleFrameText}
+          />
+        {:else}
+          <Canvas
+            lang={siteLanguage}
+            extensions={data.extensions}
+            blocks={editor.blocks}
+            selectedBlockId={editor.selectedBlockId}
+            hoveredBlockId={editor.hoveredBlockId}
+            {peerMarks}
+            device={editor.device}
+            isPreviewing={editor.isPreviewing}
+            canMoveUp={(id) => editor.canMoveUp(id)}
+            canMoveDown={(id) => editor.canMoveDown(id)}
+            onselectBlock={(id) => handleSelectBlock(id)}
+            onhoverBlock={(id) => editor.hoverBlock(id)}
+            ondeleteBlock={(id) => {
+              history.save();
+              editor.deleteBlock(id);
+            }}
+            onduplicateBlock={(id) => {
+              history.save();
+              editor.duplicateBlock(id);
+            }}
+            onmoveUp={handleMoveUp}
+            onmoveDown={handleMoveDown}
+            onmoveBlockTo={handleMoveBlockTo}
+            oninsertBlock={handleInsertBlock}
+            onrequestInserter={handleRequestInserter}
+          />
+        {/if}
+      </div>
+
+      {#if !editor.isPreviewing && editor.page}
+        <BuilderAIChat
+          siteId={data.siteId}
+          pageId={editor.page.id}
+          pageTitle={editor.page.title}
+          pageSlug={editor.page.slug}
           blocks={editor.blocks}
+          extensions={data.extensions}
           selectedBlockId={editor.selectedBlockId}
-          hoveredBlockId={editor.hoveredBlockId}
-          {peerMarks}
-          device={editor.device}
-          isPreviewing={editor.isPreviewing}
-          onselectBlock={(id) => handleSelectBlock(id)}
-          onhoverBlock={(id) => editor.hoverBlock(id)}
-          onaction={handleFrameAction}
-          ondrop={handleFrameDrop}
+          canUndo={history.canUndo}
+          onapplyBlocks={handleAIChatBlocks}
+          onundo={() => history.undo()}
         />
-      {:else}
-      <Canvas
-        lang={siteLanguage}
-        blocks={editor.blocks}
-        selectedBlockId={editor.selectedBlockId}
-        hoveredBlockId={editor.hoveredBlockId}
-        {peerMarks}
-        device={editor.device}
-        isPreviewing={editor.isPreviewing}
-        canMoveUp={(id) => editor.canMoveUp(id)}
-        canMoveDown={(id) => editor.canMoveDown(id)}
-        onselectBlock={(id) => handleSelectBlock(id)}
-        onhoverBlock={(id) => editor.hoverBlock(id)}
-        ondeleteBlock={(id) => {
-          history.save();
-          editor.deleteBlock(id);
-        }}
-        onduplicateBlock={(id) => {
-          history.save();
-          editor.duplicateBlock(id);
-        }}
-        onmoveUp={handleMoveUp}
-        onmoveDown={handleMoveDown}
-        onmoveBlockTo={handleMoveBlockTo}
-        oninsertBlock={handleInsertBlock}
-        onrequestInserter={handleRequestInserter}
-      />
       {/if}
     </div>
 
@@ -874,12 +932,16 @@
             onupdateSeo={handleUpdateSeo}
             site={data.site}
             checkPath={data.framePath}
+            parent={data.parent}
             revision={(sync.lastSavedAt ?? editor.lastSavedAt)?.getTime() ?? 0}
             unsaved={notOnServer}
           />
         {:else if editor.selectedBlock}
           <PropertiesPanel
             block={editor.selectedBlock}
+            lockedBy={lockHolder?.name ?? null}
+            deleteLocked={Boolean(deleteBlockedBy)}
+            ontakeover={() => editor.selectedBlockId && sync.takeOver(editor.selectedBlockId)}
             onupdateProps={handleUpdateProps}
             onupdateStyles={handleUpdateStyles}
             ondelete={handleDelete}
@@ -894,13 +956,6 @@
       </aside>
     {/if}
   </div>
-
-  {#if !editor.isPreviewing}
-    <button class="ai-fab" onclick={() => (aiOpen = true)}>
-      <Sparkles size={18} />
-      <span>{m.ed_ai_title()}</span>
-    </button>
-  {/if}
 
   {#if mobileSheet}
     <button type="button" class="sheet-backdrop" aria-label={m.common_close()} onclick={() => (mobileSheet = null)}></button>
@@ -938,13 +993,6 @@
   onschedule={(at) => setSchedule(at)}
   onunschedule={() => setSchedule(null)}
   oncancel={() => (publishOpen = false)}
-/>
-
-<AIGenerateModal
-  open={aiOpen}
-  siteId={data.siteId}
-  oninsert={handleAIInsert}
-  onclose={() => (aiOpen = false)}
 />
 
 <style>
@@ -1071,6 +1119,7 @@
   }
 
   .canvas-wrapper {
+    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
@@ -1078,7 +1127,14 @@
     overflow: hidden;
   }
 
-  .canvas-wrapper > :global(*:last-child) {
+  .canvas-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .canvas-stage > :global(*) {
     flex: 1;
     min-height: 0;
   }
@@ -1198,30 +1254,6 @@
     line-height: 1.5;
   }
 
-  .ai-fab {
-    position: fixed;
-    left: 20px;
-    bottom: 20px;
-    z-index: 80;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 18px;
-    background: var(--color-primary);
-    color: var(--color-on-primary);
-    border: none;
-    border-radius: 12px;
-    font: 600 14px/1 ui-sans-serif, system-ui, sans-serif;
-    cursor: pointer;
-    box-shadow: 0 8px 28px color-mix(in srgb, var(--color-primary) 40%, transparent);
-    transition: transform 150ms ease, background 150ms ease;
-  }
-
-  .ai-fab:hover {
-    background: var(--color-primary-dark);
-    transform: translateY(-2px);
-  }
-
   .mobile-bar,
   .sheet-backdrop {
     display: none;
@@ -1318,22 +1350,6 @@
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .ai-fab {
-      left: auto;
-      right: 14px;
-      bottom: calc(72px + env(safe-area-inset-bottom));
-      padding: 11px;
-    }
-
-    .ai-fab span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
       white-space: nowrap;
     }
   }

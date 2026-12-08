@@ -5,7 +5,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getServerD1, hasD1 } from '#lib/db/server.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import { requireSiteAccess, roleAtLeast } from '#lib/server/site-access.js';
 import { fetchCatalog } from '#lib/server/extension-catalog.js';
 import { isCatalogId, type CatalogExtension } from '#lib/extensions/catalog.js';
@@ -31,8 +30,8 @@ export const load: PageServerLoad = async ({ parent, locals, params }) => {
 		catalog: catalog.map((extension) => ({ ...extension, known: isExtensionId(extension.id) })),
 		catalogError,
 		favorites: db ? await listFavorites(db, userId) : null,
-		canManage: siteRole !== null && roleAtLeast(siteRole, 'owner'),
-		writable: hasD1() || isSupabaseConfigured
+		canManage: siteRole !== null && roleAtLeast(siteRole, 'admin'),
+		writable: hasD1()
 	};
 };
 

@@ -5,7 +5,9 @@
   import { goto } from '$app/navigation';
   import { Mail, Lock, User, Loader2, Eye, EyeOff } from '#lib/components/icons.js';
   import { signUp } from '#lib/auth-client.js';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import { m } from '#lib/paraglide/messages.js';
+  import { MAX_PASSWORD, MIN_PASSWORD } from '#lib/utils/password-limits.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
 
   let fullName = $state('');
@@ -99,11 +101,12 @@
         placeholder="••••••••"
         bind:value={password}
         required
-        minlength={8}
-        maxlength={128}
+        minlength={MIN_PASSWORD}
+        maxlength={MAX_PASSWORD}
+        aria-describedby="signup-rules"
         disabled={loading}
       />
-      <button type="button" class="toggle-pw" onclick={() => showPassword = !showPassword} tabindex="-1" aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}>
+      <button type="button" class="toggle-pw" onclick={() => showPassword = !showPassword} aria-controls="signup-password" aria-pressed={showPassword} aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}>
         {#if showPassword}
           <EyeOff size={18} />
         {:else}
@@ -111,6 +114,7 @@
         {/if}
       </button>
     </div>
+    <PasswordRules id="signup-rules" {password} />
   </div>
 
   <button type="submit" class="btn-primary" disabled={loading}>

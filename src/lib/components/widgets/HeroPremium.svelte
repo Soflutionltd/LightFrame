@@ -15,6 +15,8 @@
     backgroundImage = '',
     ctaText = '',
     ctaLink = '#',
+    overlayGradient = '',
+    showOverlay = true,
     styles = {}
   }: {
     label?: string;
@@ -24,6 +26,10 @@
     backgroundImage?: string;
     ctaText?: string;
     ctaLink?: string;
+    /** Custom CSS background for the photo scrim; empty keeps the editorial default gradients. */
+    overlayGradient?: string;
+    /** When false, no scrim on a photo background. */
+    showOverlay?: boolean;
     styles?: Record<string, string>;
   } = $props();
 
@@ -43,25 +49,29 @@
   class:has-image={hasImage}
   style="{inlineStyles}{safeBackground ? `; background-image: ${safeBackground};` : ''}"
 >
-  {#if hasImage}
-    <div class="hp-overlay"></div>
+  {#if hasImage && showOverlay}
+    <div
+      class="hp-overlay"
+      class:hp-overlay-custom={Boolean(overlayGradient.trim())}
+      style={overlayGradient.trim() ? `background: ${overlayGradient.trim()};` : ''}
+    ></div>
   {/if}
 
   <div class="hp-content">
     {#if label}
-      <p class="hp-label">{label}</p>
+      <p class="hp-label" data-lf-text="label">{label}</p>
     {/if}
 
-    <h1 class="hp-title">
+    <h1 class="hp-title" data-lf-text="title" data-lf-multiline>
       {#each titleLines as line, i}{line}{#if i < titleLines.length - 1}<br />{/if}{/each}
     </h1>
 
     {#if subtitle}
-      <p class="hp-subtitle">{subtitle}</p>
+      <p class="hp-subtitle" data-lf-text="subtitle">{subtitle}</p>
     {/if}
 
     {#if ctaText}
-      <a href={renderableHref(ctaLink)} class="hp-cta">{ctaText}</a>
+      <a href={renderableHref(ctaLink)} class="hp-cta" data-lf-text="ctaText">{ctaText}</a>
     {/if}
   </div>
 </section>
@@ -86,7 +96,7 @@
     align-items: center;
   }
 
-  .hp-overlay {
+  .hp-overlay:not(.hp-overlay-custom) {
     position: absolute;
     inset: 0;
     background:
@@ -94,8 +104,13 @@
       linear-gradient(to top, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.2) 60%, transparent);
   }
 
-  .is-center .hp-overlay {
+  .is-center .hp-overlay:not(.hp-overlay-custom) {
     background: linear-gradient(to top, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.35) 60%, rgba(0, 0, 0, 0.2));
+  }
+
+  .hp-overlay.hp-overlay-custom {
+    position: absolute;
+    inset: 0;
   }
 
   .hp-content {

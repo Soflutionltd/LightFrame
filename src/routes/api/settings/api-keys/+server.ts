@@ -2,12 +2,13 @@
  * Admin session auth — manage API keys
  * GET  /api/settings/api-keys
  * POST /api/settings/api-keys  { name, siteId?, scopes? }
+ * Une clé d'envoi (`appstats:write`) porte ce seul droit et un site obligatoire.
  */
 
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
-import { createApiKey, isKnownScope, listApiKeys, resolveKeysDb } from '#lib/server/api-keys.js';
+import { APP_EVENTS_SCOPE, createApiKey, isAppEventsKey, isKnownScope, listApiKeys, resolveKeysDb } from '#lib/server/api-keys.js';
 import { getServerDb } from '#lib/db/server.js';
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -32,6 +33,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       scopes: z.array(z.string().refine(isKnownScope, 'Droit inconnu')).optional()
     })
     .parse(await request.json());
+
+  // Clé d'envoi (embarquée dans une application) : ce droit seul, et toujours pour un site précis.
+  if (body.scopes?.includes(APP_EVENTS_SCOPE) && (!isAppEventsKey(body.scopes) || !body.siteId)) {
+    throw error(400, `Le droit ${APP_EVENTS_SCOPE} se donne seul, à une clé liée à un site.`);
+  }
 
   // L'API v1 ne sert que les sites du propriétaire de la clé.
   if (body.siteId) {

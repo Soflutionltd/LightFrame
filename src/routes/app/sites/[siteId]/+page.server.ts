@@ -1,7 +1,6 @@
 import { isScheduled } from '#lib/utils/publish-date.js';
 import type { PageServerLoad } from './$types';
 import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import { countNewInquiries, listInquiries } from '#lib/server/inquiries.js';
 import { visitsOverview, type VisitsOverview } from '#lib/server/analytics/report.js';
 import { getBackupSettings } from '#lib/server/backup/settings.js';
@@ -11,7 +10,7 @@ import { getSiteDomain } from '#lib/server/domains.js';
 import { fetchLatestRelease, installedVersion, instanceSlug } from '#lib/server/updates.js';
 import { securityDb } from '#lib/server/security/events.js';
 import { requireSiteAccess, roleAtLeast } from '#lib/server/site-access.js';
-import { hasExtension } from '#lib/extensions/index.js';
+import { extensionDashboardArtworks } from '#lib/extensions/server.js';
 import type { Inquiry } from '#lib/types/inquiry.js';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -54,7 +53,7 @@ export const load: PageServerLoad = async (event) => {
 	const todos: DashboardTodo[] = [];
 	const steps: DashboardStep[] = [];
 
-	if (hasD1() || isSupabaseConfigured) {
+	if (hasD1()) {
 		const db = getServerDb();
 		const d1 = getServerD1();
 		const [pages, posts, newInquiries, inquiries, artworks] = await Promise.all([
@@ -62,7 +61,7 @@ export const load: PageServerLoad = async (event) => {
 			db.getPosts(params.siteId),
 			countNewInquiries(params.siteId),
 			listInquiries(params.siteId, 5),
-			hasExtension(parentData.extensions, 'gallery') ? db.getArtworks(params.siteId) : Promise.resolve([])
+			extensionDashboardArtworks(db, params.siteId, parentData.extensions)
 		]);
 		const visiblePages = pages.filter((page) => !page.slug.startsWith('_'));
 		counts = {

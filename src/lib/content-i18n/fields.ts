@@ -47,9 +47,12 @@ export const FIXED_PROPS: Record<string, readonly string[]> = {
 	gallery: ['gap'],
 	bloglist: ['maxWidth'],
 	blogpost: ['date'],
+	collectiongrid: ['collectionSlug'],
 	artworkgrid: ['artist', 'selection'],
 	catalogueartist: ['index', 'name'],
-	catalogueartwork: ['title', 'year', 'reference', 'artist', 'askPage']
+	catalogueartwork: ['title', 'year', 'reference', 'artist', 'askPage'],
+	hero: ['overlayOpacity', 'overlayCss'],
+	heropremium: ['overlayGradient']
 };
 
 /**

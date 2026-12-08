@@ -1,11 +1,11 @@
 /**
  * LIGHTFRAME - Demo artworks store
- * Session-storage backed fallback used when Supabase is not configured,
+ * Session-storage backed fallback used when no D1 database is bound (local demo),
  * mirroring the pattern used by the blog demo data.
  */
 
 import { browser } from '$app/env';
-import type { Artwork } from '#lib/supabase/artworks.js';
+import type { Artwork } from '#lib/types/content.js';
 
 const KEY = (siteId: string) => `lightframe_demo_artworks_${siteId}`;
 

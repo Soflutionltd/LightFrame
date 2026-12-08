@@ -4,15 +4,20 @@
  * Les comptes (`user`, `session`) vivent dans la base d'authentification, les rôles dans
  * la base de contenu : les deux sont lues séparément, ce qui marche en mono-base comme en
  * bases distinctes. Règle unique : on ne gère que les rôles strictement inférieurs au sien,
- * et le propriétaire du site (`sites.user_id`) n'est jamais modifié ni retiré. Seul lui cède
- * sa place, à un administrateur du site (`transferOwnership`), et perd alors tout accès.
+ * et le super administrateur du site (`sites.user_id`) n'est jamais modifié ni retiré : il ne
+ * change que par la procédure vérifiée de super-admin-transfer.ts.
  */
 
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { Site } from '#lib/types/index.js';
 import { revokeMemberSites } from './mcp/site-grants.js';
+import {
+	AUTHENTICATED_SECURITY_EVENT_KINDS,
+	resolveLatestActivity
+} from './member-activity.js';
 import { normalizeEmail } from './password-reset';
+import type { MemberActivityKind } from '#lib/utils/member-activity.js';
 import { SITE_ROLES, canManageRole, type SiteRole } from '#lib/utils/site-roles.js';
 
 export const INVITATION_DAYS = 7;
@@ -26,6 +31,8 @@ export interface SiteMember {
 	role: SiteRole;
 	joinedAt: string | null;
 	lastActiveAt: string | null;
+	lastActivityKind: MemberActivityKind | null;
+	twoFactor: boolean;
 }
 
 export interface PendingInvitation {
@@ -41,7 +48,7 @@ export interface Databases {
 	auth: D1Like;
 }
 
-type SiteRef = Pick<Site, 'id' | 'user_id'>;
+type SiteRef = Pick<Site, 'id' | 'user_id' | 'created_at'>;
 
 function isSiteRole(value: unknown): value is SiteRole {
 	return typeof value === 'string' && (SITE_ROLES as readonly string[]).includes(value);
@@ -49,6 +56,18 @@ function isSiteRole(value: unknown): value is SiteRole {
 
 function placeholders(count: number): string {
 	return Array.from({ length: count }, () => '?').join(', ');
+}
+
+/**
+ * Depuis quand le propriétaire l'est : le dernier transfert de propriété abouti sur ce site,
+ * sinon la création du site (le propriétaire n'a pas de ligne dans site_members).
+ */
+async function ownerSince(db: D1Like, site: SiteRef): Promise<string> {
+	const transfer = await db
+		.prepare("SELECT closed_at FROM super_admin_transfers WHERE site_id = ? AND status = 'done' AND closed_at IS NOT NULL ORDER BY closed_at DESC LIMIT 1")
+		.bind(site.id)
+		.first<{ closed_at: string }>();
+	return transfer?.closed_at ?? site.created_at;
 }
 
 export async function listSiteMembers(dbs: Databases, site: SiteRef): Promise<SiteMember[]> {
@@ -60,31 +79,85 @@ export async function listSiteMembers(dbs: Databases, site: SiteRef): Promise<Si
 	for (const row of results ?? []) {
 		if (isSiteRole(row.role)) roles.set(row.user_id, { role: row.role, joinedAt: row.created_at });
 	}
-	roles.set(site.user_id, { role: 'owner', joinedAt: roles.get(site.user_id)?.joinedAt ?? null });
+	roles.set(site.user_id, { role: 'owner', joinedAt: await ownerSince(dbs.content, site) });
 
 	const ids = [...roles.keys()];
-	const [users, sessions] = await Promise.all([
-		dbs.auth
-			.prepare(`SELECT id, name, email FROM user WHERE id IN (${placeholders(ids.length)})`)
-			.bind(...ids)
-			.all<{ id: string; name: string | null; email: string }>(),
+	type UserAccountRow = {
+		id: string;
+		name: string | null;
+		email: string;
+		twoFactorEnabled: number | null;
+		last_active_at?: string | null;
+		last_activity_kind?: string | null;
+	};
+	const loadUsers = async (): Promise<UserAccountRow[]> => {
+		try {
+			const res = await dbs.auth
+				.prepare(`SELECT id, name, email, twoFactorEnabled, last_active_at, last_activity_kind FROM user WHERE id IN (${placeholders(ids.length)})`)
+				.bind(...ids)
+				.all<UserAccountRow>();
+			return res.results ?? [];
+		} catch {
+			// Colonnes `last_active_at` / `last_activity_kind` absentes avant migration 0059.
+			const res = await dbs.auth
+				.prepare(`SELECT id, name, email, twoFactorEnabled FROM user WHERE id IN (${placeholders(ids.length)})`)
+				.bind(...ids)
+				.all<UserAccountRow>();
+			return res.results ?? [];
+		}
+	};
+	const loadSecurityActivity = async (): Promise<Map<string, { createdAt: string; kind: string }>> => {
+		try {
+			const eventPlaceholders = placeholders(AUTHENTICATED_SECURITY_EVENT_KINDS.length);
+			const res = await dbs.auth
+				.prepare(
+					`SELECT user_id, kind, created_at FROM security_events
+					 WHERE user_id IN (${placeholders(ids.length)})
+					   AND kind IN (${eventPlaceholders})
+					 ORDER BY created_at DESC`
+				)
+				.bind(...ids, ...AUTHENTICATED_SECURITY_EVENT_KINDS)
+				.all<{ user_id: string; kind: string; created_at: string }>();
+			const map = new Map<string, { createdAt: string; kind: string }>();
+			for (const row of res.results ?? []) {
+				if (!map.has(row.user_id)) map.set(row.user_id, { createdAt: row.created_at, kind: row.kind });
+			}
+			return map;
+		} catch {
+			// Table `security_events` absente dans certains environnements de test isolés.
+			return new Map();
+		}
+	};
+	const [userRows, sessions, securityActivity] = await Promise.all([
+		loadUsers(),
 		dbs.auth
 			.prepare(`SELECT userId, MAX(updatedAt) AS lastActiveAt FROM session WHERE userId IN (${placeholders(ids.length)}) GROUP BY userId`)
 			.bind(...ids)
-			.all<{ userId: string; lastActiveAt: string }>()
+			.all<{ userId: string; lastActiveAt: string }>(),
+		loadSecurityActivity()
 	]);
-	const lastActive = new Map((sessions.results ?? []).map((row) => [row.userId, row.lastActiveAt]));
+	const lastSession = new Map((sessions.results ?? []).map((row) => [row.userId, row.lastActiveAt]));
 
-	return (users.results ?? [])
+	return userRows
 		.map((user) => {
 			const membership = roles.get(user.id)!;
+			const sec = securityActivity.get(user.id);
+			const activity = resolveLatestActivity({
+				storedAt: user.last_active_at,
+				storedKind: user.last_activity_kind,
+				sessionAt: lastSession.get(user.id),
+				securityEventAt: sec?.createdAt,
+				securityEventKind: sec?.kind
+			});
 			return {
 				userId: user.id,
 				name: user.name?.trim() || user.email,
 				email: user.email,
 				role: membership.role,
 				joinedAt: membership.joinedAt,
-				lastActiveAt: lastActive.get(user.id) ?? null
+				lastActiveAt: activity.lastActiveAt,
+				lastActivityKind: activity.lastActivityKind,
+				twoFactor: user.twoFactorEnabled === 1
 			};
 		})
 		.sort((a, b) => SITE_ROLES.indexOf(b.role) - SITE_ROLES.indexOf(a.role) || a.name.localeCompare(b.name, 'fr'));
@@ -157,45 +230,13 @@ export async function removeMember(db: D1Like, site: SiteRef, actor: { userId: s
 /** Base D1 qui écrit plusieurs lignes d'un coup, toutes ou aucune. */
 export type MembersBatchDb = D1Like & { batch(statements: unknown[]): Promise<unknown> };
 
-/** Nombre de lignes touchées, que la base soit D1 (`meta.changes`) ou SQLite (`changes`). */
-function changesOf(result: unknown): number {
-	const value = result as { meta?: { changes?: number }; changes?: number | bigint } | null;
-	return Number(value?.meta?.changes ?? value?.changes ?? 0);
-}
-
-/**
- * Le propriétaire cède le site à un administrateur du site. Le nouveau propriétaire quitte la liste
- * des membres (il est `sites.user_id`) ; l'ancien n'a plus aucun rôle, ni ses assistants IA : il ne
- * revient que si le nouveau propriétaire l'invite. `confirmation` : le nom du site, retapé.
- */
-export async function transferOwnership(
-	db: MembersBatchDb,
-	site: Pick<Site, 'id' | 'user_id' | 'name'>,
-	actor: { userId: string; role: SiteRole },
-	targetId: string,
-	confirmation: unknown,
-	now = new Date()
-): Promise<void> {
-	if (actor.role !== 'owner' || actor.userId !== site.user_id) throw new MemberError(m.member_err_forbidden());
-	if (targetId === actor.userId) throw new MemberError(m.member_err_self());
-	if ((await memberRole(db, site, targetId)) !== 'admin') throw new MemberError(m.member_err_transfer_admin());
-	if (typeof confirmation !== 'string' || confirmation.trim() !== site.name.trim()) throw new MemberError(m.member_err_transfer_confirm());
-
-	// Une seule transaction ; si le site a changé de mains entre-temps, rien ne bouge : les nettoyages
-	// n'agissent que si le transfert vient d'avoir lieu.
-	const transferred = 'EXISTS (SELECT 1 FROM sites WHERE id = ? AND user_id = ?)';
-	// D1 rend un résultat par requête, dans l'ordre.
-	const [moved] = (await db.batch([
-		db.prepare('UPDATE sites SET user_id = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(targetId, now.toISOString(), site.id, actor.userId),
-		db.prepare(`DELETE FROM site_members WHERE site_id = ? AND user_id IN (?, ?) AND ${transferred}`).bind(site.id, targetId, actor.userId, site.id, targetId),
-		db.prepare(`DELETE FROM assistant_site_grants WHERE site_id = ? AND user_id = ? AND ${transferred}`).bind(site.id, actor.userId, site.id, targetId),
-		db.prepare(`DELETE FROM mcp_autonomy WHERE site_id = ? AND user_id = ? AND ${transferred}`).bind(site.id, actor.userId, site.id, targetId)
-	])) as unknown[];
-	if (changesOf(moved) !== 1) throw new MemberError(m.member_err_forbidden());
-}
-
 function base64Url(bytes: Uint8Array): string {
 	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Jeton à usage unique de 43 caractères (32 octets aléatoires), pour un lien envoyé par e-mail. */
+export function randomToken(): string {
+	return base64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 export async function hashInvitationToken(token: string): Promise<string> {
@@ -231,7 +272,7 @@ export async function inviteMember(
 		return { kind: 'added', email };
 	}
 
-	const token = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+	const token = randomToken();
 	const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000).toISOString();
 	await dbs.content
 		.prepare('DELETE FROM site_invitations WHERE site_id = ? AND email = ? AND accepted_at IS NULL')

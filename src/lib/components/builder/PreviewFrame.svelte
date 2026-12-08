@@ -33,7 +33,8 @@
     onselectBlock,
     onhoverBlock,
     onaction,
-    ondrop
+    ondrop,
+    ontext
   }: {
     /** Chemin public de la page (ex. `/`, `/artistes/jonone`). */
     path: string;
@@ -48,6 +49,8 @@
     onhoverBlock: (id: string | null) => void;
     onaction: (action: BlockAction, id: string) => void;
     ondrop: (payload: string, targetId: string | null, position: DropPosition) => void;
+    /** Texte modifié sur place dans la page : début, propriétés à écrire à chaque frappe, fin. */
+    ontext: (event: { phase: 'start' | 'end'; id: string } | { phase: 'change'; id: string; props: Record<string, unknown> }) => void;
   } = $props();
 
   let iframe = $state<HTMLIFrameElement>();
@@ -97,6 +100,15 @@
           break;
         case 'lf:drop':
           ondrop(msg.payload, msg.targetId, msg.position);
+          break;
+        case 'lf:text-start':
+          ontext({ phase: 'start', id: msg.id });
+          break;
+        case 'lf:text':
+          ontext({ phase: 'change', id: msg.id, props: msg.props });
+          break;
+        case 'lf:text-end':
+          ontext({ phase: 'end', id: msg.id });
           break;
       }
     }

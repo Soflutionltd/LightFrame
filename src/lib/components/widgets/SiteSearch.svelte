@@ -41,7 +41,7 @@
 
 <div class="site-search" style={inlineStyles}>
   {#if title}
-    <h2 class="site-search-title">{title}</h2>
+    <h2 class="site-search-title" data-lf-text="title">{title}</h2>
   {/if}
   <form class="site-search-form" role="search" method="get" action={localHref(locale(), '/search')}>
     <label class="site-search-label" for={fieldId}>{placeholder || publicText(lang, 'searchPlaceholder')}</label>

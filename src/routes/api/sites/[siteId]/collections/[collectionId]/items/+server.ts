@@ -16,7 +16,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
   const collection = await db.getCollection(params.collectionId);
   if (!collection || collection.site_id !== params.siteId) throw error(404, m.coll_err_not_found());
 
-  const body = (await request.json()) as { data?: Record<string, unknown> };
-  const item = await db.createCollectionItem(params.collectionId, body.data ?? {});
+  const body = (await request.json()) as { data?: Record<string, unknown>; status?: 'draft' | 'published' };
+  const status = body.status === 'published' || body.status === 'draft' ? body.status : 'published';
+  const item = await db.createCollectionItem(params.collectionId, body.data ?? {}, status);
   return Response.json(item);
 };

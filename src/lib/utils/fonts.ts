@@ -2,7 +2,9 @@
  * LIGHTFRAME — Polices des sites publiés.
  *
  * Les polices proposées dans « Styles globaux » sont hébergées avec le site (fichiers Fontsource,
- * voir `site-fonts.ts`) : aucun serveur tiers n'est contacté, donc rien à déclarer côté RGPD.
+ * voir `site-fonts.ts`), comme celles ajoutées depuis la bibliothèque (copiées dans le stockage
+ * du site, voir `server/font-library.ts`) : aucun serveur tiers n'est contacté, donc rien à
+ * déclarer côté RGPD.
  */
 
 /** Polices web proposées, par leur identifiant Fontsource. */
@@ -39,8 +41,28 @@ export const FONT_OPTIONS: FontOption[] = [
 	{ label: 'Söhne / Grotesk', value: "'Söhne', 'Inter', sans-serif" }
 ];
 
+/** Polices de repli après une police de la bibliothèque, selon sa catégorie Fontsource. */
+const FALLBACKS: Record<string, string> = {
+	serif: 'Georgia, serif',
+	monospace: 'ui-monospace, monospace',
+	handwriting: 'cursive'
+};
+
+/** Pile CSS d'une police installée : son nom, puis une police système de même catégorie. */
+export function installedFontStack(font: { family: string; category: string }): string {
+	return `'${font.family}', ${FALLBACKS[font.category] ?? 'system-ui, sans-serif'}`;
+}
+
+/** Choix de « Styles globaux » : les polices proposées, puis celles installées sur le site. */
+export function fontOptions(installed: Array<{ family: string; category: string }> | undefined): FontOption[] {
+	const extra = (installed ?? [])
+		.filter((font) => !FONT_OPTIONS.some((option) => primaryFamily(option.value) === font.family.toLowerCase()))
+		.map((font) => ({ label: font.family, value: installedFontStack(font) }));
+	return [...FONT_OPTIONS, ...extra];
+}
+
 /** Première famille d'une pile CSS, sans guillemets, en minuscules. */
-function primaryFamily(stack: string): string {
+export function primaryFamily(stack: string): string {
 	return (stack.split(',')[0] ?? '').trim().replace(/^['"]|['"]$/g, '').toLowerCase();
 }
 

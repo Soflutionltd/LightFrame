@@ -18,7 +18,8 @@ const MIGRATIONS = [
 	'0021_page_revisions.sql',
 	'0025_scheduled_publish.sql',
 	'0034_page_changes.sql',
-	'0038_page_comments.sql'
+	'0038_page_comments.sql',
+	'0049_page_parent.sql'
 ];
 
 function text(value: string): PageContent {

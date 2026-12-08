@@ -77,6 +77,8 @@ Then attach your custom domain (`yourdomain.com`) to the Worker in the Cloudflar
 
 Several people can edit the same page at once: each page gets a room, a Durable Object declared in `wrangler.toml` (`PAGE_ROOMS` binding and its `[[migrations]]` block, available on the Workers Free plan). Nothing to configure. An instance deployed before this feature needs that block copied from the current `wrangler.toml`; without it, the editor keeps saving automatically and refuses a save that would overwrite someone else's changes. Cloudflare cannot roll a Worker back past the version that introduced a Durable Object: to switch collaborative editing off, set `PAGE_ROOMS_DISABLED = "1"` in `[vars]` and deploy again.
 
+Rooms are built to stay inside the free Durable Objects allowance. They use the WebSocket Hibernation API, so an open connection costs no duration while nobody types, and the editors' heartbeat is answered by Cloudflare without waking the room ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/): duration is billed only while an object is active or cannot hibernate; automatic ping replies are not billed). A forgotten tab does not keep a connection either: a tab hidden for 30 seconds, or left without a click, key press or mouse move for 5 minutes, closes its connection once its edits are confirmed and saved, and reopens it on the next gesture. On the room side, a connection whose client has sent nothing (not even its heartbeat) for 90 seconds is closed; the check runs on a Durable Object alarm, because a pending `setTimeout` would prevent hibernation ([lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)).
+
 **9. Draft screenshots for AI assistants (optional)**
 
 The `page_preview` tool of the MCP server gives an assistant a 30-minute link to the draft of a page. With a Browser Run binding (`[browser] binding = "BROWSER"` in `wrangler.toml`), it also returns desktop and phone screenshots, so the assistant sees what it wrote. Each site is limited to 60 screenshots per hour; browser time is billed by Cloudflare. Without the binding, the tool returns the link only. An instance deployed before this feature gets screenshots once the `[browser]` block is copied into its `wrangler.toml`.
@@ -93,6 +95,10 @@ Versions follow `MAJOR.MINOR.PATCH` and are published by release-please from com
 
 A site marked `"preview": true` in `instances/fleet.json` also receives the work in progress before a release is published: a maintainer deploys the current branch to the test instance (`"recette": true`) first, then to the preview sites, and `main` advances to that commit. Every other site only changes when a release is published, through *Fleet update*. A new instance is never a preview site unless the flag is added by hand.
 
+**Split sites (Cloudflare fleet only)**
+
+A site marked `"split": true` in `instances/fleet.json` (or created with `new-site.mjs --split`) runs as three Workers instead of one: `<slug>-web`, a few-KB gateway that holds the domain; `<slug>-pages`, a light build that serves public pages to anonymous visitors (`npm run build:split`); and `<slug>`, the full application, unchanged, for the admin, forms, cart and signed-in members. Visitors never wait for the full application to start. The configs of the two extra Workers are derived from the site's `wrangler.toml` at each deployment (`scripts/fleet/split.mjs`), and *Fleet update* deploys the three in order and rolls all of them back together. A split site is deployed only through the *Fleet update* and *Recette* workflows. A self-hosted instance keeps the single full application.
+
 ### Option 3: Deploy the source code in one click
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Soflutionltd/LightFrame)
@@ -101,6 +107,17 @@ For developers who want their own copy of the code. Cloudflare copies this repos
 
 This instance follows **your** repository, not the LightFrame releases: the admin shows new versions but does not install them. For a site you keep, use Option 2.
 
+### Option 4: Your own server, with Docker (beta)
+
+The same release runs on any Linux server with Docker, through [celld](https://github.com/denoland/celld) (the open-source runtime for Cloudflare Workers) behind Caddy (automatic HTTPS). Data goes to an S3 bucket with conditional writes, such as Cloudflare R2.
+
+```bash
+unzip lightframe-v*.zip -d lightframe && cd lightframe
+sh vps/install.sh
+```
+
+The script asks for the domain and the bucket, generates the secret and starts everything. `vps/README.md`, inside the archive, has the details and the differences with Cloudflare (no Workers AI: bring an OpenAI or Google key).
+
 ## Compatible hosting
 
 LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PHP. This makes it faster and lighter than WordPress, but it does **not** run on legacy shared PHP hosting.
@@ -108,7 +125,8 @@ LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PH
 | Profile | Where it runs | Backend | Notes |
 |---|---|---|---|
 | **Cloudflare** (free plan works) | Cloudflare Workers | D1 + R2 + Workers AI | Everything integrated, no external service. |
-| **❌ Not supported** | Shared PHP hosting (IONOS, OVH mutualisé, o2switch…), VPS without a JS runtime | — | No server-side JavaScript runtime. |
+| **Your own server** (beta) | Docker + celld + Caddy on Linux (x86-64, ARM64) | S3 bucket (R2, S3, GCS, Tigris, Azure) | `vps/install.sh`. AI through your own OpenAI or Google key. |
+| **❌ Not supported** | Shared PHP hosting (IONOS, OVH mutualisé, o2switch…) | — | No server-side JavaScript runtime. |
 
 > Two distinct things, two domains: **LightFrame the product** (this repo's landing + `/download` + admin) lives on one domain; **each site you build** lives on its own domain (root), served by its own instance.
 
@@ -189,11 +207,10 @@ src/
 │   │   ├── builder/      # Page builder (Canvas, Toolbar, Panels)
 │   │   ├── widgets/      # Renderable widgets (Hero, Text, Image...)
 │   │   └── icons.ts      # Centralized icon exports
-│   ├── db/               # Database adapters (D1-first, Supabase fallback, R2)
+│   ├── db/               # Data adapters (D1 database, R2 media storage)
 │   ├── ai/               # AI adapter (Workers AI / OpenAI BYOK) → block generation
 │   ├── plugins/          # Plugin system (types, manifest, registry)
 │   ├── stores/           # Svelte 5 rune stores (editor, history, UI)
-│   ├── supabase/         # Supabase API layer
 │   ├── types/            # TypeScript types
 │   └── utils/            # Widgets registry, templates
 ├── routes/

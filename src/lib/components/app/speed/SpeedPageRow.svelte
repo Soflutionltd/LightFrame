@@ -28,7 +28,9 @@
 	];
 
 	let measure = $derived(page.measures[strategy] ?? null);
-	let score = $derived(measure?.scores.performance ?? null);
+	/** Note Performance des vrais visiteurs de la page ; la mesure de labo de Google est rappelée dépliée. */
+	let score = $derived(page.field[strategy].score);
+	let labScore = $derived(measure?.scores.performance ?? null);
 	let weight = $derived(measure?.bytes ?? null);
 </script>
 
@@ -51,6 +53,9 @@
 	</summary>
 
 	<div class="body">
+		{#if labScore !== null}
+			<p class="counts">{m.speed_own_row_lab({ score: labScore })}</p>
+		{/if}
 		{#if measure}
 			<ul class="facts">
 				{#each METRICS as metric (metric.id)}

@@ -1,7 +1,7 @@
 /**
  * LIGHTFRAME - API page
  * GET    /api/pages/:pageId   → brouillon courant (avec sa révision)
- * PUT    /api/pages/:pageId   → met à jour le brouillon (titre/slug/contenu/seo)
+ * PUT    /api/pages/:pageId   → met à jour le brouillon (titre/slug/contenu/seo/page parente)
  *                               `expected_revision` : refus 409 si le brouillon a changé depuis ;
  *                               `save_version` : garde aussi le brouillon dans l'historique ;
  *                               `overwrite` : après un refus 409, écrit quand même, le brouillon
@@ -20,7 +20,9 @@ import type { UpdatePagePayload } from '#lib/types/page.js';
 import { keepReplacedDraft, updatePageDraft, previewUrl, saveDraftVersion } from '#lib/server/cms/pages.js';
 import { flushRoom } from '#lib/server/collab/rooms.js';
 import { requirePageAccess } from '#lib/server/site-access.js';
+import { throwPageTreeRefusal } from '#lib/server/page-tree-http.js';
 import { m } from '#lib/paraglide/messages.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 const putSchema = z.object({
   title: z.string().optional(),
@@ -28,6 +30,7 @@ const putSchema = z.object({
   content: z.object({ blocks: z.array(z.record(z.string(), z.unknown())) }).optional(),
   seo: z.record(z.string(), z.unknown()).optional(),
   is_homepage: z.boolean().optional(),
+  parent_id: z.string().nullable().optional(),
   expected_revision: z.number().int().min(0).optional(),
   save_version: z.boolean().optional(),
   overwrite: z.boolean().optional()
@@ -56,6 +59,7 @@ export const PUT: RequestHandler = async ({ params, request, locals, url }) => {
   if (body.content !== undefined) payload.content = body.content as unknown as UpdatePagePayload['content'];
   if (body.seo !== undefined) payload.seo = body.seo;
   if (body.is_homepage !== undefined) payload.is_homepage = body.is_homepage;
+  if (body.parent_id !== undefined) payload.parent_id = body.parent_id;
   // status intentionnel ignoré ici — utiliser /publish
 
   try {
@@ -74,7 +78,7 @@ export const PUT: RequestHandler = async ({ params, request, locals, url }) => {
         { status: 409 }
       );
     }
-    throw err;
+    throwPageTreeRefusal(err);
   }
 };
 
@@ -88,10 +92,12 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 };
 
 export const DELETE: RequestHandler = async ({ params, locals }) => {
-  await requirePageAccess({ locals }, params.pageId, 'editor');
+  const { site, userId } = await requirePageAccess({ locals }, params.pageId, 'editor');
   if (!hasD1()) throw error(503, 'Backend inscriptible requis (D1).');
 
+  // La page part avec ses versions : un point de restauration la garde.
+  await checkpointBefore(site.id, 'delete', userId);
   const db = getServerDb();
-  await db.deletePage(params.pageId);
+  await db.deletePage(params.pageId).catch(throwPageTreeRefusal);
   return Response.json({ ok: true });
 };

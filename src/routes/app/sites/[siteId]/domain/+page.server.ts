@@ -1,6 +1,7 @@
 /**
  * LIGHTFRAME - Domaine du site (propriétaire seulement) : connexion par serveurs de noms ou par
- * CNAME, bascule de l'ancien site, déconnexion et surveillance.
+ * CNAME, bascule de l'ancien site, déconnexion et surveillance. Hors flotte, contrôles en direct
+ * du domaine sur lequel le site est servi, en lecture seule.
  */
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,18 +18,29 @@ import {
 	switchDomain
 } from '#lib/server/domains.js';
 import { recordSecurityEvent, requestContext, securityDb } from '#lib/server/security/events.js';
+import { checkDomainHealth, publicHostname } from '#lib/server/domain-health.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
 import type { DomainCapabilities, DomainMethod } from '#lib/types/domains.js';
 
 const ZONE_FILE_MAX_BYTES = 256_000;
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { site } = await requireSiteAccess({ locals }, params.siteId, 'owner');
 	if (!domainsAvailable()) {
+		if (!isSiteInstance()) return { available: false as const, reason: m.domain_reason_demo() };
+		// Hors flotte : rien ne se change d'ici, mais le propriétaire voit son domaine et son état.
+		const found = publicHostname(site, url);
 		return {
 			available: false as const,
-			reason: isSiteInstance() ? m.domain_reason_not_fleet() : m.domain_reason_demo()
+			reason: null,
+			outside: {
+				hostname: found?.hostname ?? null,
+				source: found?.source ?? null,
+				requestHost: url.host,
+				// Promesse envoyée en flux : la page s'affiche tout de suite, les contrôles suivent.
+				health: found ? checkDomainHealth(found.hostname) : null
+			}
 		};
 	}
 	const db = getServerD1();
@@ -80,6 +92,12 @@ async function ownerAction<T>(
 }
 
 export const actions: Actions = {
+	/** Hors flotte : relance les contrôles en direct (le chargement qui suit les refait). */
+	recheck: async (event) => {
+		await requireSiteAccess({ locals: event.locals }, event.params.siteId, 'owner');
+		if (domainsAvailable() || !isSiteInstance()) return fail(400, { message: m.domain_err_unavailable() });
+		return { done: 'recheck' };
+	},
 	connect: (event) =>
 		ownerAction(event, 'connect', async (db, siteId, form) => {
 			const method = form.get('method');

@@ -9,6 +9,7 @@ import type { RequestHandler } from './$types';
 import { getServerStorage, hasR2 } from '#lib/db/server.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { m } from '#lib/paraglide/messages.js';
+import { mediaFileKeys, protectFilesBefore } from '#lib/server/backup/before-change.js';
 
 /** Le média doit appartenir au site. La clé R2 vient de la base, jamais du client. */
 async function findOwnedMedia(siteId: string, mediaId: string) {
@@ -19,10 +20,12 @@ async function findOwnedMedia(siteId: string, mediaId: string) {
 }
 
 export const DELETE: RequestHandler = async ({ params, locals }) => {
-  await requireSiteAccess({ locals }, params.siteId, 'editor');
+  const { userId } = await requireSiteAccess({ locals }, params.siteId, 'editor');
   if (!hasR2()) throw error(503, m.media_err_storage());
 
   const { storage, media } = await findOwnedMedia(params.siteId, params.mediaId);
+  // Le fichier et ses tailles réduites sont copiés dans un point de restauration avant de disparaître.
+  await protectFilesBefore(params.siteId, mediaFileKeys(params.siteId, media), userId);
   await storage.delete(media.id, media.filename);
   return Response.json({ ok: true });
 };

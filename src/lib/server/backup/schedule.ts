@@ -6,7 +6,7 @@
  */
 import { encodeBackupError } from './errors.js';
 import type { BackupMode, BackupTarget } from './format.js';
-import { advanceRun, listRunningRuns, recordFailedStart, startBackup, BackupBusyError, type BackupContext, type BackupRun, type Budget } from './runs.js';
+import { advanceRun, advancesWithRestore, listRunningRuns, recordFailedStart, startBackup, BackupBusyError, type BackupContext, type BackupRun, type Budget } from './runs.js';
 import type { BackupFrequency, FullFrequency } from './settings.js';
 
 const HOUR = 3_600_000;
@@ -50,7 +50,7 @@ export async function runScheduledBackups(ctx: BackupContext, budget: Budget): P
 
 	for (const run of await listRunningRuns(db)) {
 		// La sauvegarde faite avant une restauration avance avec la restauration qui l'a lancée.
-		if (run.source === 'pre-restore') continue;
+		if (advancesWithRestore(run)) continue;
 		noteOutcome(await advanceRun(ctx, run.id, budget));
 		report.advanced += 1;
 	}

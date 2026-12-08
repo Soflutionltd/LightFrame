@@ -4,7 +4,7 @@
 import * as z from 'zod';
 import { detectMediaType } from '#lib/db/media-type.js';
 import { getServerD1, getServerStorage, hasR2 } from '#lib/db/server.js';
-import { FolderRefused, createFolder, folderPath, listFolders, moveMedia } from '#lib/server/media-folders.js';
+import { FolderRefused, createFolder, deleteFolder, folderPath, listFolders, moveMedia, renameFolder } from '#lib/server/media-folders.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { downloadPublicFile } from './public-fetch.js';
 import { ADDITIVE_WRITE, LIVE_WRITE, READ_ONLY, defineTool, eventOf, failure, offsetSchema, pageOf, success } from './shared.js';
@@ -193,4 +193,60 @@ const mediaMove = defineTool(
 	}
 );
 
-export const mediaTools = [mediaList, mediaImport, mediaSetAlt, mediaFolderCreate, mediaMove];
+const mediaFolderRename = defineTool(
+	{
+		name: 'media_folder_rename',
+		title: 'Rename a media folder',
+		description: 'Renames a folder of the media library. The files keep their address: no page or post is affected.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			folder_id: folderIdSchema.describe('From media_list.'),
+			name: z.string().trim().min(1).max(80)
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: false }
+	},
+	async (caller, input) => {
+		await requireSiteAccess(eventOf(caller), input.site_id, 'author');
+		const db = getServerD1();
+		if (!hasR2() || !db) return failure(NO_STORAGE);
+		try {
+			const folder = await renameFolder(db, input.site_id, input.folder_id, input.name);
+			return success({ conclusion: `Folder renamed "${folderPath(await listFolders(db, input.site_id), folder.id)}".`, folder_id: folder.id });
+		} catch (cause) {
+			if (cause instanceof FolderRefused) return failure(FOLDER_REFUSALS[cause.reason]);
+			throw cause;
+		}
+	}
+);
+
+const mediaFolderDelete = defineTool(
+	{
+		name: 'media_folder_delete',
+		title: 'Delete a media folder',
+		description:
+			'Deletes a folder of the media library, never its files: the files and sub-folders it holds move up to its parent folder (or the top of the library). File addresses do not change.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			folder_id: folderIdSchema.describe('From media_list.')
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: false }
+	},
+	async (caller, input) => {
+		// Même rôle que la suppression depuis la médiathèque.
+		await requireSiteAccess(eventOf(caller), input.site_id, 'editor');
+		const db = getServerD1();
+		if (!hasR2() || !db) return failure(NO_STORAGE);
+		try {
+			const folders = await listFolders(db, input.site_id);
+			const name = folderPath(folders, input.folder_id);
+			const { parentId } = await deleteFolder(db, input.site_id, input.folder_id);
+			const destination = parentId ? `"${folderPath(folders, parentId)}"` : 'the top of the library';
+			return success({ conclusion: `Folder "${name}" deleted. Its files and sub-folders are now in ${destination}.` });
+		} catch (cause) {
+			if (cause instanceof FolderRefused) return failure(FOLDER_REFUSALS[cause.reason]);
+			throw cause;
+		}
+	}
+);
+
+export const mediaTools = [mediaList, mediaImport, mediaSetAlt, mediaFolderCreate, mediaMove, mediaFolderRename, mediaFolderDelete];

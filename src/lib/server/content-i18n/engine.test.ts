@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryD1 } from '../../../test/memory-d1';
 import { textHash } from '#lib/content-i18n/strings.js';
 import { runQueue, splitLong, translateOwner, type EngineContext } from './engine';
-import { googleProvider, myMemoryProvider, ProviderError, workersAiProvider, type Provider, type TranslateBatch } from './providers';
+import { googleProvider, myMemoryProvider, ProviderError, workersAiAccountUsage, workersAiProvider, type Provider, type TranslateBatch } from './providers';
 import { getTranslationSettings, googleKeyOf, saveTranslationSettings, TranslationSettingsError } from './settings';
 import { enqueue, readSlugs, readTranslations, usageOf, writeSlug, writeTranslations } from './store';
 
@@ -161,6 +161,35 @@ describe('file et offre gratuite', () => {
 		expect((db.raw.prepare('SELECT COUNT(*) AS n FROM translation_queue').get() as { n: number }).n).toBe(0);
 	});
 
+	it('s’arrête sur la consommation de tout le compte, et sans envoi si elle est illisible', async () => {
+		const shared = fakeProvider({ cap: 30, accountUsage: async () => 25 });
+		const { ctx, db, owner } = setup(shared);
+		await enqueue(db, owner('page', 'pg1'), QUEUED_AT);
+		const report = await runQueue(ctx, wide());
+		// Les autres sites du compte ont déjà pris 25 sur 30 : le premier envoi dépasserait.
+		expect(report.capped).toEqual(['workers-ai']);
+		expect(shared.calls).toHaveLength(0);
+		expect(await usageOf(db, 'test', '2026-11-18')).toBe(0);
+
+		const unreadable = fakeProvider({
+			accountUsage: async () => {
+				throw new ProviderError('workers-ai', 'mesure du compte : HTTP 403', true);
+			}
+		});
+		const second = setup(unreadable);
+		await enqueue(second.db, second.owner('page', 'pg1'), QUEUED_AT);
+		expect((await runQueue(second.ctx, wide())).capped).toEqual(['workers-ai']);
+		expect(unreadable.calls).toHaveLength(0);
+
+		// Mesure du compte en retard (0) : le compteur de l'instance garde la main.
+		const late = fakeProvider({ cap: 30, accountUsage: async () => 0 });
+		const third = setup(late);
+		await enqueue(third.db, third.owner('page', 'pg1'), QUEUED_AT);
+		await enqueue(third.db, third.owner('post', 'p1'), QUEUED_AT);
+		await runQueue(third.ctx, wide());
+		expect(await usageOf(third.db, 'test', '2026-11-18')).toBeLessThanOrEqual(30);
+	});
+
 	it('s’arrête quand le moteur annonce lui-même son quota épuisé', async () => {
 		const exhausted = fakeProvider({
 			async translate() {
@@ -218,6 +247,30 @@ describe('moteurs', () => {
 		await expect(
 			workersAiProvider({ run: async () => ({ choices: [{ message: { content: '{"t":["seul"]}' } }] }) }).translate({ texts: ['a', 'b'], format: 'plain', source: 'fr', target: 'en' })
 		).rejects.toBeInstanceOf(ProviderError);
+	});
+
+	it('Workers AI : lit la consommation du compte chez Cloudflare, la garde 30 s, refuse une réponse douteuse', async () => {
+		const requests: Request[] = [];
+		let neurons: unknown = 4321.5;
+		const reader = workersAiAccountUsage('compte-123', 'jeton-de-test', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const request = new Request(input, init);
+			requests.push(request);
+			return Response.json({ data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: neurons === null ? [] : [{ sum: { totalNeurons: neurons } }] }] } }, errors: null });
+		}) as typeof fetch);
+		expect(await reader('2026-12-04')).toBe(4321.5);
+		expect(await reader('2026-12-04')).toBe(4321.5);
+		expect(requests).toHaveLength(1);
+		expect(requests[0].headers.get('authorization')).toBe('Bearer jeton-de-test');
+		const body = (await requests[0].json()) as { variables: { account: string; day: string } };
+		expect(body.variables).toEqual({ account: 'compte-123', day: '2026-12-04' });
+		neurons = null;
+		expect(await reader('2026-12-05')).toBe(0);
+		neurons = 'beaucoup';
+		await expect(reader('2026-12-06')).rejects.toMatchObject({ quota: true });
+		const refused = workersAiAccountUsage('compte-123', 'jeton-de-test', (async () => Response.json({ data: null, errors: [{ message: 'not authorized' }] })) as typeof fetch);
+		await expect(refused('2026-12-04')).rejects.toBeInstanceOf(ProviderError);
+		const down = workersAiAccountUsage('compte-123', 'jeton-de-test', (async () => new Response('', { status: 403 })) as typeof fetch);
+		await expect(down('2026-12-04')).rejects.toMatchObject({ detail: 'mesure du compte : HTTP 403' });
 	});
 
 	it('Google : clé en en-tête, repères convertis aller et retour, quota reconnu', async () => {

@@ -1,6 +1,7 @@
 /**
- * LIGHTFRAME - Vitesse du site (admin) : notes PageSpeed Insights d'une page publiée,
- * conseils de Google, évolution, et Core Web Vitals mesurés chez les visiteurs.
+ * LIGHTFRAME - Vitesse du site (admin) : notes calculées par LightFrame (Performance des vrais
+ * visiteurs, contrôles du HTML), mesure de labo PageSpeed Insights quand la clé Google est posée,
+ * conseils, évolution, et Core Web Vitals mesurés chez les visiteurs.
  * Une note n'est qu'une indication : elle ne bloque jamais une publication.
  */
 import { env } from 'cloudflare:workers';
@@ -35,8 +36,11 @@ import {
 } from '#lib/server/pagespeed.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
 import { compareSpeed } from '#lib/server/speed-compare.js';
+import { MAX_ACTIVE_SHARES, createSpeedShare, listSpeedShares, pruneSpeedShares, revokeSpeedShare } from '#lib/server/speed-share.js';
 import { issueCount } from '#lib/server/speed-diagnostic.js';
+import { emptyFieldScores, siteFieldScores, type SiteFieldScores } from '#lib/server/speed-field.js';
 import { pageSpeedScan, pruneSpeedScans, scanOrigin, scanSitePages, siteSpeedScans } from '#lib/server/speed-scan.js';
+import { scanView } from '#lib/server/speed-score.js';
 import { requireSiteAccess, roleAtLeast } from '#lib/server/site-access.js';
 import { hasExtension } from '#lib/extensions/index.js';
 import type { Site } from '#lib/types/site.js';
@@ -108,14 +112,30 @@ async function speedTargets(site: Site): Promise<SpeedTarget[]> {
 }
 
 /** Pages publiées du site pour le tableau de bord : le plus de défauts d'abord, puis les plus lourdes. */
-async function siteOverview(d1: NonNullable<ReturnType<typeof getServerD1>>, siteId: string, live: SpeedTarget[]): Promise<SpeedSitePage[]> {
+async function siteOverview(
+	d1: NonNullable<ReturnType<typeof getServerD1>>,
+	siteId: string,
+	live: SpeedTarget[],
+	field: SiteFieldScores
+): Promise<SpeedSitePage[]> {
 	const [scans, measures] = await Promise.all([siteSpeedScans(d1, siteId), latestSpeedSummaries(d1, siteId)]);
 	const weight = (page: SpeedSitePage) => page.measures.mobile?.bytes ?? page.measures.desktop?.bytes ?? page.scan?.htmlBytes ?? 0;
 	return live
 		.flatMap((target): SpeedSitePage[] => {
 			if (target.kind !== 'page' && target.kind !== 'artwork') return [];
-			const scan = scans.get(target.path) ?? null;
-			return [{ path: target.path, label: target.label, kind: target.kind, scan, issues: scan ? issueCount(scan) : null, measures: measures.get(target.path) ?? {} }];
+			const stored = scans.get(target.path);
+			const scan = stored ? scanView(stored) : null;
+			return [
+				{
+					path: target.path,
+					label: target.label,
+					kind: target.kind,
+					scan,
+					issues: scan ? issueCount(scan) : null,
+					measures: measures.get(target.path) ?? {},
+					field: field.pages.get(target.path) ?? emptyFieldScores()
+				}
+			];
 		})
 		.sort((a, b) => (b.issues ?? -1) - (a.issues ?? -1) || weight(b) - weight(a));
 }
@@ -165,6 +185,18 @@ async function loadComparison(
 	return { options, a, b, comparison };
 }
 
+/** Tout ce qui porte des mesures : pages publiées, adresses externes, pages retirées encore épinglées. */
+async function allSpeedTargets(d1: NonNullable<ReturnType<typeof getServerD1>>, site: Site): Promise<{ live: SpeedTarget[]; targets: SpeedTarget[] }> {
+	const [live, externals, pinnedPaths] = await Promise.all([speedTargets(site), externalSpeedPaths(d1, site.id), pinnedSpeedPaths(d1, site.id)]);
+	const known = new Set([...live.map((target) => target.path), ...externals]);
+	const targets = [
+		...live,
+		...externals.map((path): SpeedTarget => ({ path, label: new URL(path).hostname, kind: 'external', updatedAt: '' })),
+		...pinnedPaths.filter((path) => !known.has(path)).map((path): SpeedTarget => ({ path, label: path, kind: 'archived', updatedAt: '' }))
+	];
+	return { live, targets };
+}
+
 function analyzableOrigin(site: Site, requestOrigin: string): string | null {
 	const origin = siteOrigin(site, requestOrigin);
 	return isSiteInstance() && isPublicHost(new URL(origin).hostname) ? origin : null;
@@ -175,13 +207,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const d1 = getServerD1();
 	if (!d1) return { available: false as const };
 
-	const [live, externals, pinnedPaths] = await Promise.all([speedTargets(site), externalSpeedPaths(d1, site.id), pinnedSpeedPaths(d1, site.id)]);
-	const known = new Set([...live.map((target) => target.path), ...externals]);
-	const targets = [
-		...live,
-		...externals.map((path): SpeedTarget => ({ path, label: new URL(path).hostname, kind: 'external', updatedAt: '' })),
-		...pinnedPaths.filter((path) => !known.has(path)).map((path): SpeedTarget => ({ path, label: path, kind: 'archived', updatedAt: '' }))
-	];
+	const { live, targets } = await allSpeedTargets(d1, site);
 	// Sans page demandée, la vue d'ensemble : tout le site, pages classées par défauts puis par poids.
 	const requested = url.searchParams.get('path');
 	const comparing = url.searchParams.has('compare');
@@ -190,9 +216,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 	const today = utcDay(new Date());
 	const range = { from: shiftDay(today, -(VITALS_DAYS - 1)), to: today };
-	const coverage = await vitalsCoverage(d1, site.id, range);
+	const [coverage, field] = await Promise.all([vitalsCoverage(d1, site.id, range), siteFieldScores(d1, site.id, range)]);
 	// Les diagnostics et mesures de toutes les pages ne sont lus que pour la vue d'ensemble.
-	const sitePages = selected || compare ? [] : await siteOverview(d1, site.id, live);
+	const sitePages = selected || compare ? [] : await siteOverview(d1, site.id, live, field);
+	const storedScan = selected && !isExternalSpeedPath(selected.path) ? await pageSpeedScan(d1, site.id, selected.path) : null;
+	// Liens publics : réservés aux administrateurs. Les liens morts et leur copie sont effacés au passage.
+	const shareStore = roleAtLeast(role, 'admin') ? speedReports() : null;
+	if (compare && shareStore) await pruneSpeedShares(d1, shareStore, site.id, new Date());
 
 	const [latest, history, pinned, vitals] = await Promise.all([
 		selected
@@ -225,9 +255,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		compare,
 		queued: selected || compare ? 0 : await speedQueueSize(d1, site.id),
 		scanBatch: SCAN_BATCH,
-		scan: selected && !isExternalSpeedPath(selected.path) ? await pageSpeedScan(d1, site.id, selected.path) : null,
+		scan: storedScan ? scanView(storedScan) : null,
+		fieldSite: field.site,
+		fieldPage: selected && !isExternalSpeedPath(selected.path) ? (field.pages.get(selected.path) ?? emptyFieldScores()) : null,
 		coverage,
 		canMeasureExternal: roleAtLeast(role, 'admin'),
+		canShare: shareStore !== null,
+		shares: compare && shareStore ? await listSpeedShares(d1, site.id, new Date()) : [],
 		vitals,
 		vitalsDays: VITALS_DAYS,
 		stale: Boolean(selected && analyzedAt && selected.updatedAt > analyzedAt)
@@ -325,6 +359,41 @@ export const actions: Actions = {
 		const d1 = getServerD1();
 		if (!d1) return fail(400, { message: m.speed_err_not_enabled() });
 		await unpinSpeedAudit(d1, site.id, String((await request.formData()).get('id') ?? ''));
+		return { success: true, warning: null };
+	},
+
+	/**
+	 * Crée un lien public vers une copie figée de la comparaison de `a` et `b`. Le lien n'est rendu
+	 * qu'ici : seule son empreinte est gardée.
+	 */
+	share: async ({ params, locals, request, url }) => {
+		const { site, userId } = await requireSiteAccess({ locals }, params.siteId ?? '', 'admin');
+		const d1 = getServerD1();
+		const store = speedReports();
+		if (!d1 || !store) return fail(400, { message: m.speed_err_not_enabled() });
+		const form = await request.formData();
+		const { targets } = await allSpeedTargets(d1, site);
+		const compare = await loadComparison(d1, site.id, targets, { a: String(form.get('a') ?? ''), b: String(form.get('b') ?? '') });
+		if (!compare.a || !compare.b || compare.a.key === compare.b.key) return fail(400, { message: m.speed_share_err_empty() });
+		const labelOf = (key: string) => compare.options.find((option) => option.key === key)?.label ?? '';
+		const outcome = await createSpeedShare(d1, store, {
+			siteId: site.id,
+			userId,
+			a: { label: labelOf(compare.a.key), audits: compare.a.audits },
+			b: { label: labelOf(compare.b.key), audits: compare.b.audits },
+			now: new Date()
+		});
+		if (outcome.status === 'empty') return fail(400, { message: m.speed_share_err_empty() });
+		if (outcome.status === 'limit') return fail(400, { message: m.speed_share_err_limit({ count: MAX_ACTIVE_SHARES }) });
+		return { success: true, warning: null, shareId: outcome.id, shareUrl: `${url.origin}/lf-speed/${outcome.token}` };
+	},
+
+	unshare: async ({ params, locals, request }) => {
+		const { site } = await requireSiteAccess({ locals }, params.siteId ?? '', 'admin');
+		const d1 = getServerD1();
+		const store = speedReports();
+		if (!d1 || !store) return fail(400, { message: m.speed_err_not_enabled() });
+		await revokeSpeedShare(d1, store, site.id, String((await request.formData()).get('id') ?? ''), new Date());
 		return { success: true, warning: null };
 	}
 };

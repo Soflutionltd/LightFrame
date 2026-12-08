@@ -50,7 +50,7 @@
     style="{inlineStyles}; --blog-cols: {safeColumns};"
   >
     {#if title}
-      <h2 class="blog-list-title">{title}</h2>
+      <h2 class="blog-list-title" data-lf-text="title">{title}</h2>
     {/if}
     {#if visible.length}
       <div class="blog-list-grid">
@@ -109,7 +109,8 @@
   .blog-list-grid {
     display: grid;
     grid-template-columns: repeat(var(--blog-cols, 3), minmax(0, 1fr));
-    gap: 1.5rem;
+    gap: var(--lf-card-gap, 1.5rem);
+    max-width: var(--lf-card-grid-max-width, none);
   }
 
   @media (max-width: 768px) {
@@ -187,19 +188,19 @@
   }
 
   .blog-card {
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 12px;
+    border: var(--lf-card-border, 1px solid rgba(0, 0, 0, 0.06));
+    border-radius: var(--lf-card-radius, 12px);
     overflow: hidden;
-    background: #fafafa;
+    background: var(--lf-card-bg, #fafafa);
     display: flex;
     flex-direction: column;
     min-width: 0;
   }
 
   .blog-card-media {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: var(--lf-card-media-ratio, 16 / 10);
     overflow: hidden;
-    background: #e5e7eb;
+    background: var(--lf-card-media-bg, #e5e7eb);
   }
 
   .blog-card-img {
@@ -210,7 +211,7 @@
   }
 
   .blog-card-body {
-    padding: 1.25rem 1.25rem 1.5rem;
+    padding: var(--lf-card-padding, 1.25rem 1.25rem 1.5rem);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -223,16 +224,17 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #6b7280;
+    color: var(--lf-card-date-color, #6b7280);
   }
 
   .blog-card-title {
     margin: 0;
-    font-size: 1.125rem;
+    font-family: var(--lf-card-title-font, inherit);
+    font-size: var(--lf-card-title-size, 1.125rem);
     font-weight: 700;
     line-height: 1.3;
     letter-spacing: -0.01em;
-    color: #111827;
+    color: var(--lf-card-title-color, #111827);
   }
 
   .blog-card-excerpt {

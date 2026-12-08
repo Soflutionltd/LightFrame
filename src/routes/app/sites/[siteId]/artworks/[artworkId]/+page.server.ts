@@ -1,16 +1,15 @@
 /**
  * LIGHTFRAME — Éditeur d'œuvre : charge la fiche côté serveur.
- * L'adapter choisit le store (D1 ou Supabase) ; le client n'écrit que via l'API.
+ * Lecture dans D1 ; le client n'écrit que via l'API.
  */
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import type { Artwork } from '#lib/db/types.js';
 import { m } from '#lib/paraglide/messages.js';
 
 export const load: PageServerLoad = async ({ params }) => {
-	const persisted = hasD1() || isSupabaseConfigured;
+	const persisted = hasD1();
 	if (!persisted || params.artworkId === 'new') {
 		return { artwork: null as Artwork | null, source: persisted ? ('db' as const) : ('none' as const) };
 	}

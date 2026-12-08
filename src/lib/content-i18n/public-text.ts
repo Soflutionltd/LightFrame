@@ -24,6 +24,7 @@ const TEXTS = {
 	previewUndo: ['Annuler', 'Undo', 'Rückgängig', 'Annulla', 'Deshacer', 'Desfazer', 'Ongedaan maken'],
 	previewRedo: ['Rétablir', 'Redo', 'Wiederholen', 'Ripeti', 'Rehacer', 'Refazer', 'Opnieuw uitvoeren'],
 	previewPublish: ['Publier', 'Publish', 'Veröffentlichen', 'Pubblica', 'Publicar', 'Publicar', 'Publiceren'],
+	previewExit: ['Quitter l’aperçu', 'Exit preview', 'Vorschau beenden', 'Esci dall’anteprima', 'Salir de la vista previa', 'Sair da pré-visualização', 'Voorbeeld sluiten'],
 	previewPublishConfirm: ['Mettre cette page en ligne ? Les visiteurs la verront tout de suite.', 'Put this page online? Visitors will see it at once.', 'Diese Seite online stellen? Besucher sehen sie sofort.', 'Mettere online questa pagina? I visitatori la vedranno subito.', '¿Poner esta página en línea? Los visitantes la verán enseguida.', 'Colocar esta página online? Os visitantes vão vê-la de imediato.', 'Deze pagina online zetten? Bezoekers zien de pagina meteen.'],
 	previewPublished: ['Page publiée', 'Page published', 'Seite veröffentlicht', 'Pagina pubblicata', 'Página publicada', 'Página publicada', 'Pagina gepubliceerd'],
 	previewForbidden: ['Votre rôle sur ce site ne permet pas cette action.', 'Your role on this site does not allow this.', 'Ihre Rolle auf dieser Website erlaubt das nicht.', 'Il Suo ruolo su questo sito non lo consente.', 'Su rol en este sitio no lo permite.', 'A sua função neste site não o permite.', 'Je rol op deze site staat dit niet toe.'],

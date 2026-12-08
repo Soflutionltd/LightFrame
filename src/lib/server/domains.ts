@@ -25,7 +25,7 @@ const CANONICAL_TTL_MS = 5 * 60_000;
 let canonicalCache: { hostname: string | null; at: number } | null = null;
 
 /** Erreur du contrôle dont le code est enregistré ; le message suit la langue de la requête. */
-class DomainIssueError extends Error {
+export class DomainIssueError extends Error {
 	constructor(readonly issue: DomainIssue) {
 		super(domainIssueText(issue));
 	}
@@ -197,14 +197,35 @@ export async function disconnectDomain(db: D1Like, siteId: string): Promise<void
 		.run();
 }
 
+/**
+ * Écrit les enregistrements d'envoi d'e-mails (Resend) dans la zone du site, quand ce site de la
+ * flotte a relié son domaine par serveurs de noms. Rend false quand le site n'a pas la main sur ses
+ * DNS (domaine relié par CNAME, ou instance hors flotte) : ils s'écrivent alors chez Resend.
+ */
+export async function writeMailRecords(
+	db: D1Like,
+	siteId: string,
+	domainName: string,
+	records: Array<{ name: string; type: string; value: string; priority?: number }>
+): Promise<boolean> {
+	if (!domainsAvailable()) return false;
+	const domain = await getSiteDomain(db, siteId);
+	if (!domain || domain.method !== 'nameservers' || !domain.state.zone || domain.state.zone.name !== domainName) return false;
+	await updaterPost('mailrecords', { hostname: domain.hostname, records });
+	return true;
+}
+
+/** Numéros des types d'enregistrement dans les réponses DNS sur HTTPS. */
+const RECORD_TYPES = { A: 1, NS: 2, CNAME: 5, MX: 15, AAAA: 28 } as const;
+
 /** Enregistrements publics d'un nom, lus par DNS sur HTTPS (sans dépendre de la zone Cloudflare). */
-export async function publicRecords(name: string, type: 'NS' | 'MX'): Promise<string[]> {
+export async function publicRecords(name: string, type: keyof typeof RECORD_TYPES): Promise<string[]> {
 	const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`, {
 		headers: { accept: 'application/dns-json' }
 	});
 	if (!res.ok) throw new DomainIssueError({ code: 'dns_status', params: { status: res.status, name } });
 	const body = (await res.json()) as { Answer?: Array<{ type: number; data: string }> };
-	const code = type === 'NS' ? 2 : 15;
+	const code = RECORD_TYPES[type];
 	return (body.Answer ?? [])
 		.filter((answer) => answer.type === code)
 		.map((answer) => answer.data.toLowerCase().replace(/\.$/, ''))
@@ -229,7 +250,7 @@ async function rdapServer(extension: string): Promise<string | null> {
 	return rdapDirectory.servers.get(extension) ?? null;
 }
 
-async function fetchRdap(candidates: string[]): Promise<{ expiresAt: string | null; registrar: string | null }> {
+export async function fetchRdap(candidates: string[]): Promise<{ expiresAt: string | null; registrar: string | null }> {
 	const extension = candidates[0].split('.').at(-1) ?? '';
 	const server = await rdapServer(extension);
 	if (!server) throw new DomainIssueError({ code: 'no_rdap', params: { extension } });

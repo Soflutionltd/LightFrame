@@ -76,24 +76,27 @@
 <style>
   .blog-post {
     width: 100%;
-    max-width: 720px;
+    max-width: var(--lf-post-width, 720px);
     margin: 0 auto;
   }
 
   .blog-post-hero {
     position: relative;
-    border-radius: 12px;
+    max-width: var(--lf-post-hero-max-width, none);
+    margin: 0 auto 2rem;
+    border: var(--lf-post-hero-border, 0);
+    border-radius: var(--lf-post-hero-radius, 12px);
     overflow: hidden;
-    margin-bottom: 2rem;
-    aspect-ratio: 21 / 9;
-    min-height: 200px;
-    background: #e5e7eb;
+    aspect-ratio: var(--lf-post-hero-ratio, 21 / 9);
+    min-height: var(--lf-post-hero-min-height, 200px);
+    padding: var(--lf-post-hero-padding, 0);
+    background: var(--lf-post-hero-bg, #e5e7eb);
   }
 
   .blog-post-hero-img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: var(--lf-post-hero-fit, cover);
     display: block;
   }
 
@@ -101,6 +104,7 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(to top, rgba(0, 0, 0, 0.35), transparent 50%);
+    opacity: var(--lf-post-hero-overlay-opacity, 1);
     pointer-events: none;
   }
 
@@ -114,7 +118,8 @@
     font-weight: 800;
     letter-spacing: -0.03em;
     line-height: 1.15;
-    color: #111827;
+    font-family: var(--lf-post-title-font, inherit);
+    color: var(--lf-post-title-color, #111827);
   }
 
   .blog-post-meta {
@@ -123,7 +128,7 @@
     gap: 0.75rem 1.25rem;
     align-items: center;
     font-size: 0.875rem;
-    color: #6b7280;
+    color: var(--lf-post-meta-color, #6b7280);
   }
 
   .blog-post-meta-item {
@@ -143,9 +148,10 @@
 
   .blog-post-content {
     margin-top: 1.75rem;
-    font-size: 1.0625rem;
-    line-height: 1.75;
-    color: #374151;
+    font-size: var(--lf-post-text-size, 1.0625rem);
+    font-weight: var(--lf-post-text-weight, inherit);
+    line-height: var(--lf-post-text-line-height, 1.75);
+    color: var(--lf-post-text-color, #374151);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -160,17 +166,18 @@
 
   .blog-post-rich :global(:where(h2, h3, h4)) {
     margin: 2em 0 0.6em;
-    color: #111827;
-    font-weight: 700;
+    font-family: var(--lf-post-heading-font, inherit);
+    color: var(--lf-post-heading-color, #111827);
+    font-weight: var(--lf-post-heading-weight, 700);
     line-height: 1.25;
   }
 
   .blog-post-rich :global(h2) {
-    font-size: 1.6rem;
+    font-size: var(--lf-post-h2-size, 1.6rem);
   }
 
   .blog-post-rich :global(h3) {
-    font-size: 1.3rem;
+    font-size: var(--lf-post-h3-size, 1.3rem);
   }
 
   .blog-post-rich :global(h4) {

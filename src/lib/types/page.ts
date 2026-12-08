@@ -115,6 +115,8 @@ export interface Page {
   published_content?: PageContent | null;
   seo: PageSEO;
   is_homepage: boolean;
+  /** Page sous laquelle celle-ci est rangée ; null à la racine. Son adresse commence par celle du parent. */
+  parent_id?: string | null;
   status: PageStatus;
   /** Compteur du brouillon (D1) : absent quand le stockage ne le tient pas. */
   revision?: number;
@@ -132,6 +134,8 @@ export interface CreatePagePayload {
   content?: PageContent;
   seo?: PageSEO;
   is_homepage?: boolean;
+  /** Page parente ; l'adresse devient alors `<adresse du parent>/<dernier segment de slug>`. */
+  parent_id?: string | null;
   status?: PageStatus;
 }
 
@@ -142,5 +146,7 @@ export interface UpdatePagePayload {
   content?: PageContent;
   seo?: PageSEO;
   is_homepage?: boolean;
+  /** Nouvelle page parente (`null` = racine) : l'adresse de la page et de ses sous-pages suit. */
+  parent_id?: string | null;
   status?: PageStatus;
 }

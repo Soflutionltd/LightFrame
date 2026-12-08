@@ -6,6 +6,10 @@ node_modules
 .netlify
 .wrangler
 /.svelte-kit
+# Sortie « pages » (Worker public léger), ses routes recopiées et les configs des sites découpés
+/.svelte-kit-pages
+/.lf-pages
+/.lf-split
 /build
 # Archive de version fabriquée par scripts/release/pack.mjs
 /dist

@@ -1,6 +1,11 @@
 # ADR 0001 — Modèle self-host (D1 primaire) + adaptation Gutenberg
 
 Statut : **accepté** — 2026-06
+
+> **Avenant du 2026-12-04** : l'adaptateur Supabase est retiré du code (client, adaptateur,
+> replis, dépendance `@supabase/supabase-js`, schémas `supabase/`). D1 et R2 sont la seule source
+> de données ; sans liaison D1, l'administration tourne en démonstration locale. Les points 1 et 6
+> ci-dessous qui parlent de Supabase décrivent l'état de 2026-06.
 Contexte : LightFrame vise un « WordPress-killer » open source, déployable gratuitement
 par l'utilisateur sur **son** Cloudflare (modèle B), plus puissant et plus léger que WordPress.
 

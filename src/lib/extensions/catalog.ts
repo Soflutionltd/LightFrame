@@ -59,3 +59,31 @@ export function parseCatalog(body: unknown, locale: Locale): CatalogExtension[] 
 		return { id, author, featured, recommended, name, description };
 	});
 }
+
+export interface BuiltInExtensionEntry {
+	id: string;
+	name: string;
+	description: string;
+}
+
+/** Construit un catalogue local à partir des extensions intégrées (instances auto-hébergées sans service central). */
+export function builtInCatalog(extensions: readonly BuiltInExtensionEntry[]): CatalogExtension[] {
+	return extensions.map((ext) => ({
+		id: ext.id,
+		author: 'Lightframe',
+		featured: true,
+		recommended: true,
+		name: ext.name,
+		description: ext.description
+	}));
+}
+
+/** Complète le catalogue distant avec les extensions intégrées qui n'y figureraient pas encore. */
+export function mergeCatalogWithBuiltIns(
+	remote: readonly CatalogExtension[],
+	builtIns: readonly CatalogExtension[]
+): CatalogExtension[] {
+	const seen = new Set(remote.map((entry) => entry.id));
+	const extras = builtIns.filter((entry) => !seen.has(entry.id));
+	return [...remote, ...extras];
+}

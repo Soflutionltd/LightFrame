@@ -9,7 +9,7 @@
   import { AppTopbar, MediaPicker } from '#lib/components/app/index.js';
   import { ui } from '#lib/stores/ui.svelte.js';
   import { ArrowLeft, Save, Frame, Trash2, Loader2, ImagePlus, X, Images } from '#lib/components/icons.js';
-  import { uploadFile, isSupabaseConfigured, type Artwork, type ArtworkStatus } from '#lib/supabase/index.js';
+  import type { Artwork, ArtworkStatus } from '#lib/types/content.js';
   import * as artworksApi from '#lib/api/artworks.js';
 	import { readDemoArtworks, writeDemoArtworks } from '#lib/utils/demo-artworks.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -118,9 +118,6 @@
       } else if (res.status !== 503) {
         const body = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(body.message || m.art_upload_failed());
-      } else if (isSupabaseConfigured) {
-        const item = await uploadFile(siteId, file);
-        form.featured_image = item.url;
       } else if (browser && !persisted) {
         // Mode démo sans stockage : aperçu local, non persisté.
         form.featured_image = URL.createObjectURL(file);

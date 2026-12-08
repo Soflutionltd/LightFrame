@@ -89,7 +89,7 @@ function listFiles(dir) {
 }
 
 /** Code serveur présent dans la sortie de l'adaptateur : il voyage dans worker/, déjà assemblé. */
-const SERVER_FILES = new Set(['_worker.js', '_worker.js.map', '_sveltekit.js', '_sveltekit.js.map']);
+const SERVER_FILES = new Set(['_worker.js', '_worker.js.map', '_sveltekit.js', '_sveltekit.js.map', '_cron-plan.js']);
 
 /**
  * Fichiers statiques servis : la sortie de l'adaptateur moins ce que liste `.assetsignore`.
@@ -195,6 +195,8 @@ function main() {
   writeFileSync(join(stage, 'wrangler.toml'), config);
   cpSync(join(ROOT, 'scripts', 'release', 'install.mjs'), join(stage, 'install.mjs'));
   cpSync(join(ROOT, 'scripts', 'release', 'INSTALL.md'), join(stage, 'INSTALL.md'));
+  // Installation on your own server (Docker, celld, Caddy) : the same release, converted at start.
+  cpSync(join(ROOT, 'deploy', 'vps'), join(stage, 'vps'), { recursive: true, filter: (path) => !path.endsWith('/.env') && !path.endsWith('.test.mjs') });
   cpSync(join(ROOT, 'LICENSE'), join(stage, 'LICENSE'));
 
   const release = {

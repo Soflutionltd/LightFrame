@@ -41,8 +41,11 @@
   import { ALWAYS_SHOWN, orderSections, visibleSections, type SidebarPreferences } from '#lib/utils/user-preferences.js';
   import { signOut } from '#lib/auth-client.js';
   import type { ExtensionId } from '#lib/extensions/index.js';
+  import type { LinkedScreen } from '#lib/extensions/linked-screens.js';
+  import type { SidebarCollection } from '#lib/utils/collections.js';
   import { roleAtLeast, type SiteRole } from '#lib/utils/site-roles.js';
   import { extensionAdmin } from '#lib/extensions/admin.js';
+  import { hiddenSidebarExtensions, sidebarExtensions, sidebarLinkedScreens } from '#lib/extensions/sidebar.js';
   import { m } from '#lib/paraglide/messages.js';
 
   type AppUser = { id: string; email: string; name?: string | null };
@@ -59,6 +62,9 @@
     siteId = '',
     monoSite = false,
     extensions = [],
+    hiddenExtensions = [],
+    linkedScreens = [],
+    sidebarCollections = [],
     siteRole = null,
     collapsed = false,
     mobileOpen = false,
@@ -72,6 +78,12 @@
     monoSite?: boolean;
     /** Extensions actives : chacune a son sous-menu dans « Extensions », le reste du menu ne bouge pas. */
     extensions?: ExtensionId[];
+    /** Extensions actives retirées de la barre latérale : leurs écrans s'ouvrent depuis la page Extensions. */
+    hiddenExtensions?: ExtensionId[];
+    /** Écrans servis par un autre Worker sur le même hôte : liens de la rubrique « Extensions », sauf ceux qui en sont retirés. */
+    linkedScreens?: LinkedScreen[];
+    /** Collections épinglées dans le menu (niveau 1 : écrans métier instantanés sans redéploiement). */
+    sidebarCollections?: SidebarCollection[];
     /** Rôle sur le site ; `null` en mode démo sans base, où tout le menu est montré. */
     siteRole?: SiteRole | null;
     collapsed?: boolean;
@@ -106,6 +118,8 @@
     href: string;
     /** How to detect active route (default: prefix match) */
     active?: 'default' | 'blog-list' | 'off' | 'exact';
+    /** Page servie hors de cette application : le lien recharge tout au lieu de naviguer côté client. */
+    reload?: boolean;
   };
 
   /** Sous-menu dépliable à l'intérieur d'une rubrique (une extension installée). */
@@ -123,17 +137,24 @@
     href?: string;
     children?: NavChild[];
     groups?: NavGroup[];
+    /** Pages de la rubrique sans lien dans le menu : elles la gardent en cours quand on y est. */
+    unlisted?: NavChild[];
   };
 
-  let extensionGroups: NavGroup[] = $derived(
-    extensionAdmin(extensions).nav.map((section) => ({
+  function extensionNavGroups(ids: readonly ExtensionId[]): NavGroup[] {
+    return extensionAdmin(ids).nav.map((section) => ({
       ...section,
       children: section.children.map((child) => ({
         label: child.label,
         href: `${basePath}${child.path}`,
         active: child.active
       }))
-    }))
+    }));
+  }
+
+  let extensionGroups: NavGroup[] = $derived(extensionNavGroups(sidebarExtensions(extensions, hiddenExtensions)));
+  let unlistedExtensionPages: NavChild[] = $derived(
+    extensionNavGroups(hiddenSidebarExtensions(extensions, hiddenExtensions)).flatMap((group) => group.children)
   );
 
   let sections: NavSection[] = $derived([
@@ -216,8 +237,12 @@
       label: m.nav_collections(),
       icon: Layers,
       children: [
-        { label: m.nav_all_collections(), href: `${basePath}/collections` },
-        { label: m.nav_add_new(), href: `${basePath}/collections` }
+        { label: m.nav_all_collections(), href: `${basePath}/collections`, active: 'exact' },
+        ...sidebarCollections.map((col) => ({
+          label: col.name,
+          href: `${basePath}/collections?collection=${encodeURIComponent(col.slug)}`,
+          active: 'exact' as const
+        }))
       ]
     },
     {
@@ -238,9 +263,16 @@
         { label: m.nav_manage_extensions(), href: `${basePath}/extensions`, active: 'exact' },
         ...(siteRole === null || siteRole === 'owner'
           ? [{ label: m.nav_add_extension(), href: `${basePath}/extensions/add` }]
-          : [])
+          : []),
+        // Ouvert dans la coque LightFrame pour conserver une seule sidebar et la barre IA flottante en bas.
+        ...sidebarLinkedScreens(linkedScreens).map((screen) => ({
+          label: screen.label,
+          href: `${basePath}/screen?path=${encodeURIComponent(screen.path)}`,
+          active: 'exact' as const
+        }))
       ],
-      groups: extensionGroups
+      groups: extensionGroups,
+      unlisted: unlistedExtensionPages
     },
     // Chaque membre connecte ses propres assistants : ils agissent avec son rôle.
     { id: 'connect', label: m.nav_connect_ai(), icon: PlugsConnected, href: `${basePath}/connect` },
@@ -348,6 +380,9 @@
     if (mode === 'blog-list') return isBlogListOrPostPath();
     if (mode === 'exact') {
       const h = child.href;
+      if (h.includes('?')) {
+        return `${currentPath}${page.url.search}` === h;
+      }
       return currentPath === h || currentPath === `${h}/`;
     }
     return isActive(child.href);
@@ -367,7 +402,11 @@
 
   function sectionActive(section: NavSection): boolean {
     if (section.href) return isActive(section.href);
-    return (section.children?.some((c) => isChildActive(c)) ?? false) || (section.groups?.some(groupActive) ?? false);
+    return (
+      (section.children?.some((c) => isChildActive(c)) ?? false) ||
+      (section.groups?.some(groupActive) ?? false) ||
+      (section.unlisted?.some((c) => isChildActive(c)) ?? false)
+    );
   }
 
   /** Une entrée par page : deux libellés vers la même adresse n'en font qu'un. */
@@ -632,13 +671,14 @@
             <div class="submenu-wrap" class:expanded inert={!expanded}>
               <div class="submenu-inner">
                 <ul class="submenu-list">
-                  {#each links as child (section.id + ':' + child.label)}
+                  {#each links as child (section.id + ':' + child.href + ':' + child.label)}
                     <li>
                       <a
                         href={child.href}
                         class="submenu-link"
                         class:active={isLinkActive(child, links)}
-                        data-sveltekit-preload-data="hover"
+                        data-sveltekit-preload-data={child.reload ? 'off' : 'hover'}
+                        data-sveltekit-reload={child.reload ? '' : undefined}
                       >
                         {child.label}
                       </a>
@@ -702,7 +742,13 @@
               <ul class="flyout-list">
                 {#each links as child (child.href)}
                   <li>
-                    <a href={child.href} class="flyout-link" class:active={isLinkActive(child, links)} data-sveltekit-preload-data="hover">
+                    <a
+                      href={child.href}
+                      class="flyout-link"
+                      class:active={isLinkActive(child, links)}
+                      data-sveltekit-preload-data={child.reload ? 'off' : 'hover'}
+                      data-sveltekit-reload={child.reload ? '' : undefined}
+                    >
                       {child.label}
                     </a>
                   </li>

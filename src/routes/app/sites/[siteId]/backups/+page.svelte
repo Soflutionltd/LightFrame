@@ -7,13 +7,14 @@
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { AppTopbar } from '#lib/components/app/index.js';
-  import { Archive, Cloud, Download, Loader2, RotateCcw, TriangleAlert, Upload } from '#lib/components/icons.js';
+  import FolderBackupCard from '#lib/components/app/backups/FolderBackupCard.svelte';
+  import { Archive, Cloud, Download, History, Loader2, RotateCcw, TriangleAlert, Upload } from '#lib/components/icons.js';
   import { backupErrorText } from '#lib/backup-errors.js';
   import { fileSize, getLocale } from '#lib/i18n.js';
   import { m } from '#lib/paraglide/messages.js';
   import { ui } from '#lib/stores/index.js';
   import { ArchiveError, downloadArchive, uploadArchive, type ArchiveProgress } from '#lib/utils/backup-archive.js';
-  import type { BackupTarget } from '#lib/utils/backup-format.js';
+  import type { BackupTarget, CheckpointReason } from '#lib/utils/backup-format.js';
   import { ZipFormatError } from '#lib/utils/zip-reader.js';
   import type { ActionData, PageData } from './$types';
 
@@ -28,7 +29,16 @@
   /** Historique : celui du chargement, puis celui que rend chaque étape d'avancement. */
   let polled = $state<Run[] | null>(null);
   let runs = $derived(polled ?? data.runs);
-  let active = $derived(runs.find((run) => run.state === 'running' && run.source !== 'pre-restore') ?? null);
+  /** Le point pris par une restauration avance avec elle ; les autres points avancent comme une sauvegarde. */
+  const withRestore = (run: Run) => run.source === 'pre-restore' && (run.reason === null || run.reason === 'restore');
+  let active = $derived(runs.find((run) => run.state === 'running' && !withRestore(run)) ?? null);
+  let points = $derived(runs.filter((run) => run.kind === 'backup' && run.source === 'pre-restore').slice(0, 10));
+  /** Point pris par la dernière restauration réussie : le restaurer annule cette restauration. */
+  let lastRestore = $derived(runs.find((run) => run.kind === 'restore'));
+  let restoredAt = $derived(lastRestore?.state === 'done' ? lastRestore.startedAt : null);
+  let undoPoint = $derived(
+    restoredAt ? (points.find((run) => run.reason === 'restore' && run.state === 'done' && run.startedAt >= restoredAt) ?? null) : null
+  );
 
   // Champs du formulaire : valeur de départ lue une fois, la saisie fait foi ensuite.
   const initial = untrack(() => data.settings);
@@ -39,7 +49,7 @@
   let nowMode = $state<'full' | 'incremental'>('incremental');
   let archive = $state<{ kind: 'download' | 'upload'; progress: ArchiveProgress } | null>(null);
   let restoring = $state<string | null>(null);
-  let uploaded = $state<Snapshot | null>(null);
+  let uploaded = $state<(Snapshot & { from: 'archive' | 'folder' }) | null>(null);
   let found = $state<{ target: BackupTarget; snapshots: Snapshot[] } | null>(null);
   let searching = $state<BackupTarget | null>(null);
 
@@ -50,9 +60,18 @@
 
   const MODE_LABELS: Record<Run['mode'], () => string> = { full: m.bk_mode_full, incremental: m.bk_mode_incremental };
 
+  const REASON_LABELS: Record<CheckpointReason, () => string> = {
+    restore: m.bk_reason_restore,
+    update: m.bk_reason_update,
+    import: m.bk_reason_import,
+    delete: m.bk_reason_delete,
+    ai: m.bk_reason_ai,
+    styles: m.bk_reason_styles
+  };
+
   function runTitle(run: Run): string {
     if (run.kind === 'restore') return m.bk_run_restore();
-    if (run.source === 'pre-restore') return m.bk_run_guard();
+    if (run.source === 'pre-restore') return run.reason ? `${m.bk_run_point()} · ${REASON_LABELS[run.reason]()}` : m.bk_run_guard();
     if (run.source === 'upload') return m.bk_run_upload();
     return run.source === 'schedule' ? m.bk_run_schedule() : m.bk_run_manual();
   }
@@ -128,7 +147,7 @@
     archive = { kind: 'upload', progress: { done: 0, total: 0 } };
     try {
       const sent = await uploadArchive(file, base, (progress) => archive && (archive.progress = progress));
-      uploaded = { ...sent, source: 'upload', files: archive.progress.total, bytes: file.size };
+      uploaded = { ...sent, source: 'upload', files: archive.progress.total, bytes: file.size, from: 'archive' };
       restoring = sent.snapshotId;
     } catch (cause) {
       ui.error(archiveErrorText(cause));
@@ -221,9 +240,73 @@
           </label>
         </div>
       {/if}
-      {#if uploaded && restoring === uploaded.snapshotId}
+      {#if uploaded?.from === 'archive' && restoring === uploaded.snapshotId}
         {@render restoreForm('r2', uploaded)}
       {/if}
+    </article>
+
+    <FolderBackupCard
+      {base}
+      {siteId}
+      siteSlug={data.siteSlug}
+      disabled={active !== null}
+      onuploaded={(snapshot) => {
+        uploaded = { ...snapshot, source: 'upload', from: 'folder' };
+        restoring = snapshot.snapshotId;
+      }}
+    />
+    {#if uploaded?.from === 'folder' && restoring === uploaded.snapshotId}
+      {@render restoreForm('r2', uploaded)}
+    {/if}
+
+    <article class="card">
+      <h2 class="card-title"><History size={18} /> {m.bk_points_title()}</h2>
+      <p class="card-desc">{m.bk_points_text()}</p>
+      {#if !data.settings.checkpointsEnabled}
+        <p class="hint">{m.bk_points_off()}</p>
+      {/if}
+      {#if undoPoint && restoredAt}
+        {#if restoring === undoPoint.snapshotId}
+          {@render restoreForm('r2', { snapshotId: undoPoint.snapshotId, createdAt: undoPoint.startedAt, siteName: data.siteName })}
+        {:else}
+          <div class="row">
+            <button type="button" class="btn btn-primary" onclick={() => (restoring = undoPoint?.snapshotId ?? null)} disabled={active !== null}>
+              <RotateCcw size={16} /> {m.bk_points_undo()}
+            </button>
+          </div>
+          <p class="hint">{m.bk_points_undo_help({ date: when(restoredAt) })}</p>
+        {/if}
+      {/if}
+      {#if points.length === 0}
+        <p class="card-desc">{m.bk_points_empty()}</p>
+      {:else}
+        <ul class="runs">
+          {#each points as point (point.id)}
+            <li>
+              <div class="run-head">
+                <span class="run-title">{point.reason ? REASON_LABELS[point.reason]() : m.bk_run_guard()}</span>
+                <span class="run-meta">{when(point.startedAt)}</span>
+                <span class={['state', `state-${point.state}`]}>
+                  {point.state === 'done' ? m.bk_state_done() : point.state === 'failed' ? m.bk_state_failed() : m.bk_state_running()}
+                </span>
+              </div>
+              {#if point.error}
+                <p class="run-error">{backupErrorText(point.error)}</p>
+              {/if}
+              {#if point.state === 'done' && point !== undoPoint}
+                {#if restoring === point.snapshotId}
+                  {@render restoreForm('r2', { snapshotId: point.snapshotId, createdAt: point.startedAt, siteName: data.siteName })}
+                {:else}
+                  <button type="button" class="btn btn-secondary btn-small" onclick={() => (restoring = point.snapshotId)} disabled={active !== null}>
+                    <RotateCcw size={14} /> {m.bk_restore_open()}
+                  </button>
+                {/if}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <p class="hint">{m.bk_points_keep()}</p>
     </article>
 
     <article class="card">
@@ -255,6 +338,14 @@
     <form class="card" method="POST" action="?/settings" use:enhance={() => ({ update }) => update({ reset: false })}>
       <h2 class="card-title">{m.bk_settings_title()}</h2>
       <p class="card-desc">{m.bk_settings_text()}</p>
+
+      <label class="check">
+        <input type="checkbox" name="checkpointsEnabled" checked={data.settings.checkpointsEnabled} />
+        <span>
+          <strong>{m.bk_points_setting()}</strong>
+          <small>{m.bk_points_setting_help()}</small>
+        </span>
+      </label>
 
       <div class="grid">
         <label class="field">
@@ -376,7 +467,8 @@
               {#if run.error}
                 <p class="run-error">{backupErrorText(run.error)}</p>
               {/if}
-              {#if run.state === 'done' && run.kind === 'backup'}
+              <!-- Un point de restauration se restaure depuis sa carte, plus haut. -->
+              {#if run.state === 'done' && run.kind === 'backup' && run.source !== 'pre-restore'}
                 {#if restoring === run.snapshotId}
                   {@render restoreForm(run.target, { snapshotId: run.snapshotId, createdAt: run.startedAt, siteName: data.siteName })}
                 {:else}
@@ -442,7 +534,7 @@
     max-width: 760px;
   }
 
-  .card {
+  .backup-page :global(.card) {
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -453,11 +545,11 @@
     box-shadow: var(--shadow-xs);
   }
 
-  .card.running {
+  .backup-page :global(.card.running) {
     border-color: var(--color-primary);
   }
 
-  .card-title {
+  .backup-page :global(.card-title) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -467,52 +559,52 @@
     color: var(--color-text-primary);
   }
 
-  .card-desc {
+  .backup-page :global(.card-desc) {
     margin: 0;
     font-size: 14px;
     line-height: 1.6;
     color: var(--color-text-secondary);
   }
 
-  .hint,
-  small {
+  .backup-page :global(.hint),
+  .backup-page :global(small) {
     margin: 0;
     font-size: 13px;
     line-height: 1.5;
     color: var(--color-text-muted);
   }
 
-  .row {
+  .backup-page :global(.row) {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
   }
 
-  .grid {
+  .backup-page :global(.grid) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
 
-  .field {
+  .backup-page :global(.field) {
     display: flex;
     flex-direction: column;
     gap: 6px;
     min-width: 0;
   }
 
-  .field.wide {
+  .backup-page :global(.field.wide) {
     grid-column: 1 / -1;
   }
 
-  .field-label {
+  .backup-page :global(.field-label) {
     font-size: 13px;
     font-weight: 500;
     color: var(--color-text-primary);
   }
 
-  .field input,
-  .field select {
+  .backup-page :global(.field input),
+  .backup-page :global(.field select) {
     width: 100%;
     padding: 9px 12px;
     border: 1px solid var(--color-border);
@@ -523,8 +615,8 @@
     font-size: 14px;
   }
 
-  .field input:focus-visible,
-  .field select:focus-visible {
+  .backup-page :global(.field input:focus-visible),
+  .backup-page :global(.field select:focus-visible) {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
   }
@@ -573,7 +665,7 @@
     gap: 2px;
   }
 
-  .btn-small {
+  .backup-page :global(.btn-small) {
     align-self: flex-start;
     min-height: 32px;
     padding: 0 12px;
@@ -589,7 +681,7 @@
     white-space: nowrap;
   }
 
-  progress {
+  .backup-page :global(progress) {
     width: 100%;
     height: 8px;
     accent-color: var(--color-primary);
@@ -688,18 +780,18 @@
     color: var(--color-text-secondary);
   }
 
-  :global(.spin) {
+ :global(.spin) {
     animation: backup-spin 0.9s linear infinite;
   }
 
-  @keyframes backup-spin {
+ @keyframes backup-spin {
     to {
       transform: rotate(360deg);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :global(.spin) {
+   :global(.spin) {
       animation: none;
     }
   }
@@ -709,11 +801,11 @@
       padding: 16px;
     }
 
-    .card {
+    .backup-page :global(.card) {
       padding: 20px;
     }
 
-    .grid {
+    .backup-page :global(.grid) {
       grid-template-columns: minmax(0, 1fr);
     }
 

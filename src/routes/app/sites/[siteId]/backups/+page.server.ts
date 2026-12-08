@@ -67,6 +67,7 @@ export const actions: Actions = {
 					frequency: text('frequency'),
 					fullFrequency: text('fullFrequency'),
 					keepCount: Number(text('keepCount')),
+					checkpointsEnabled: form.get('checkpointsEnabled') === 'on',
 					r2Enabled: form.get('r2Enabled') === 'on',
 					s3Enabled: form.get('s3Enabled') === 'on',
 					s3Endpoint: text('s3Endpoint'),

@@ -49,10 +49,10 @@
 <section class="et" style={inlineStyles} data-lf-motion="self">
 	<div class="et-head">
 		{#if title}
-			<h2 class="et-title">{title}</h2>
+			<h2 class="et-title" data-lf-text="title">{title}</h2>
 		{/if}
 		{#if intro}
-			<p class="et-intro">{intro}</p>
+			<p class="et-intro" data-lf-text="intro">{intro}</p>
 		{/if}
 	</div>
 

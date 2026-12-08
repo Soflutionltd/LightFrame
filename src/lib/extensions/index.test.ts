@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isComponentAvailable, isTemplateAvailable, parseExtensions } from './index';
+import { EXTENSION_IDS, EXTENSIONS, hasExtension, isComponentAvailable, isExtensionId, isTemplateAvailable, parseExtensions } from './index';
 
 describe('parseExtensions', () => {
 	it('garde les extensions connues, sans doublon, dans l’ordre du registre', () => {
@@ -30,5 +30,27 @@ describe('disponibilité dans le constructeur', () => {
 		expect(isTemplateAvailable('gallery', [])).toBe(false);
 		expect(isTemplateAvailable('gallery', ['gallery'])).toBe(true);
 		expect(isTemplateAvailable('landing', [])).toBe(true);
+	});
+});
+
+describe('extension « Statistiques d’application »', () => {
+	it('figure au registre, après la galerie et la boutique', () => {
+		expect(EXTENSION_IDS).toEqual(['gallery', 'shop', 'appstats']);
+		expect(isExtensionId('appstats')).toBe(true);
+		expect(EXTENSIONS.map((extension) => extension.id)).toEqual([...EXTENSION_IDS]);
+	});
+
+	it('a un nom et une description traduits, sans composant ni modèle de page', () => {
+		const definition = EXTENSIONS.find((extension) => extension.id === 'appstats');
+		expect(definition?.name).toBe('Statistiques d’application');
+		expect(definition?.description).toContain('application mobile');
+		expect(definition?.components).toEqual([]);
+		expect(definition?.templates).toEqual([]);
+	});
+
+	it('est désactivée tant que le site ne l’a pas activée', () => {
+		expect(hasExtension(parseExtensions([]), 'appstats')).toBe(false);
+		expect(hasExtension(parseExtensions(['gallery', 'shop']), 'appstats')).toBe(false);
+		expect(parseExtensions(['appstats', 'gallery'])).toEqual(['gallery', 'appstats']);
 	});
 });

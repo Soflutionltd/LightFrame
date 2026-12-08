@@ -6,7 +6,10 @@
   import type { Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { AppSidebar, KeyboardShortcuts, WhatsNew } from '#lib/components/app/index.js';
+  import { AppSidebar, FolderBackupRunner, KeyboardShortcuts, PresenceDock, WhatsNew } from '#lib/components/app/index.js';
+  import ExtensionAiBar from '#lib/components/ai/ExtensionAiBar.svelte';
+  import { extensionForAdminPath, getExtensionManifest } from '#lib/extensions/index.js';
+  import { activeLinkedScreens } from '#lib/extensions/linked-screens.js';
   import { Menu } from '#lib/components/icons.js';
   import { m } from '#lib/paraglide/messages.js';
   import type { LayoutData } from './$types';
@@ -14,7 +17,32 @@
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
   let siteId = $derived(page.params.siteId);
+  let basePath = $derived(data.monoSite ? '/admin' : `/app/sites/${siteId}`);
   let isEditorPage = $derived(page.url.pathname.includes('/editor'));
+
+  /** Contexte d'extension courant pour afficher la barre IA flottante en bas (intégrée ou satellite). */
+  let extensionAiContext = $derived.by(() => {
+    if (!siteId || isEditorPage) return null;
+    const pathname = page.url.pathname;
+    const relPath = pathname.startsWith(basePath) ? pathname.slice(basePath.length) || '/' : '';
+    if (relPath === '/screen') {
+      const requested = page.url.searchParams.get('path') ?? '';
+      const screen = activeLinkedScreens(data.linkedScreens).find((entry) => entry.path === requested);
+      if (screen) {
+        return { kind: 'satellite' as const, screenPath: screen.path, label: screen.label };
+      }
+      return null;
+    }
+    const builtinId = extensionForAdminPath(data.extensions, relPath);
+    if (builtinId) {
+      return {
+        kind: 'builtin' as const,
+        extensionId: builtinId,
+        label: getExtensionManifest(builtinId).name
+      };
+    }
+    return null;
+  });
 
   /** En dessous, la colonne se réduit d'elle-même à ses icônes pour laisser la place au contenu. */
   const NARROW_SCREEN = '(max-width: 1100px)';
@@ -48,12 +76,25 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (mobileNavOpen = false)} />
 
+{#if siteId && !isEditorPage}
+  <PresenceDock
+    {siteId}
+    basePath={data.monoSite ? '/admin' : `/app/sites/${siteId}`}
+    siteRole={data.siteRole}
+    linkedPaths={data.linkedScreens.map((screen) => screen.path)}
+  />
+{/if}
+
 {#if isEditorPage}
   <!-- Editor has its own full-screen layout -->
   {@render children()}
 {:else}
   <KeyboardShortcuts {siteId} extensions={data.extensions} />
-  <WhatsNew notes={data.releaseNotes} installed={data.installedVersion} unseen={data.whatsNewUnseen} />
+  <WhatsNew notes={data.releaseNotes} installed={data.installedVersion} installedAt={data.installedAt} unseen={data.whatsNewUnseen} />
+  {#if data.siteRole === 'owner' && siteId}
+    <!-- Seul le propriétaire peut télécharger le site : c'est lui qui garde une copie sur son ordinateur. -->
+    <FolderBackupRunner {siteId} siteSlug={data.siteSlug} base={`${data.monoSite ? '/admin' : `/app/sites/${siteId}`}/backups`} />
+  {/if}
   <!-- Admin panel layout with sidebar -->
   <div class="admin-layout lf-ambient">
     <AppSidebar
@@ -61,6 +102,9 @@
       siteSlug={data.siteSlug}
       monoSite={data.monoSite}
       extensions={data.extensions}
+      hiddenExtensions={data.sidebarHiddenExtensions}
+      linkedScreens={data.linkedScreens}
+      sidebarCollections={data.sidebarCollections}
       siteRole={data.siteRole}
       preferences={data.preferences.sidebar}
       {siteId}
@@ -93,6 +137,15 @@
         <span class="mobile-site-name">{data.siteName}</span>
       </div>
       {@render children()}
+      {#if extensionAiContext && siteId}
+        <ExtensionAiBar
+          {siteId}
+          kind={extensionAiContext.kind}
+          extensionId={extensionAiContext.kind === 'builtin' ? extensionAiContext.extensionId : undefined}
+          screenPath={extensionAiContext.kind === 'satellite' ? extensionAiContext.screenPath : undefined}
+          label={extensionAiContext.label}
+        />
+      {/if}
     </main>
   </div>
 {/if}

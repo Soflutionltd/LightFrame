@@ -11,6 +11,9 @@
     buttonText = 'Get Started',
     buttonLink = '#',
     backgroundImage = '',
+    overlayOpacity = 0.4,
+    overlayCss = '',
+    showOverlay = true,
     styles = {}
   }: {
     title?: string;
@@ -18,6 +21,12 @@
     buttonText?: string;
     buttonLink?: string;
     backgroundImage?: string;
+    /** 0–1 dark scrim on photo backgrounds; default matches the built-in overlay. */
+    overlayOpacity?: number;
+    /** Optional full CSS background for the overlay (overrides overlayOpacity). */
+    overlayCss?: string;
+    /** When false, no scrim even with a background image. */
+    showOverlay?: boolean;
     styles?: Record<string, string>;
   } = $props();
 
@@ -32,22 +41,27 @@
       ? `background-image: ${safeBackground}; background-size: cover; background-position: center;`
       : ''
   );
+  let overlayStyle = $derived.by(() => {
+    if (overlayCss.trim()) return overlayCss.trim();
+    const alpha = Math.min(1, Math.max(0, Number(overlayOpacity) || 0));
+    return `rgba(0, 0, 0, ${alpha})`;
+  });
 </script>
 
 <section class="hero" style="{inlineStyles}; {bgImageStyle}">
-  {#if backgroundImage}
-    <div class="hero-overlay"></div>
+  {#if backgroundImage && showOverlay}
+    <div class="hero-overlay" style="background: {overlayStyle};"></div>
   {/if}
   
   <div class="hero-content">
-    <h1 class="hero-title">{title}</h1>
+    <h1 class="hero-title" data-lf-text="title">{title}</h1>
     
     {#if subtitle}
-      <p class="hero-subtitle">{subtitle}</p>
+      <p class="hero-subtitle" data-lf-text="subtitle">{subtitle}</p>
     {/if}
     
     {#if buttonText}
-      <a href={renderableHref(buttonLink)} class="hero-button">
+      <a href={renderableHref(buttonLink)} class="hero-button" data-lf-text="buttonText">
         {buttonText}
       </a>
     {/if}
@@ -70,7 +84,6 @@
   .hero-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
     z-index: 0;
   }
 

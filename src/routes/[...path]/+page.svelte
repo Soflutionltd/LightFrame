@@ -11,6 +11,7 @@
 	page={data.page}
 	artworks={data.artworks}
 	posts={data.posts}
+	collections={data.collections}
 	menus={data.menus}
 	editable={data.editable}
 	pageId={data.pageId}

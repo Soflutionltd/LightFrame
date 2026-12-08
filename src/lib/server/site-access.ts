@@ -11,7 +11,8 @@
 
 import { error } from '@sveltejs/kit';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
-import { hasSiteGrant } from '#lib/server/mcp/site-grants.js';
+import { hasSiteGrant, noteAssistantActivity, type AssistantAction } from '#lib/server/mcp/site-grants.js';
+import { announceAssistants } from '#lib/server/collab/room-namespace.js';
 import type { Page, Site } from '#lib/types/index.js';
 import { SITE_ROLES, roleAtLeast, type SiteRole } from '#lib/utils/site-roles.js';
 
@@ -23,7 +24,7 @@ function isSiteRole(value: unknown): value is SiteRole {
 
 interface AccessEvent {
 	/** `assistant` : renseigné quand un assistant IA appelle, au nom de `user`, par le serveur MCP. */
-	locals: { user?: unknown; assistant?: { clientId: string } };
+	locals: { user?: unknown; assistant?: { clientId: string; action?: AssistantAction } };
 }
 
 export interface SiteAccess {
@@ -67,11 +68,11 @@ export async function getSiteRole(
  * l'utilisateur n'y a aucun rôle (on ne révèle pas son existence), 403 si
  * son rôle est insuffisant.
  */
-export async function requireSiteAccess(
-	event: AccessEvent,
-	siteId: string,
-	min: SiteRole = 'author'
-): Promise<SiteAccess> {
+export function requireSiteAccess(event: AccessEvent, siteId: string, min: SiteRole = 'author'): Promise<SiteAccess> {
+	return checkSiteAccess(event, siteId, min, null);
+}
+
+async function checkSiteAccess(event: AccessEvent, siteId: string, min: SiteRole, pageId: string | null): Promise<SiteAccess> {
 	const userId = requireUserId(event.locals);
 	const site = await getServerDb().getSite(siteId);
 	if (!site) throw error(404, 'Site introuvable');
@@ -85,8 +86,24 @@ export async function requireSiteAccess(
 		if (!d1 || !(await hasSiteGrant(d1, { userId, clientId: assistant.clientId }, site.id))) throw error(404, 'Site introuvable');
 	}
 	if (!roleAtLeast(role, min)) throw error(403, 'Votre rôle sur ce site ne permet pas cette action.');
+	if (assistant?.action) await recordAssistantActivity({ userId, clientId: assistant.clientId }, site.id, assistant.action, pageId);
 
 	return { userId, site, role };
+}
+
+/**
+ * Note ce que fait l'assistant, pour la présence du site. La présence ne doit pas faire échouer le
+ * travail de l'assistant : un échec de l'écriture ou de la salle est signalé dans les journaux.
+ */
+async function recordAssistantActivity(assistant: { userId: string; clientId: string }, siteId: string, action: AssistantAction, pageId: string | null): Promise<void> {
+	const d1 = getServerD1();
+	if (!d1) return;
+	try {
+		if (!(await noteAssistantActivity(d1, assistant, siteId, { action, pageId }))) return;
+		await announceAssistants(siteId);
+	} catch (cause) {
+		console.error('Présence du site : l’activité de l’assistant n’a pas été notée ou annoncée.', cause);
+	}
 }
 
 /** Comme `requireSiteAccess`, à partir d'une page. */
@@ -98,6 +115,6 @@ export async function requirePageAccess(
 	requireUserId(event.locals);
 	const page = await getServerDb().getPage(pageId);
 	if (!page) throw error(404, 'Page introuvable');
-	const access = await requireSiteAccess(event, page.site_id, min);
+	const access = await checkSiteAccess(event, page.site_id, min, page.id);
 	return { ...access, page };
 }

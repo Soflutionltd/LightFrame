@@ -15,6 +15,7 @@
 	let {
 		pageId,
 		revision,
+		previewToken = null,
 		onblocks,
 		onstatus,
 		oncomments
@@ -22,6 +23,8 @@
 		pageId: string;
 		/** Révision du brouillon rendu par le serveur : si la salle en a une autre, son contenu remplace. */
 		revision: number;
+		/** Jeton d'aperçu passé dans l'URL quand l'aperçu tourne dans un cadre sans cookie tiers. */
+		previewToken?: string | null;
 		onblocks: (blocks: Block[]) => void;
 		onstatus: (connected: boolean) => void;
 		/** Les commentaires de la page ont changé. */
@@ -110,7 +113,8 @@
 		function open() {
 			if (stopped) return;
 			const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-			const current = new WebSocket(`${scheme}//${location.host}/api/pages/${encodeURIComponent(watchedPage)}/watch`);
+			const query = previewToken ? `?lf-token=${encodeURIComponent(previewToken)}` : '';
+			const current = new WebSocket(`${scheme}//${location.host}/api/pages/${encodeURIComponent(watchedPage)}/watch${query}`);
 			socket = current;
 			current.onopen = () => {
 				attempts = 0;

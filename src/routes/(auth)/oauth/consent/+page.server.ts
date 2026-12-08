@@ -11,6 +11,7 @@ import { getAuth } from '#lib/server/auth-instance.js';
 import { listSitesWithRole } from '#lib/server/mcp/assistant-sites.js';
 import { listGrantedSiteIds } from '#lib/server/mcp/site-grants.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
+import { assistantDisplayName } from '#lib/utils/assistant-name.js';
 
 export const load: PageServerLoad = async ({ locals, request, url }) => {
 	const user = locals.user as { id?: string; email?: string; twoFactorEnabled?: boolean | null } | undefined;
@@ -44,5 +45,5 @@ export const load: PageServerLoad = async ({ locals, request, url }) => {
 	const granted = d1 ? await listGrantedSiteIds(d1, { userId, clientId }) : [];
 	const sites = (await listSitesWithRole(userId)).map(({ site }) => ({ id: site.id, name: site.name }));
 
-	return { clientId, clientName: client.client_name ?? null, clientHost, returnTo, userEmail: user.email ?? '', siteHost: url.host, sites, granted, canGrant: Boolean(d1) };
+	return { clientId, clientName: assistantDisplayName(client.client_name), clientHost, returnTo, userEmail: user.email ?? '', siteHost: url.host, sites, granted, canGrant: Boolean(d1) };
 };

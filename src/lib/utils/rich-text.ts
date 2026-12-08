@@ -374,3 +374,26 @@ export function renderRichText(doc: RichDoc): string {
 export function isRichDocEmpty(doc: RichDoc): boolean {
 	return doc.content.every(isEmptyParagraph);
 }
+
+/**
+ * HTML de la mise en forme d'un paragraphe de page (`contentDoc` du widget Text), ou '' s'il n'y en a
+ * pas, s'il est vide ou illisible : le widget affiche alors son texte brut.
+ */
+export function textBlockHtml(doc: unknown): string {
+	if (!doc) return '';
+	try {
+		const clean = cleanRichDoc(doc);
+		return isRichDocEmpty(clean) ? '' : renderRichText(clean);
+	} catch {
+		return '';
+	}
+}
+
+/** Vrai si le document porte autre chose que des paragraphes de texte simple (marques, listes…). */
+export function richDocHasFormatting(doc: RichDoc): boolean {
+	const formatted = (node: RichNode): boolean =>
+		(node.marks?.length ?? 0) > 0 ||
+		!['paragraph', 'text', 'hardBreak'].includes(node.type) ||
+		(node.content ?? []).some(formatted);
+	return doc.content.some(formatted);
+}

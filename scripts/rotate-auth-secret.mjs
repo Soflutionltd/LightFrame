@@ -36,28 +36,36 @@ async function main() {
   const newSecret = generateSecret();
 
   const rows = queryRemote('SELECT id, secret, backupCodes FROM twoFactor', { cwd });
-  console.log(`${rows.length} configuration(s) 2FA à rechiffrer.`);
+  let authRows = [];
+  try {
+    authRows = queryRemote('SELECT id, secret FROM totp_authenticators', { cwd });
+  } catch {
+    // Ancienne instance sans migration 0058 : seule la table `twoFactor` est présente.
+  }
+  console.log(`${rows.length} configuration(s) 2FA et ${authRows.length} application(s) TOTP à rechiffrer.`);
 
   // Tout est déchiffré avant la moindre écriture : une seule ligne illisible arrête tout.
   const updates = [];
+  const reencrypt = async (value, label) => {
+    if (value == null || value === '') return value;
+    try {
+      const plain = await symmetricDecrypt({ key: oldSecret, data: value });
+      return symmetricEncrypt({ key: newSecret, data: plain });
+    } catch {
+      throw new Error(`${label} illisible avec l'ancienne clé. Déjà rechiffrée ? Fournir OLD_BETTER_AUTH_SECRET.`);
+    }
+  };
   for (const row of rows) {
-    const reencrypt = async (value) => {
-      if (value == null || value === '') return value;
-      try {
-        const plain = await symmetricDecrypt({ key: oldSecret, data: value });
-        return symmetricEncrypt({ key: newSecret, data: plain });
-      } catch {
-        throw new Error(
-          `2FA ${row.id} illisible avec l'ancienne clé. Déjà rechiffrée ? Fournir OLD_BETTER_AUTH_SECRET.`
-        );
-      }
-    };
-    const secret = await reencrypt(row.secret);
-    const backupCodes = await reencrypt(row.backupCodes);
+    const secret = await reencrypt(row.secret, `2FA ${row.id}`);
+    const backupCodes = await reencrypt(row.backupCodes, `2FA ${row.id}`);
     updates.push(
       `UPDATE twoFactor SET secret = ${secret == null ? 'NULL' : sqlString(secret)}, ` +
         `backupCodes = ${backupCodes == null ? 'NULL' : sqlString(backupCodes)} WHERE id = ${sqlString(row.id)};`
     );
+  }
+  for (const row of authRows) {
+    const secret = await reencrypt(row.secret, `TOTP ${row.id}`);
+    updates.push(`UPDATE totp_authenticators SET secret = ${sqlString(secret)} WHERE id = ${sqlString(row.id)};`);
   }
 
   if (dryRun) {

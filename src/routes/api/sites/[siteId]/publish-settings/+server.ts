@@ -9,6 +9,7 @@ import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
   await requireSiteAccess({ locals }, params.siteId, 'author');
@@ -18,8 +19,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 };
 
 export const POST: RequestHandler = async ({ params, locals }) => {
-  await requireSiteAccess({ locals }, params.siteId, 'editor');
+  const { userId } = await requireSiteAccess({ locals }, params.siteId, 'editor');
   if (!hasD1()) throw error(503, 'Backend inscriptible requis (D1).');
+  // Styles et menus publiés changent tout le site d'un coup.
+  await checkpointBefore(params.siteId, 'styles', userId);
 
   const db = getServerDb();
   await db.publishSiteSettings(params.siteId);

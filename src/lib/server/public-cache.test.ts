@@ -6,9 +6,14 @@ import {
 	forCache,
 	forVisitor,
 	isCacheableRequest,
+	matchStoredPage,
 	publicCacheConfig,
-	purgePublicCache
+	purgePublicCache,
+	schedulePublicCacheWarm,
+	storePublicPage,
+	withPublicCachePurge
 } from './public-cache.js';
+import { memoryD1 } from '../../test/memory-d1';
 
 const request = (url: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
 	new Request(url, { method: init.method ?? 'GET', headers: { accept: 'text/html', ...init.headers } });
@@ -29,6 +34,10 @@ describe('isCacheableRequest', () => {
 		expect(check('https://site.example/a-propos')).toBe(true);
 	});
 
+	it('refuse l’envoi d’un événement d’application', () => {
+		expect(check('https://site.example/api/collect/app', { method: 'POST' })).toBe(false);
+	});
+
 	it('refuse un membre connecté, quel que soit le préfixe du cookie', () => {
 		expect(check('https://site.example/', { headers: { cookie: 'better-auth.session_token=abc' } })).toBe(false);
 		expect(check('https://site.example/', { headers: { cookie: 'a=1; __Secure-better-auth.session_token=abc' } })).toBe(false);
@@ -41,6 +50,12 @@ describe('isCacheableRequest', () => {
 	it('refuse tout paramètre d’adresse (aperçu, édition, recherche)', () => {
 		expect(check('https://site.example/?lf-preview=jeton')).toBe(false);
 		expect(check('https://site.example/search?q=peinture')).toBe(false);
+	});
+
+	it('refuse l’appel d’un écran relié, qui transmet le cookie de session', () => {
+		const url = 'https://site.example/api/linked/session';
+		expect(check(url, { headers: { cookie: '__Secure-better-auth.session_token=abc' } })).toBe(false);
+		expect(check(url, { headers: { accept: 'application/json' } })).toBe(false);
 	});
 
 	it('refuse ce qui n’est pas une lecture de page', () => {
@@ -74,6 +89,8 @@ describe('changesPublicContent', () => {
 	it('ignore les lectures et les tables sans rendu public', () => {
 		expect(changesPublicContent('SELECT * FROM pages WHERE id = ?')).toBe(false);
 		expect(changesPublicContent('INSERT INTO analytics_events (id) VALUES (?)')).toBe(false);
+		expect(changesPublicContent('INSERT INTO app_events (site_id) VALUES (?)')).toBe(false);
+		expect(changesPublicContent('DELETE FROM app_events WHERE day < ?')).toBe(false);
 		expect(changesPublicContent('UPDATE user SET locale = ? WHERE id = ?')).toBe(false);
 	});
 
@@ -123,5 +140,122 @@ describe('purgePublicCache', () => {
 		expect(await purgePublicCache({ zoneId: 'z', token: 't' }, fetcher as unknown as typeof fetch)).toBe(false);
 		expect(logged).toHaveBeenCalled();
 		logged.mockRestore();
+	});
+});
+
+describe('pages rangées dans la base du site', () => {
+	const URL_TEXT = 'https://site.example/a-propos';
+	const url = new URL(URL_TEXT);
+	const store = () => memoryD1(['0054_page_cache.sql']);
+	const rendered = (headers: Record<string, string> = {}) =>
+		new Response('<h1>À propos</h1>', { headers: { 'content-type': 'text/html', 'x-frame-options': 'DENY', ...headers } });
+	/** Laisse finir le rangement, lancé après la réponse. */
+	const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+	const rows = (db: ReturnType<typeof store>) => (db.raw.prepare('SELECT COUNT(*) AS n FROM page_cache').get() as { n: number }).n;
+
+	it('rend la page une fois, puis la relit dans la base', async () => {
+		const db = store();
+		const first = await matchStoredPage(db, request(URL_TEXT), url, '1');
+		expect(first).toEqual({ response: null, generation: 0 });
+
+		const sent = storePublicPage(db, request(URL_TEXT), url, '1', first.generation, rendered({ 'server-timing': 'db;dur=1' }));
+		expect(sent.headers.get('x-lf-cache')).toBe('MISS');
+		expect(await sent.text()).toBe('<h1>À propos</h1>');
+		await settle();
+
+		const second = await matchStoredPage(db, request(URL_TEXT), url, '1');
+		expect(second.response?.headers.get('x-lf-cache')).toBe('HIT');
+		expect(second.response?.headers.get('content-type')).toBe('text/html');
+		expect(second.response?.headers.get('x-frame-options')).toBe('DENY');
+		expect(second.response?.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+		expect(second.response?.headers.has('server-timing')).toBe(false);
+		expect(await second.response?.text()).toBe('<h1>À propos</h1>');
+	});
+
+	it('ne relit pas la page d’un autre build', async () => {
+		const db = store();
+		storePublicPage(db, request(URL_TEXT), url, '1', 0, rendered());
+		await settle();
+		expect((await matchStoredPage(db, request(URL_TEXT), url, '2')).response).toBeNull();
+	});
+
+	it('ne lit ni ne range rien pour un membre connecté ou un aperçu', async () => {
+		const db = store();
+		storePublicPage(db, request(URL_TEXT), url, '1', 0, rendered());
+		await settle();
+		for (const cookie of ['better-auth.session_token=abc', 'lf_preview=jeton']) {
+			const member = request(URL_TEXT, { headers: { cookie } });
+			expect(await matchStoredPage(db, member, url, '1')).toEqual({ response: null, generation: null });
+			const answer = rendered();
+			expect(storePublicPage(db, member, url, '1', 0, answer)).toBe(answer);
+		}
+		await settle();
+		expect(rows(db)).toBe(1);
+	});
+
+	it('ne range ni une erreur, ni une réponse qui pose un cookie, ni une page sans version lue', async () => {
+		const db = store();
+		const notFound = new Response('introuvable', { status: 404 });
+		expect(storePublicPage(db, request(URL_TEXT), url, '1', 0, notFound)).toBe(notFound);
+		const withCookie = rendered({ 'set-cookie': 'a=1' });
+		expect(storePublicPage(db, request(URL_TEXT), url, '1', 0, withCookie)).toBe(withCookie);
+		const noStore = rendered({ 'cache-control': 'private, no-store' });
+		expect(storePublicPage(db, request(URL_TEXT), url, '1', 0, noStore)).toBe(noStore);
+		const unread = rendered();
+		expect(storePublicPage(db, request(URL_TEXT), url, '1', null, unread)).toBe(unread);
+		await settle();
+		expect(rows(db)).toBe(0);
+	});
+
+	it('rend la page comme avant quand la base n’a pas encore les tables', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const db = memoryD1([]);
+		expect(await matchStoredPage(db, request(URL_TEXT), url, '1')).toEqual({ response: null, generation: null });
+		expect(logged).toHaveBeenCalled();
+		logged.mockRestore();
+	});
+
+	it('une écriture de contenu périme les pages rangées, pas l’enregistrement d’un brouillon', async () => {
+		vi.useFakeTimers();
+		try {
+			const db = store();
+			db.raw.exec('CREATE TABLE pages (id TEXT, status TEXT, content TEXT)');
+			const watched = withPublicCachePurge(db);
+			storePublicPage(db, request(URL_TEXT), url, '1', 0, rendered());
+			await vi.advanceTimersByTimeAsync(0);
+
+			await watched.prepare("UPDATE pages SET content = '{}' WHERE id = 'p1'").run();
+			await vi.advanceTimersByTimeAsync(2000);
+			expect((await matchStoredPage(db, request(URL_TEXT), url, '1')).response).not.toBeNull();
+
+			await watched.prepare("UPDATE pages SET status = 'published' WHERE id = 'p1'").run();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await matchStoredPage(db, request(URL_TEXT), url, '1')).toEqual({ response: null, generation: 1 });
+
+			// Une page rendue pendant la rafale d'écritures est périmée à son tour, un instant après.
+			storePublicPage(db, request(URL_TEXT), url, '1', 1, rendered());
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(await matchStoredPage(db, request(URL_TEXT), url, '1')).toEqual({ response: null, generation: 2 });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('préchauffe une page publiée après la fin de la rafale d’invalidation', async () => {
+		vi.useFakeTimers();
+		try {
+			const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+			const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				calls.push({ url: String(input), headers: (init?.headers as Record<string, string>) ?? {} });
+				return new Response('<html></html>', { status: 200 });
+			}) as unknown as typeof fetch;
+			schedulePublicCacheWarm('https://site.example/', '/contact', fetcher);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(calls).toHaveLength(0);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(calls).toEqual([{ url: 'https://site.example/contact', headers: { accept: 'text/html' } }]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

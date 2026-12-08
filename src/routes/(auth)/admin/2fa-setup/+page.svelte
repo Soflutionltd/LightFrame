@@ -1,20 +1,28 @@
 <!--
-  LIGHTFRAME — Onboarding 2FA (obligatoire)
-  Étape 1 : confirmer le mot de passe → activer le TOTP
-  Étape 2 : scanner le QR code + vérifier un code à 6 chiffres
-  Étape 3 : sauvegarder les codes de secours
+  LIGHTFRAME — Activation obligatoire de la double authentification (TOTP)
+  Étape 1 : confirmer le mot de passe → activer le jeton TOTP (1Password, Google Authenticator…)
+  Étape 2 : scanner le QR code ou copier la clé manuelle + vérifier un code à 6 chiffres
+  Étape 3 : sauvegarder les codes de secours (copie ou .txt) + rappel du secours par e-mail
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { afterSignInPath } from '#lib/utils/after-sign-in.js';
+  import { page } from '$app/state';
   import QRCode from 'qrcode';
-  import { Lock, Loader2, ShieldCheck, Copy, Check } from '#lib/components/icons.js';
+  import { Lock, Loader2, ShieldCheck, Copy, Check, Download, Mail, TriangleAlert } from '#lib/components/icons.js';
   import { twoFactor } from '#lib/auth-client.js';
   import { m } from '#lib/paraglide/messages.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
 
   type Step = 'password' | 'verify' | 'backup';
 
+  let suggestedApps = $derived(['1Password', 'Google Authenticator', m.auth_totp_app_apple_passwords(), 'Authy']);
+
   let step = $state<Step>('password');
+  let appName = $state('');
   let password = $state('');
   let code = $state('');
   let loading = $state(false);
@@ -22,29 +30,44 @@
 
   let qrDataUrl = $state('');
   let totpURI = $state('');
+  let manualSecret = $state('');
   let backupCodes = $state<string[]>([]);
   let copied = $state(false);
+  let secretCopied = $state(false);
+  let codesConfirmed = $state(false);
+
+  function extractSecret(uri: string): string {
+    try {
+      return new URL(uri).searchParams.get('secret') ?? '';
+    } catch {
+      return '';
+    }
+  }
 
   async function enable(event: SubmitEvent) {
     event.preventDefault();
     errorMessage = '';
+    if (!appName.trim()) {
+      errorMessage = m.profile_2fa_err_name_required();
+      return;
+    }
     loading = true;
     try {
-      const { data, error } = await twoFactor.enable({ password, method: 'totp' });
-      if (error || !data) {
+      const { data: res, error } = await twoFactor.enable({ password, method: 'totp' });
+      if (error || !res) {
         errorMessage = error?.status === 429 ? m.auth_err_rate_limited() : m.auth_enable_failed();
         return;
       }
-      // Cette page configure une application d'authentification (QR code), pas le code par email.
-      if (data.method !== 'totp') {
+      if (res.method !== 'totp') {
         errorMessage = m.auth_totp_unavailable();
         return;
       }
-      totpURI = data.totpURI;
-      backupCodes = data.backupCodes ?? [];
-      qrDataUrl = await QRCode.toDataURL(data.totpURI, { margin: 1, width: 220 });
+      totpURI = res.totpURI;
+      manualSecret = extractSecret(res.totpURI);
+      backupCodes = res.backupCodes ?? [];
+      qrDataUrl = await QRCode.toDataURL(res.totpURI, { margin: 1, width: 220 });
       step = 'verify';
-    } catch (err) {
+    } catch {
       errorMessage = m.auth_err_generic();
     } finally {
       loading = false;
@@ -61,11 +84,28 @@
         errorMessage = authErrorText(error);
         return;
       }
+      // Enregistre le nom choisi (ex. 1Password) sur l'entrée multi-TOTP fraîchement créée.
+      await fetch('/api/account/two-factor/authenticators', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'name-initial', name: appName.trim() })
+      }).catch(() => {});
       step = 'backup';
-    } catch (err) {
+    } catch {
       errorMessage = m.auth_err_generic();
     } finally {
       loading = false;
+    }
+  }
+
+  async function copySecret() {
+    if (!manualSecret) return;
+    try {
+      await navigator.clipboard.writeText(manualSecret);
+      secretCopied = true;
+      setTimeout(() => (secretCopied = false), 2000);
+    } catch {
+      errorMessage = m.auth_copy_failed();
     }
   }
 
@@ -79,8 +119,27 @@
     }
   }
 
+  function downloadBackup() {
+    if (!backupCodes.length) return;
+    const lines = [
+      `LightFrame - ${m.profile_2fa_title()}`,
+      data.email ? `${m.profile_email()}: ${data.email}` : '',
+      '',
+      ...backupCodes
+    ].filter((line, idx) => idx !== 1 || line.length > 0);
+    const blob = new Blob([`${lines.join('\n')}\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'lightframe-backup-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function finish() {
-      await goto('/app');
+    await goto(afterSignInPath(page.url.searchParams));
   }
 </script>
 
@@ -88,15 +147,45 @@
   <title>{m.auth_secure_title()} | Lightframe</title>
 </svelte:head>
 
-<div class="lead-mark"><ShieldCheck size={22} /></div>
+<div class="lead-mark"><ShieldCheck size={24} /></div>
 <h1 class="auth-title">{m.auth_secure_title()}</h1>
 
 {#if step === 'password'}
   <p class="auth-subtitle">{m.auth_secure_password_step()}</p>
 
+  <div class="apps-note">
+    <p>{m.auth_totp_apps_hint()}</p>
+  </div>
+
   {#if errorMessage}<p class="auth-error" role="alert">{errorMessage}</p>{/if}
 
   <form class="auth-form" onsubmit={enable}>
+    <div class="field">
+      <label class="label" for="app-name">{m.auth_totp_app_name_label()}</label>
+      <input
+        id="app-name"
+        type="text"
+        class="input input-plain"
+        maxlength="60"
+        placeholder={m.auth_totp_app_name_placeholder()}
+        bind:value={appName}
+        required
+        disabled={loading}
+      />
+      <div class="app-chips">
+        {#each suggestedApps as suggestion (suggestion)}
+          <button
+            type="button"
+            class="chip"
+            class:selected={appName.trim() === suggestion}
+            onclick={() => (appName = suggestion)}
+            disabled={loading}
+          >
+            {suggestion}
+          </button>
+        {/each}
+      </div>
+    </div>
     <div class="field">
       <label class="label" for="pw">{m.auth_password()}</label>
       <div class="input-wrap">
@@ -104,16 +193,28 @@
         <input id="pw" type="password" autocomplete="current-password" class="input" placeholder="••••••••" bind:value={password} required disabled={loading} />
       </div>
     </div>
-    <button type="submit" class="btn-primary" disabled={loading || !password}>
+    <button type="submit" class="btn-primary" disabled={loading || !password || !appName.trim()}>
       {#if loading}<Loader2 class="spin" size={20} /> {m.auth_generating()}{:else}{m.auth_continue()}{/if}
     </button>
   </form>
 {:else if step === 'verify'}
-  <p class="auth-subtitle">{m.auth_scan_qr()}</p>
+  <p class="auth-subtitle">{m.auth_scan_qr_apps()}</p>
 
   {#if qrDataUrl}
     <div class="qr-wrap">
       <img src={qrDataUrl} alt={m.auth_qr_alt()} width="220" height="220" />
+    </div>
+  {/if}
+
+  {#if manualSecret}
+    <div class="manual-box">
+      <span class="manual-label">{m.auth_manual_key_label()}</span>
+      <div class="manual-row">
+        <code>{manualSecret}</code>
+        <button type="button" class="btn-inline" onclick={copySecret}>
+          {#if secretCopied}<Check size={14} /> {m.common_copied()}{:else}<Copy size={14} /> {m.common_copy()}{/if}
+        </button>
+      </div>
     </div>
   {/if}
 
@@ -142,13 +243,34 @@
     {/each}
   </div>
 
-  <button type="button" class="btn-ghost" onclick={copyBackup}>
-    {#if copied}<Check size={16} /> {m.auth_copied()}{:else}<Copy size={16} /> {m.auth_copy_codes()}{/if}
-  </button>
+  <div class="backup-actions">
+    <button type="button" class="btn-ghost" onclick={copyBackup}>
+      {#if copied}<Check size={16} /> {m.auth_copied()}{:else}<Copy size={16} /> {m.auth_copy_codes()}{/if}
+    </button>
+    <button type="button" class="btn-ghost" onclick={downloadBackup}>
+      <Download size={16} aria-hidden="true" />
+      {m.auth_download_codes()}
+    </button>
+  </div>
+
+  <div class="fallback-box" class:warn={!data.emailConfigured}>
+    {#if data.emailConfigured}
+      <Mail size={16} aria-hidden="true" />
+      <span>{m.auth_email_fallback_ok({ email: data.email })}</span>
+    {:else}
+      <TriangleAlert size={16} aria-hidden="true" />
+      <span>{m.auth_email_fallback_missing()}</span>
+    {/if}
+  </div>
+
+  <label class="confirm-check">
+    <input type="checkbox" bind:checked={codesConfirmed} />
+    <span>{m.auth_backup_confirm_saved()}</span>
+  </label>
 
   {#if errorMessage}<p class="auth-error" role="alert">{errorMessage}</p>{/if}
 
-  <button type="button" class="btn-primary" onclick={finish}>{m.auth_codes_saved()}</button>
+  <button type="button" class="btn-primary" disabled={!codesConfirmed} onclick={finish}>{m.auth_codes_saved()}</button>
 {/if}
 
 <style>
@@ -167,11 +289,25 @@
     text-align: center;
   }
   .auth-subtitle {
-    margin: 0 0 24px;
+    margin: 0 0 20px;
     font-size: 0.9375rem;
     line-height: 1.6;
     color: var(--color-text-secondary);
     text-align: center;
+  }
+  .apps-note {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+  .apps-note p {
+    margin: 0;
   }
   .auth-error {
     margin: 0 0 16px;
@@ -230,10 +366,40 @@
     font-weight: 700;
     letter-spacing: 0.4em;
   }
+  .input-plain {
+    padding-left: 14px;
+  }
+  .app-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .chip {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+  }
+  .chip:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    color: var(--color-text-primary);
+  }
+  .chip.selected {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    color: var(--color-primary);
+    font-weight: 600;
+  }
   .qr-wrap {
     display: flex;
     justify-content: center;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .qr-wrap img {
     border-radius: var(--radius-md);
@@ -241,8 +407,49 @@
     background: #fff;
     padding: 8px;
   }
+  .manual-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+  }
+  .manual-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+  .manual-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .manual-row code {
+    font-family: ui-monospace, monospace;
+    font-size: 0.8125rem;
+    color: var(--color-text-primary);
+    word-break: break-all;
+  }
+  .btn-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
   .manual {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
     font-size: 0.8125rem;
     color: var(--color-text-secondary);
   }
@@ -251,7 +458,7 @@
     text-align: center;
   }
   .manual-uri {
-    margin: 12px 0 0;
+    margin: 10px 0 0;
     padding: 10px 12px;
     font-family: ui-monospace, monospace;
     font-size: 0.75rem;
@@ -264,7 +471,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .backup-code {
     padding: 10px 12px;
@@ -276,6 +483,45 @@
     background: var(--color-bg-secondary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+  .backup-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .fallback-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid color-mix(in srgb, var(--color-success) 35%, transparent);
+    background: color-mix(in srgb, var(--color-success) 8%, transparent);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-text-primary);
+  }
+  .fallback-box.warn {
+    border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  }
+  .confirm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+  .confirm-check input {
+    margin-top: 2px;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--color-primary);
   }
   .btn-primary {
     display: inline-flex;
@@ -300,7 +546,7 @@
     box-shadow: var(--shadow-md);
   }
   .btn-primary:disabled {
-    opacity: 0.7;
+    opacity: 0.55;
     cursor: not-allowed;
     transform: none;
   }
@@ -310,9 +556,8 @@
     justify-content: center;
     gap: 8px;
     width: 100%;
-    margin-bottom: 16px;
-    padding: 12px 20px;
-    font-size: 0.875rem;
+    padding: 11px 14px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--color-text-primary);
     background: var(--color-bg-primary);

@@ -2,11 +2,16 @@
  * LIGHTFRAME — Moteurs de traduction automatique, chacun gardé dans son offre gratuite.
  *
  *   workers-ai : modèle de Cloudflare, sur l'instance hébergée chez Cloudflare. Compté en
- *                « neurones » ; 10 000 gratuits par jour et par compte, plafond à 8 000.
+ *                « neurones » ; 10 000 gratuits par jour et par compte, plafond à 8 000. Plusieurs
+ *                sites d'un même compte puisent dans la même offre : avec CF_AI_USAGE_TOKEN, le
+ *                plafond porte sur la consommation de tout le compte, lue chez Cloudflare.
  *   google     : Cloud Translation, avec la clé du client. 500 000 caractères gratuits par mois,
  *                plafond à 450 000.
  *   mymemory   : service public sans compte. 5 000 caractères par jour, 50 000 avec une adresse
  *                e-mail ; plafonds à 4 500 et 45 000.
+ *   lingojet   : moteur libre qui tourne dans le navigateur de l'administrateur, page Traductions
+ *                ouverte. Sans compte ni plafond, et aucun texte ne quitte l'appareil ; le Worker
+ *                ne traduit rien lui-même (voir browser.ts).
  *
  * Avant chaque envoi, le coût estimé est comparé à ce qui reste : au-delà du plafond, rien ne part
  * et la traduction reprend à la période suivante.
@@ -14,6 +19,11 @@
 import { textHash } from '#lib/content-i18n/strings.js';
 
 export type ProviderId = 'workers-ai' | 'google' | 'mymemory';
+
+/** Moteur exécuté dans le navigateur de l'administrateur, et non par le Worker. */
+export const BROWSER_ENGINE = 'lingojet';
+/** Moteur d'un site : un de ceux que le Worker appelle, ou celui du navigateur. */
+export type EngineId = ProviderId | typeof BROWSER_ENGINE;
 
 export interface TranslateBatch {
 	texts: string[];
@@ -30,6 +40,11 @@ export interface Provider {
 	/** Période du plafond (jour ou mois, en UTC). */
 	period(now: Date): string;
 	cap: number;
+	/**
+	 * Consommation de la période mesurée par le service lui-même, pour tout le compte (autres sites
+	 * et projets compris). Absent : seul le compteur de l'instance fait foi.
+	 */
+	accountUsage?(period: string): Promise<number>;
 	/** Coût estimé d'un envoi, dans l'unité du plafond. */
 	estimate(texts: string[]): number;
 	/** Plus grand envoi accepté : nombre de textes et caractères au total. */
@@ -122,13 +137,53 @@ function parseList(content: string, count: number): string[] {
 	return list as string[];
 }
 
-export function workersAiProvider(ai: AIBinding): Provider {
+const GRAPHQL_URL = 'https://api.cloudflare.com/client/v4/graphql';
+const ACCOUNT_USAGE_QUERY = `query ($account: String!, $day: Date!) {
+	viewer { accounts(filter: { accountTag: $account }) {
+		aiInferenceAdaptiveGroups(limit: 1, filter: { date: $day }) { sum { totalNeurons } }
+	} }
+}`;
+/** Durée pendant laquelle une mesure du compte est réutilisée, pour rester loin de la limite de l'API. */
+const ACCOUNT_USAGE_TTL_MS = 30_000;
+
+/**
+ * Neurones consommés par tout le compte Cloudflare sur un jour UTC, lus dans l'API d'analyse
+ * (jeton « Account Analytics : lecture »). Cloudflare publie ces chiffres avec quelques minutes de
+ * retard : l'écart entre le plafond (8 000) et l'offre gratuite (10 000) couvre ce délai. Une
+ * erreur est levée si la mesure est illisible : le moteur s'arrête plutôt que de deviner.
+ */
+export function workersAiAccountUsage(accountId: string, token: string, fetcher: typeof fetch = fetch): (period: string) => Promise<number> {
+	let cached: { period: string; at: number; neurons: number } | null = null;
+	return async (period) => {
+		if (cached && cached.period === period && Date.now() - cached.at < ACCOUNT_USAGE_TTL_MS) return cached.neurons;
+		const response = await fetcher(GRAPHQL_URL, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+			body: JSON.stringify({ query: ACCOUNT_USAGE_QUERY, variables: { account: accountId, day: period } })
+		});
+		if (!response.ok) throw new ProviderError('workers-ai', `mesure du compte : HTTP ${response.status}`, true);
+		const body = (await response.json()) as {
+			data?: { viewer?: { accounts?: { aiInferenceAdaptiveGroups?: { sum?: { totalNeurons?: unknown } }[] }[] } } | null;
+			errors?: unknown[] | null;
+		};
+		const accounts = body.data?.viewer?.accounts;
+		if (body.errors?.length || !Array.isArray(accounts) || accounts.length !== 1) throw new ProviderError('workers-ai', 'mesure du compte illisible', true);
+		const groups = accounts[0].aiInferenceAdaptiveGroups ?? [];
+		const total = groups.length === 0 ? 0 : groups[0].sum?.totalNeurons;
+		if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) throw new ProviderError('workers-ai', 'mesure du compte illisible', true);
+		cached = { period, at: Date.now(), neurons: total };
+		return total;
+	};
+}
+
+export function workersAiProvider(ai: AIBinding, accountUsage?: (period: string) => Promise<number>): Provider {
 	const tokens = (texts: string[]) => Math.ceil(chars(texts) / 3);
 	return {
 		id: 'workers-ai',
 		scope: 'workers-ai',
 		period: day,
 		cap: 8_000,
+		accountUsage,
 		estimate: (texts) => {
 			const input = tokens(texts) + PROMPT_OVERHEAD_TOKENS;
 			return input * NEURONS_PER_INPUT_TOKEN + tokens(texts) * 1.3 * NEURONS_PER_OUTPUT_TOKEN;

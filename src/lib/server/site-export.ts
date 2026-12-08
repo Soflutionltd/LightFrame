@@ -7,6 +7,8 @@
  */
 
 import type { D1Like } from '#lib/db/d1-adapter.js';
+import { parseExtensions } from '#lib/extensions/index.js';
+import { extensionExportSections } from '#lib/extensions/server.js';
 
 export const EXPORT_FORMAT = 'lightframe-site';
 export const EXPORT_VERSION = 1;
@@ -74,7 +76,8 @@ const SECTIONS = {
 
 export type ExportSection = Exclude<keyof typeof SECTIONS, 'collectionItems' | 'mediaFolders'>;
 
-export const EXPORT_SECTIONS: readonly ExportSection[] = ['pages', 'posts', 'artworks', 'collections', 'menus', 'media', 'redirects'];
+/** Sections exportables quand toutes les extensions du registre sont actives (tests, UI par défaut). */
+export const EXPORT_SECTIONS: readonly ExportSection[] = extensionExportSections(['gallery', 'shop', 'appstats']);
 
 /** Une colonne JSON illisible est exportée telle quelle, en texte, plutôt que perdue. */
 function parseJsonColumn(value: unknown): unknown {
@@ -100,8 +103,17 @@ async function readSection(db: D1Like, siteId: string, name: keyof typeof SECTIO
 	return results.map((row) => shapeRow(row, json, booleans));
 }
 
+async function siteExportSections(db: D1Like, siteId: string): Promise<ExportSection[]> {
+	const row = await db.prepare('SELECT extensions FROM sites WHERE id = ?').bind(siteId).first<{ extensions: string | null }>();
+	try {
+		return extensionExportSections(parseExtensions(row?.extensions ? JSON.parse(row.extensions) : []));
+	} catch {
+		return extensionExportSections([]);
+	}
+}
+
 export async function countExportSections(db: D1Like, siteId: string): Promise<Record<ExportSection, number>> {
-	const sections = EXPORT_SECTIONS;
+	const sections = await siteExportSections(db, siteId);
 	const counts = await Promise.all(
 		sections.map((name) =>
 			db.prepare(`SELECT COUNT(*) AS total FROM (${SECTIONS[name].sql})`).bind(siteId).first<{ total: number }>()
@@ -117,23 +129,28 @@ export async function buildSiteExport(db: D1Like, siteId: string, now: Date) {
 	const site = await db
 		.prepare(
 			`SELECT id, name, slug, custom_domain, favicon_url, global_styles, published_global_styles,
-				seo_defaults, settings, extensions, is_published, published_at, created_at, updated_at
+				seo_defaults, settings, extensions, sidebar_hidden_extensions, linked_screens, is_published, published_at, created_at, updated_at
 			FROM sites WHERE id = ?`
 		)
 		.bind(siteId)
 		.first<Row>();
 	if (!site) throw new Error(`Site ${siteId} introuvable pour l'export.`);
 
+	const sections = extensionExportSections(
+		parseExtensions(typeof site.extensions === 'string' ? JSON.parse(site.extensions) : site.extensions ?? [])
+	);
+	const include = (name: ExportSection) => sections.includes(name);
+
 	const [pages, posts, artworks, collections, collectionItems, menus, media, mediaFolders, redirects] = await Promise.all([
 		readSection(db, siteId, 'pages'),
-		readSection(db, siteId, 'posts'),
-		readSection(db, siteId, 'artworks'),
-		readSection(db, siteId, 'collections'),
-		readSection(db, siteId, 'collectionItems'),
-		readSection(db, siteId, 'menus'),
-		readSection(db, siteId, 'media'),
-		readSection(db, siteId, 'mediaFolders'),
-		readSection(db, siteId, 'redirects')
+		include('posts') ? readSection(db, siteId, 'posts') : Promise.resolve([]),
+		include('artworks') ? readSection(db, siteId, 'artworks') : Promise.resolve([]),
+		include('collections') ? readSection(db, siteId, 'collections') : Promise.resolve([]),
+		include('collections') ? readSection(db, siteId, 'collectionItems') : Promise.resolve([]),
+		include('menus') ? readSection(db, siteId, 'menus') : Promise.resolve([]),
+		include('media') ? readSection(db, siteId, 'media') : Promise.resolve([]),
+		include('media') ? readSection(db, siteId, 'mediaFolders') : Promise.resolve([]),
+		include('redirects') ? readSection(db, siteId, 'redirects') : Promise.resolve([])
 	]);
 
 	return {
@@ -142,7 +159,7 @@ export async function buildSiteExport(db: D1Like, siteId: string, now: Date) {
 		exportedAt: now.toISOString(),
 		site: shapeRow(
 			site,
-			['global_styles', 'published_global_styles', 'seo_defaults', 'settings', 'extensions'],
+			['global_styles', 'published_global_styles', 'seo_defaults', 'settings', 'extensions', 'sidebar_hidden_extensions', 'linked_screens'],
 			['is_published']
 		),
 		pages,

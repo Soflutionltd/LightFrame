@@ -3,9 +3,11 @@
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Loader2, Lock, User } from '#lib/components/icons.js';
+	import { Eye, EyeOff, Loader2, Lock, User } from '#lib/components/icons.js';
 	import { inSentence } from '#lib/i18n.js';
+	import PasswordRules from '#lib/components/PasswordRules.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { MAX_PASSWORD, MIN_PASSWORD } from '#lib/utils/password-limits.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -14,6 +16,9 @@
 	const EMAIL_SLOT = '\u0000';
 
 	let sending = $state(false);
+	let password = $state('');
+	let confirm = $state('');
+	let showPassword = $state(false);
 
 	const submit: SubmitFunction = () => {
 		sending = true;
@@ -54,17 +59,20 @@
 				<label class="label" for="invite-password">{m.auth_password()}</label>
 				<div class="input-wrap">
 					<Lock class="input-icon" size={18} aria-hidden="true" />
-					<input id="invite-password" name="password" type="password" class="input" autocomplete="new-password" minlength="8" maxlength="128" required disabled={sending} />
+					<input id="invite-password" name="password" type={showPassword ? 'text' : 'password'} class="input with-toggle" autocomplete="new-password" minlength={MIN_PASSWORD} maxlength={MAX_PASSWORD} aria-describedby="invite-rules" bind:value={password} required disabled={sending} />
+					<button type="button" class="toggle-pw" aria-controls="invite-password invite-confirm" aria-pressed={showPassword} aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()} title={showPassword ? m.auth_hide_password() : m.auth_show_password()} onclick={() => (showPassword = !showPassword)}>
+						{#if showPassword}<EyeOff size={18} aria-hidden="true" />{:else}<Eye size={18} aria-hidden="true" />{/if}
+					</button>
 				</div>
-				<span class="hint">{m.auth_min_chars({ min: 8 })}</span>
 			</div>
 			<div class="field">
 				<label class="label" for="invite-confirm">{m.auth_confirm_password()}</label>
 				<div class="input-wrap">
 					<Lock class="input-icon" size={18} aria-hidden="true" />
-					<input id="invite-confirm" name="confirm" type="password" class="input" autocomplete="new-password" minlength="8" maxlength="128" required disabled={sending} />
+					<input id="invite-confirm" name="confirm" type={showPassword ? 'text' : 'password'} class="input" autocomplete="new-password" minlength={MIN_PASSWORD} maxlength={MAX_PASSWORD} aria-describedby="invite-rules" bind:value={confirm} required disabled={sending} />
 				</div>
 			</div>
+			<PasswordRules id="invite-rules" {password} {confirm} />
 			<button type="submit" class="btn-primary" disabled={sending}>
 				{#if sending}<Loader2 class="spin" size={20} aria-hidden="true" />{/if}
 				{m.auth_create_my_account()}
@@ -150,6 +158,38 @@
 		position: relative;
 		display: flex;
 		align-items: center;
+	}
+
+	.input.with-toggle {
+		padding-right: 44px;
+	}
+
+	/* Œil : affiche ou masque les mots de passe tapés. */
+	.toggle-pw {
+		position: absolute;
+		top: 50%;
+		right: 8px;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: none;
+		color: var(--color-text-muted);
+		cursor: pointer;
+		transform: translateY(-50%);
+		transition: color var(--transition-fast);
+	}
+
+	.toggle-pw:hover {
+		color: var(--color-text-secondary);
+	}
+
+	.toggle-pw:focus-visible {
+		outline: 2px solid var(--color-border-focus);
+		outline-offset: 1px;
 	}
 
 	:global(.input-icon) {

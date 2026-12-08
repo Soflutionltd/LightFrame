@@ -7,8 +7,14 @@
  */
 import type { Block } from '#lib/types/index.js';
 
+/** Paramètre d'URL de l'aperçu : `1` y entre, `0` en sort. */
+export const PREVIEW_PARAM = 'lf-preview';
+
 /** Paramètre d'URL qui active le pont avec l'éditeur dans la page publique. */
 export const EMBED_PARAM = 'lf-embed';
+
+/** Paramètre d'URL qui garde la barre d'aperçu complète (`PreviewShell`) même dans un cadre hôte (MCP App). */
+export const SHELL_PARAM = 'lf-shell';
 
 /**
  * Nom du cadre où l'aperçu montre le site, sous sa barre. La page s'y reconnaît à ce nom, gardé
@@ -66,7 +72,19 @@ export type FromFrameMessage =
 	| { type: 'lf:hover'; id: string | null }
 	| { type: 'lf:action'; action: BlockAction; id: string }
 	/** `payload` : données brutes du glisser (widget du panneau ou bloc déplacé). */
-	| { type: 'lf:drop'; payload: string; targetId: string | null; position: DropPosition };
+	| { type: 'lf:drop'; payload: string; targetId: string | null; position: DropPosition }
+	/**
+	 * Édition d'un texte sur place : `lf:text-start` une fois (l'éditeur garde l'état d'avant pour
+	 * l'annulation), puis `lf:text` à chaque frappe avec les propriétés à écrire, enfin `lf:text-end`.
+	 */
+	| { type: 'lf:text-start'; id: string }
+	| { type: 'lf:text'; id: string; props: Record<string, unknown> }
+	| { type: 'lf:text-end'; id: string };
+
+/** Attribut posé par un widget sur l'élément qui affiche une de ses propriétés de texte. */
+export const TEXT_ATTR = 'data-lf-text';
+/** Présent avec TEXT_ATTR quand le texte accepte la mise en forme (gras, liens, listes). */
+export const RICH_ATTR = 'data-lf-rich';
 
 export function isFrameMessage<T extends { type: string }>(data: unknown): data is T {
 	return (

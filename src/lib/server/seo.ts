@@ -7,7 +7,6 @@
  */
 
 import type { Page, Site } from '#lib/types/index.js';
-import type { PublicArtwork } from '#lib/db/types.js';
 import { BLOG_PATH, postUrlPath } from '#lib/utils/blog.js';
 
 export const AI_TRAINING_CRAWLERS = [
@@ -21,7 +20,7 @@ export const AI_TRAINING_CRAWLERS = [
 	'meta-externalagent'
 ] as const;
 
-const PRIVATE_PATHS = ['/admin', '/app', '/api/', '/lf-preview/', '/setup'];
+const PRIVATE_PATHS = ['/admin', '/app', '/api/', '/lf-preview/', '/lf-speed/', '/setup'];
 
 /**
  * Adresse provisoire de Cloudflare, jamais l'adresse de production d'un site : indexée, elle
@@ -68,7 +67,7 @@ export function publicPagePath(page: Pick<Page, 'slug' | 'is_homepage' | 'status
 
 export function siteSitemapEntries(
 	pages: Page[],
-	artworks: PublicArtwork[],
+	extensionEntries: SitemapEntry[],
 	posts: Array<{ slug: string; updated_at: string }> = []
 ): SitemapEntry[] {
 	const entries: SitemapEntry[] = [];
@@ -79,9 +78,10 @@ export function siteSitemapEntries(
 		seen.add(path);
 		entries.push({ path, lastmod: page.updated_at });
 	}
-	for (const artwork of artworks) {
-		if (!artwork.slug) continue;
-		entries.push({ path: `/oeuvres/${encodeURIComponent(artwork.slug)}` });
+	for (const entry of extensionEntries) {
+		if (seen.has(entry.path)) continue;
+		seen.add(entry.path);
+		entries.push(entry);
 	}
 	if (posts.length && !seen.has(BLOG_PATH)) {
 		const newest = posts.reduce((latest, post) => (post.updated_at > latest ? post.updated_at : latest), '');

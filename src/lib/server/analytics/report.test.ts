@@ -18,6 +18,7 @@ const NOW = new Date('2026-10-28T10:00:00Z');
 function memoryD1(): { db: D1Like; raw: DatabaseSync } {
 	const raw = new DatabaseSync(':memory:');
 	raw.exec(readFileSync('migrations/0011_analytics.sql', 'utf8'));
+	raw.exec(readFileSync('migrations/0046_app_events.sql', 'utf8'));
 	const db: D1Like = {
 		prepare(query: string) {
 			const statement = (values: unknown[]) => ({

@@ -37,8 +37,6 @@
 		redirectFrom = path;
 		activeTab = 'redirects';
 	}
-
-	let actionMessage = $derived(form && 'message' in form ? (form.message as string) : null);
 </script>
 
 <svelte:head>
@@ -80,7 +78,14 @@
 		<div id="seo-panel" role="tabpanel" aria-labelledby="seo-tab-{activeTab}">
 			{#if activeTab === 'audit'}
 				{#if data.auditable}
-					<SeoAudit targets={data.targets} truncated={data.targetsTruncated} {basePath} />
+					<SeoAudit
+						audit={data.audit}
+						paths={data.auditPaths}
+						batch={data.analyzeBatch}
+						{basePath}
+						canFix={data.canManage}
+						fixRanges={data.fixRanges}
+					/>
 				{:else}
 					<p class="notice-soft">{m.seo_audit_unavailable()}</p>
 				{/if}
@@ -88,11 +93,13 @@
 				<SeoRedirects
 					bind:from={redirectFrom}
 					redirects={data.redirects}
+					livePages={data.livePages}
 					canManage={data.canManage}
-					message={form?.action === 'addRedirect' ? actionMessage : null}
+					notFoundCount={data.notFound.length}
+					onshownotfound={() => (activeTab = 'notfound')}
 				/>
 			{:else if activeTab === 'notfound'}
-				<SeoNotFound entries={data.notFound} canManage={data.canManage} onredirect={redirectNotFound} />
+				<SeoNotFound entries={data.notFound} livePages={data.livePages} canManage={data.canManage} onredirect={redirectNotFound} />
 			{:else}
 				<SeoIndexing
 					origin={data.origin}

@@ -3,14 +3,17 @@
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { afterSignInPath } from '#lib/utils/after-sign-in.js';
   import { page } from '$app/state';
   import { Mail, Lock, Loader2, Eye, EyeOff } from '#lib/components/icons.js';
   import { oauthPending, signIn } from '#lib/auth-client.js';
   import { m } from '#lib/paraglide/messages.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
+  import { recordBrowserActivity, SESSION_IDLE_TIMEOUT_HOURS } from '#lib/utils/session-timeout.js';
 
   let passwordReset = $derived(page.url.searchParams.get('reset') === '1');
   let invited = $derived(page.url.searchParams.get('invited') === '1');
+  let signedOutForIdle = $derived(page.url.searchParams.get('reason') === 'idle');
 
   let email = $state(page.url.searchParams.get('email') ?? '');
   let password = $state('');
@@ -31,9 +34,10 @@
         errorMessage = authErrorText(error);
         return;
       }
+      recordBrowserActivity();
       // Un assistant IA attend : Better Auth mène lui-même à la page d'autorisation.
       if (oauthPending(page.url.searchParams)) return;
-      await goto('/app');
+      await goto(afterSignInPath(page.url.searchParams));
     } catch (err) {
       errorMessage = m.auth_err_generic();
     } finally {
@@ -51,6 +55,8 @@
 
 {#if errorMessage}
   <p class="auth-error" role="alert">{errorMessage}</p>
+{:else if signedOutForIdle}
+  <p class="auth-info" role="status">{m.auth_idle_signed_out({ hours: SESSION_IDLE_TIMEOUT_HOURS })}</p>
 {:else if passwordReset}
   <p class="auth-success" role="status">{m.auth_password_changed()}</p>
 {:else if invited}
@@ -153,6 +159,16 @@
     color: var(--color-success);
     background: var(--color-success-bg);
     border: 1px solid rgba(34, 197, 94, 0.25);
+    border-radius: var(--radius-md);
+  }
+
+  .auth-info {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    font-size: 0.875rem;
+    color: var(--color-text-secondary);
+    background: var(--color-bg-tertiary);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
   }
 

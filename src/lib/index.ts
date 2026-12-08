@@ -1,8 +1,6 @@
 /**
  * LIGHTFRAME - Library Index
  * Re-export commonly used modules
- * NOTE: Supabase is NOT exported here to avoid SSR crashes when env vars are missing.
- *       Import from '#lib/supabase/index.js' directly when needed.
  */
 
 // Types
@@ -12,10 +10,16 @@ export * from './types';
 export { editor, history, ui } from './stores';
 
 // Utils
-export { 
-  components, 
-  widgetDefinitions, 
-  getWidgetDefinition, 
+export {
+  widgetDefinitions,
+  getWidgetDefinition,
   getWidgetsByCategory,
-  createBlockFromWidget 
+  createBlockFromWidget
 } from './utils/widgets';
+export {
+	buildCoreWidgetComponents,
+	buildWidgetComponents,
+	resolveWidgetComponent,
+	type WidgetComponentMap
+} from './utils/widget-registry';
+export { buildWidgetComponentsSync } from './utils/widget-registry-ssr';

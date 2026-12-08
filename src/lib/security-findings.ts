@@ -111,6 +111,8 @@ export function findingText(finding: ScanFinding, locale: Locale = getLocale()):
 				detail: m.sec_f_ns_detail({ host, found: found.join(', '), expected: expected.join(', ') }, options)
 			};
 		}
+		case 'resend_revoked':
+			return { title: m.sec_f_resend_title({}, options), detail: m.sec_f_resend_detail({}, options) };
 		case 'domain_mx_changed': {
 			const none = m.sec_f_none({}, options);
 			const { before, after } = finding.params;

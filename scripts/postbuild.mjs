@@ -7,24 +7,32 @@
  *
  * L'adaptateur n'exporte que `fetch`. Son Worker devient `_sveltekit.js` et un
  * `_worker.js` l'enveloppe pour ajouter `scheduled` : le déclencheur (`[triggers]` de
- * wrangler.toml, toutes les 5 minutes) lance les publications programmées, les analyses de
- * vitesse en attente et le suivi des mises à jour d'une instance auto-hébergée (qui ne cherche
- * une version qu'une fois par heure) et, une fois par heure,
- * le contrôle de sécurité, les sauvegardes programmées et les traductions en attente, par leurs
- * routes internes, avec un jeton dérivé de BETTER_AUTH_SECRET.
+ * wrangler.toml, toutes les 5 minutes) lance les publications programmées et les analyses de
+ * vitesse en attente et, une fois par heure, le suivi des mises à jour d'une instance
+ * auto-hébergée, le contrôle de sécurité, les sauvegardes programmées et les traductions en
+ * attente, par leurs routes internes, avec un jeton dérivé de BETTER_AUTH_SECRET. Le tri des
+ * tâches (scripts/worker/cron-plan.js, copié en `_cron-plan.js`) lit la base d'abord : un passage
+ * sans rien à faire ne passe pas par le serveur SvelteKit.
  *
  * L'enveloppe exporte aussi `PageRoom`, le Durable Object des pages ouvertes à plusieurs
  * (liaison `PAGE_ROOMS` de wrangler.toml). Son code vit dans le serveur SvelteKit
  * (src/lib/server/collab) : la classe le récupère une fois le serveur chargé dans son isolat.
+ *
+ * Sortie « pages » (`LF_BUILD_TARGET=pages`, Worker public léger, voir
+ * scripts/build/route-targets.mjs) : seule la source map est masquée. Ce Worker ne sert que des
+ * pages, sans tâches planifiées ni salles de page : il garde le `fetch` de l'adaptateur tel quel.
  */
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const outDir = join(process.cwd(), '.svelte-kit', 'cloudflare');
+const pagesBuild = process.env.LF_BUILD_TARGET === 'pages';
+const outDir = join(process.cwd(), pagesBuild ? '.svelte-kit-pages' : '.svelte-kit', 'cloudflare');
 const ignoreFile = join(outDir, '.assetsignore');
 const workerFile = join(outDir, '_worker.js');
 const sveltekitFile = join(outDir, '_sveltekit.js');
-const entries = ['_worker.js.map', '_sveltekit.js', '_sveltekit.js.map'];
+const cronPlanFile = join(outDir, '_cron-plan.js');
+const entries = ['_worker.js.map', '_sveltekit.js', '_sveltekit.js.map', '_cron-plan.js'];
 const WRAPPER_MARK = '// lightframe: worker wrapper (scheduled + PageRoom)';
 
 if (!existsSync(outDir)) {
@@ -43,14 +51,18 @@ if (!existsSync(workerFile)) {
   throw new Error(`Worker de l'adaptateur introuvable : ${workerFile}`);
 }
 
+// Tri des tâches planifiées, importé par l'enveloppe ; recopié à chaque passage.
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'worker', 'cron-plan.js'), cronPlanFile);
+
 // Relancé sans nouveau `vite build` : l'enveloppe est déjà en place.
-if (!readFileSync(workerFile, 'utf8').startsWith(WRAPPER_MARK)) {
+if (!pagesBuild && !readFileSync(workerFile, 'utf8').startsWith(WRAPPER_MARK)) {
   renameSync(workerFile, sveltekitFile);
   writeFileSync(
     workerFile,
     `${WRAPPER_MARK}
 import { DurableObject } from 'cloudflare:workers';
 import sveltekit from './_sveltekit.js';
+import { dueTasks } from './_cron-plan.js';
 
 /** Salle d'une page ouverte à plusieurs : l'implémentation est enregistrée par src/hooks.server.ts. */
 export class PageRoom extends DurableObject {
@@ -79,6 +91,10 @@ export class PageRoom extends DurableObject {
   async webSocketError(ws) {
     return (await this.room()).webSocketError(ws);
   }
+  /** Ferme les connexions restées muettes (src/lib/server/collab/socket-expiry.ts). */
+  async alarm() {
+    return (await this.room()).alarm();
+  }
 }
 
 // Même calcul que cronToken() de src/lib/server/security/cron.ts.
@@ -89,16 +105,24 @@ async function cronToken(secret) {
 
 export default {
   ...sveltekit,
+  async fetch(request, env, ctx) {
+    // Own server (vps/ kit): Caddy ends HTTPS and speaks HTTP to celld, stating the original scheme.
+    // Only that setup sets TRUST_FORWARDED_PROTO; on Cloudflare the request is already https.
+    if (env.TRUST_FORWARDED_PROTO === 'true' && request.headers.get('x-forwarded-proto') === 'https') {
+      const url = new URL(request.url);
+      if (url.protocol === 'http:') {
+        url.protocol = 'https:';
+        request = new Request(url, request);
+      }
+    }
+    return sveltekit.fetch(request, env, ctx);
+  },
   async scheduled(controller, env, ctx) {
+    // Seules les tâches qui ont du travail en attente passent par le serveur ; les horaires à :15.
+    const tasks = await dueTasks(env, controller.scheduledTime);
+    if (tasks.length === 0) return;
     const token = await cronToken(env.BETTER_AUTH_SECRET);
     const failures = [];
-    // Le déclencheur passe toutes les 5 minutes pour les publications programmées et les analyses de vitesse ;
-    // les tâches horaires ne tournent qu'au passage de :15.
-    const minute = new Date(controller.scheduledTime).getUTCMinutes();
-    const tasks = [['Publications programmées', 'publish-cron'], ['Analyses de vitesse', 'speed-cron'], ['Mises à jour', 'update-cron']];
-    if (minute >= 15 && minute < 20) {
-      tasks.push(['Contrôle de sécurité', 'security-cron'], ['Sauvegardes', 'backup-cron'], ['Traductions', 'translation-cron']);
-    }
     // Chaque tâche a sa route interne ; l'échec de l'une n'empêche pas l'autre.
     for (const [name, path] of tasks) {
       // Origine identique à l'URL : sinon SvelteKit refuse le POST (protection CSRF).

@@ -1,16 +1,23 @@
 <!--
   LIGHTFRAME - Statistiques : courbe d'un indicateur, période précédente en pointillé.
+  Générique sur le point : sert aux statistiques du site comme à celles de l'application.
 -->
-<script lang="ts">
-	import type { AnalyticsPoint } from '#lib/types/analytics.js';
-	import { formatNumber, pointLabel, type MetricDefinition } from './format';
+<script lang="ts" generics="Point extends { label: string }">
+	import { pointLabel } from './format';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		series,
 		previousSeries,
-		metric
-	}: { series: AnalyticsPoint[]; previousSeries: AnalyticsPoint[]; metric: MetricDefinition } = $props();
+		metric,
+		detail
+	}: {
+		series: Point[];
+		previousSeries: Point[];
+		metric: { label: () => string; value: (point: Point) => number; format: (value: number) => string };
+		/** Dernière ligne de l'infobulle : le résumé du point survolé. */
+		detail: (point: Point) => string;
+	} = $props();
 
 	const WIDTH = 1000;
 	const HEIGHT = 240;
@@ -85,9 +92,7 @@
 					<span class="swatch swatch-previous"></span>{m.stats_labelled({ label: pointLabel(before.label), value: metric.format(metric.value(before)) })}
 				</p>
 			{/if}
-			<p class="tooltip-muted">
-				{m.stats_n_visits({ count: point.sessions, formatted: formatNumber(point.sessions) })} · {m.dash_n_pageviews({ count: point.pageviews, formatted: formatNumber(point.pageviews) })}
-			</p>
+			<p class="tooltip-muted">{detail(point)}</p>
 		</div>
 	{/if}
 </div>

@@ -23,6 +23,7 @@ export type ApprovalDetails =
 	| { kind: 'page_publish'; pageId: string; title: string; path: string; hosts: string[] }
 	| { kind: 'page_settings'; title: string; path: string; changes: { title?: string; slug?: string; seo: { title?: string; description?: string; noindex?: boolean } | null } }
 	| { kind: 'page_delete'; title: string; path: string; online: boolean }
+	| { kind: 'redirect_add'; from: string; to: string; temporary: boolean; replaces: string | null }
 	| { kind: 'post_publish'; postId: string; title: string; update: boolean }
 	| { kind: 'menu_create'; menus: ApprovalMenu[] }
 	| { kind: 'settings_publish'; styles: ApprovalStyles | null; menus: ApprovalMenu[] };
@@ -39,6 +40,8 @@ export function approvalHeadline(details: ApprovalDetails): string {
 			return m.apv_page_settings({ title: shownTitle(details.title), path: details.path });
 		case 'page_delete':
 			return m.apv_page_delete({ title: shownTitle(details.title), path: details.path });
+		case 'redirect_add':
+			return m.apv_redirect_add({ from: details.from, to: details.to });
 		case 'post_publish':
 			return details.update ? m.apv_post_update({ title: shownTitle(details.title) }) : m.apv_post_publish({ title: shownTitle(details.title) });
 		case 'menu_create':

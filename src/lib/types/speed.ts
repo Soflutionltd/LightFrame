@@ -1,6 +1,7 @@
 /**
  * LIGHTFRAME - Vitesse : analyses PageSpeed Insights (labo Google), partagées entre serveur et admin.
  */
+import type { PageSeoScan } from '#lib/types/seo-audit.js';
 import { pathOf } from '#lib/utils/responsive-image.js';
 
 export type SpeedStrategy = 'mobile' | 'desktop';
@@ -152,6 +153,76 @@ export type SpeedIssueResource = { url: string; label: string | null };
 
 export type SpeedIssue = { rule: SpeedRuleId; resources: SpeedIssueResource[] };
 
+/**
+ * Contrôles maison des catégories Accessibilité, Bonnes pratiques et SEO : chacun reprend un audit
+ * de Lighthouse du même nom, vérifiable dans le HTML et les en-têtes de la page, sans navigateur.
+ */
+export const SPEED_CHECKS = [
+	'accesskeys',
+	'aria-hidden-body',
+	'aria-roles',
+	'button-name',
+	'bypass',
+	'definition-list',
+	'dlitem',
+	'document-title',
+	'duplicate-id-aria',
+	'frame-title',
+	'heading-order',
+	'html-has-lang',
+	'html-lang-valid',
+	'html-xml-lang-mismatch',
+	'image-alt',
+	'input-button-name',
+	'input-image-alt',
+	'label',
+	'landmark-one-main',
+	'link-name',
+	'list',
+	'listitem',
+	'meta-refresh',
+	'meta-viewport',
+	'object-alt',
+	'select-name',
+	'skip-link',
+	'tabindex',
+	'valid-lang',
+	'video-caption',
+	'is-on-https',
+	'redirects-http',
+	'doctype',
+	'charset',
+	'paste-preventing-inputs',
+	'is-crawlable',
+	'meta-description',
+	'http-status-code',
+	'link-text',
+	'crawlable-anchors',
+	'robots-txt',
+	'hreflang',
+	'canonical'
+] as const;
+
+export type SpeedCheckId = (typeof SPEED_CHECKS)[number];
+
+/** Résultat d'un contrôle applicable à la page ; un contrôle sans objet n'est pas enregistré. */
+export type SpeedCheck = { id: SpeedCheckId; passed: boolean; resources: SpeedIssueResource[] };
+
+/** Catégories notées à partir du HTML de la page. */
+export const SPEED_HTML_CATEGORIES = ['accessibility', 'best-practices', 'seo'] as const;
+
+export type SpeedHtmlCategory = (typeof SPEED_HTML_CATEGORIES)[number];
+
+/** Note maison d'une catégorie et ce qu'elle couvre de Lighthouse. */
+export type SpeedHtmlScore = {
+	/** Note sur 100 ; `null` si aucun contrôle de la catégorie ne s'applique. */
+	score: number | null;
+	/** Contrôles de LightFrame appliqués à la page, et audits notés de Lighthouse dans la catégorie. */
+	checked: number;
+	lighthouseAudits: number;
+	failed: SpeedCheckId[];
+};
+
 /** Diagnostic maison d'une page : lu dans son HTML rendu, sans navigateur ni service tiers. */
 export type SpeedScan = {
 	path: string;
@@ -162,7 +233,40 @@ export type SpeedScan = {
 	scripts: number;
 	stylesheets: number;
 	issues: SpeedIssue[];
+	/** Contrôles Accessibilité, Bonnes pratiques et SEO ; `null` pour un diagnostic fait avant eux. */
+	checks: SpeedCheck[] | null;
+	/** Ce que l'audit SEO du site garde de la page ; `null` pour un diagnostic fait avant lui. */
+	seo: PageSeoScan | null;
 };
+
+/** Diagnostic d'une page tel que l'écran le reçoit : avec ses notes maison calculées. */
+export type SpeedScanView = SpeedScan & { scores: Record<SpeedHtmlCategory, SpeedHtmlScore> | null };
+
+/** Mesures des vrais visiteurs reprises dans la note Performance maison. */
+export const SPEED_FIELD_METRICS = ['fcp', 'lcp', 'cls', 'inp'] as const;
+
+export type SpeedFieldMetric = (typeof SPEED_FIELD_METRICS)[number];
+
+/**
+ * Note Performance calculée par LightFrame à partir des vrais visiteurs d'un appareil : 75e centile
+ * de chaque mesure sur la période, noté avec les courbes publiques de Lighthouse.
+ */
+export type SpeedFieldScore = {
+	/** Note sur 100 ; `null` tant que les visites mesurées sont trop peu nombreuses. */
+	score: number | null;
+	/** Visites qui ont remonté un LCP, et le minimum demandé pour noter. */
+	samples: number;
+	required: number;
+	/** 75e centile et note sur 100 de chaque mesure disponible. */
+	metrics: Partial<Record<SpeedFieldMetric, { p75: number; score: number }>>;
+	/** Temps de réponse du serveur (75e centile), affiché sans compter dans la note, comme dans Lighthouse. */
+	ttfb: number | null;
+	/** Mesures qui manquent et dont le poids est retiré du calcul. */
+	missing: SpeedFieldMetric[];
+};
+
+/** Notes Performance des vrais visiteurs, par appareil, pour le site entier ou une page. */
+export type SpeedFieldScores = Record<SpeedStrategy, SpeedFieldScore>;
 
 /** Une page du site dans la vue d'ensemble : diagnostic maison et dernière mesure de Google. */
 export type SpeedSitePage = {
@@ -170,7 +274,9 @@ export type SpeedSitePage = {
 	label: string;
 	/** Page du site, ou fiche d'une extension (œuvre de la galerie). */
 	kind: 'page' | 'artwork';
-	scan: SpeedScan | null;
+	scan: SpeedScanView | null;
+	/** Note Performance des vrais visiteurs de la page, par appareil. */
+	field: SpeedFieldScores;
 	/** Nombre de ressources en défaut au diagnostic maison ; `null` si la page n'a pas été analysée. */
 	issues: number | null;
 	/** Dernière mesure de Google par appareil ; vide si la page n'a jamais été mesurée. */
@@ -249,3 +355,41 @@ export type SpeedComparison = {
 
 /** Ce qu'on peut placer d'un côté d'une comparaison : la dernière mesure d'une adresse, ou un instantané épinglé. */
 export type SpeedCompareOption = { key: string; label: string; kind: 'page' | 'external' | 'snapshot' };
+
+/** Comparaisons partagées dans le bucket, hors du dossier des médias : la route /r2 ne les sert pas. */
+export const SPEED_SHARE_PREFIX = 'speed-shares/';
+/** Durée de vie d'un lien : assez pour un échange avec un client, pas assez pour être oublié ouvert. */
+export const SPEED_SHARE_DAYS = 30;
+
+/** Une image du film prête à l'affichage ; `final` : la capture de fin, sans heure dans le rapport. */
+export type SpeedClip = { ms: number; data: string; final: boolean };
+
+export function speedClips(film: SpeedFilm): SpeedClip[] {
+	const frames = film.frames.map((frame) => ({ ms: frame.ms, data: frame.data, final: false }));
+	return film.final ? [...frames, { ms: frames.at(-1)?.ms ?? 0, data: film.final, final: true }] : frames;
+}
+
+/** Ce qu'on montre d'une mesure dans une comparaison : rien qui ne soit déjà public sur la page mesurée. */
+export type SpeedShareSide = {
+	label: string;
+	measuredAt: string;
+	lighthouseVersion: string | null;
+	runs: number;
+	scores: Record<SpeedCategory, number | null>;
+};
+
+export type SpeedShareDevice = {
+	a: SpeedShareSide;
+	b: SpeedShareSide;
+	comparison: SpeedComparison;
+	films: { a: SpeedClip[]; b: SpeedClip[] } | null;
+};
+
+/** Copie figée d'une comparaison, telle que la page publique la lit. */
+export type SpeedSharePayload = {
+	createdAt: string;
+	devices: Partial<Record<SpeedStrategy, SpeedShareDevice>>;
+};
+
+/** Un lien partagé encore valable, vu de l'administration : le jeton n'y figure jamais. */
+export type SpeedShareSummary = { id: string; aLabel: string; bLabel: string; createdAt: string; expiresAt: string };

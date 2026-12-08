@@ -1,54 +1,49 @@
 /**
- * LIGHTFRAME — Extensions intégrées.
+ * LIGHTFRAME — Registre des extensions intégrées.
  *
  * Le menu, le tableau de bord et le constructeur sont les mêmes pour tous les sites.
- * Ce qui relève d'un métier (galerie d'art…) vit dans une extension, activée site par site
- * (colonne `sites.extensions`, migration 0013). Désactiver une extension masque ses écrans,
- * ses widgets et ses pages publiques ; ses données restent en base.
+ * Ce qui relève d'un métier (galerie d'art, boutique, statistiques d'app…) vit dans une extension
+ * isolée sous `src/lib/extensions/<id>/` et s'active site par site (`sites.extensions`).
+ *
+ * Pour ajouter une nouvelle extension : créer `src/lib/extensions/<id>/` (`manifest.ts`, `admin.ts`,
+ * `server.ts`, `admin/layout-guard.ts`, `index.ts`) puis l'enregistrer ici, dans `admin.ts` et `server.ts`.
  */
+import type { ExtensionMeta } from './manifest.js';
+import { galleryManifest } from './gallery/manifest.js';
+import { shopManifest } from './shop/manifest.js';
+import { appstatsManifest } from './appstats/manifest.js';
 
-import { m } from '#lib/paraglide/messages.js';
-
-export const EXTENSION_IDS = ['gallery', 'shop'] as const;
+export const EXTENSION_IDS = ['gallery', 'shop', 'appstats'] as const;
 export type ExtensionId = (typeof EXTENSION_IDS)[number];
 
-export interface ExtensionDefinition {
-	id: ExtensionId;
-	name: string;
-	description: string;
-	/** Composants du constructeur propres à l'extension. */
-	components: readonly string[];
-	/** Modèles de page propres à l'extension. */
-	templates: readonly string[];
-}
+export type ExtensionDefinition = ExtensionMeta<ExtensionId>;
 
 export const EXTENSIONS: readonly ExtensionDefinition[] = [
-	{
-		id: 'gallery',
-		get name() {
-			return m.ext_gallery_name();
-		},
-		get description() {
-			return m.ext_gallery_description();
-		},
-		components: ['ArtworkGrid', 'ArtistIndex', 'ExhibitionTimeline', 'CatalogueArtist', 'CatalogueArtwork'],
-		templates: ['gallery']
-	},
-	{
-		id: 'shop',
-		get name() {
-			return m.ext_shop_name();
-		},
-		get description() {
-			return m.ext_shop_description();
-		},
-		components: [],
-		templates: []
-	}
+	galleryManifest,
+	shopManifest,
+	appstatsManifest
 ];
 
 export function isExtensionId(value: unknown): value is ExtensionId {
 	return typeof value === 'string' && (EXTENSION_IDS as readonly string[]).includes(value);
+}
+
+export function getExtensionManifest(id: ExtensionId): ExtensionDefinition {
+	const found = EXTENSIONS.find((entry) => entry.id === id);
+	if (!found) throw new Error(`Unknown extension: ${id}`);
+	return found;
+}
+
+/** Returns the active built-in extension owning `relPath` (relative to the site admin base path), or `null`. */
+export function extensionForAdminPath(active: readonly ExtensionId[], relPath: string): ExtensionId | null {
+	if (!relPath || relPath === '/') return null;
+	for (const id of active) {
+		const prefixes = getExtensionManifest(id).adminPaths ?? [];
+		for (const prefix of prefixes) {
+			if (relPath === prefix || relPath.startsWith(`${prefix}/`)) return id;
+		}
+	}
+	return null;
 }
 
 /**

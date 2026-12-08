@@ -4,16 +4,22 @@
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { afterSignInPath } from '#lib/utils/after-sign-in.js';
   import { page } from '$app/state';
   import { Loader2, ShieldCheck, Mail, KeyRound } from '#lib/components/icons.js';
   import { oauthPending, twoFactor } from '#lib/auth-client.js';
   import { m } from '#lib/paraglide/messages.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
+  import { TRUST_DEVICE_DAYS } from '#lib/utils/session-timeout.js';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
 
   type Mode = 'totp' | 'otp' | 'backup';
 
   let mode = $state<Mode>('totp');
   let code = $state('');
+  let trustDevice = $state(false);
   let loading = $state(false);
   let sending = $state(false);
   let otpSent = $state(false);
@@ -21,6 +27,7 @@
   let infoMessage = $state('');
 
   function switchMode(next: Mode) {
+    if (next === 'otp' && !data.emailConfigured) return;
     mode = next;
     code = '';
     errorMessage = '';
@@ -35,12 +42,12 @@
     try {
       const { error } = await twoFactor.sendOtp();
       if (error) {
-        errorMessage = error.status === 429 ? m.auth_err_rate_limited() : m.auth_code_send_failed();
+        errorMessage = error.status === 429 ? m.auth_err_rate_limited() : authErrorText(error);
         return;
       }
       otpSent = true;
       infoMessage = m.auth_code_sent();
-    } catch (err) {
+    } catch {
       errorMessage = m.auth_code_send_failed();
     } finally {
       sending = false;
@@ -55,9 +62,9 @@
     try {
       const res =
         mode === 'totp'
-          ? await twoFactor.verifyTotp({ code: value, trustDevice: true })
+          ? await twoFactor.verifyTotp({ code: value, trustDevice })
           : mode === 'otp'
-            ? await twoFactor.verifyOtp({ code: value, trustDevice: true })
+            ? await twoFactor.verifyOtp({ code: value, trustDevice })
             : await twoFactor.verifyBackupCode({ code: value });
       if (res.error) {
         errorMessage = authErrorText(res.error);
@@ -65,7 +72,7 @@
       }
       // Un assistant IA attend : Better Auth mène lui-même à la page d'autorisation.
       if (oauthPending(page.url.searchParams)) return;
-      await goto('/app');
+      await goto(afterSignInPath(page.url.searchParams));
     } catch (err) {
       errorMessage = m.auth_err_generic();
     } finally {
@@ -112,6 +119,12 @@
         disabled={loading}
       />
     </div>
+    {#if mode !== 'backup'}
+      <label class="remember">
+        <input type="checkbox" bind:checked={trustDevice} disabled={loading} />
+        <span>{m.auth_verify_trust_device({ days: TRUST_DEVICE_DAYS })}</span>
+      </label>
+    {/if}
     <button type="submit" class="btn-primary" disabled={loading || !code.trim()}>
       {#if loading}<Loader2 class="spin" size={20} /> {m.auth_verifying()}{:else}{m.auth_verify()}{/if}
     </button>
@@ -120,9 +133,12 @@
 
 <nav class="auth-links" aria-label={m.auth_methods_aria()}>
   {#if mode !== 'totp'}<button type="button" class="link" onclick={() => switchMode('totp')}><KeyRound size={14} /> {m.auth_method_app()}</button>{/if}
-  {#if mode !== 'otp'}<button type="button" class="link" onclick={() => switchMode('otp')}><Mail size={14} /> {m.auth_method_email()}</button>{/if}
+  {#if mode !== 'otp' && data.emailConfigured}<button type="button" class="link" onclick={() => switchMode('otp')}><Mail size={14} /> {m.auth_method_email()}</button>{/if}
   {#if mode !== 'backup'}<button type="button" class="link" onclick={() => switchMode('backup')}>{m.auth_backup_code()}</button>{/if}
 </nav>
+{#if !data.emailConfigured}
+  <p class="auth-footnote">{m.auth_verify_email_unavailable()}</p>
+{/if}
 
 <style>
   .lead-mark {
@@ -204,6 +220,26 @@
     letter-spacing: 0.15em;
     font-family: ui-monospace, monospace;
   }
+  .remember {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.875rem;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .remember input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .remember input[type='checkbox']:disabled {
+    cursor: not-allowed;
+  }
   .btn-primary {
     display: inline-flex;
     align-items: center;
@@ -254,6 +290,13 @@
   }
   .link:hover {
     text-decoration: underline;
+  }
+  .auth-footnote {
+    margin: 14px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    text-align: center;
   }
   :global(.spin) {
     animation: spin 0.8s linear infinite;

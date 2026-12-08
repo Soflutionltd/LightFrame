@@ -1,28 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { widgetDefinitions } from '#lib/utils/widgets.js';
 import { optionLabel, propLabel, widgetDescription, widgetName } from './widget-labels';
 
-/**
- * Le catalogue importe les composants Svelte, que cette suite ne compile pas :
- * il est lu comme texte, pour en tirer identifiants, propriétés et options.
- */
 function readCatalogue(): Array<{ id: string; props: Array<{ key: string; options: string[] }> }> {
-	const source = readFileSync(new URL('./widgets.ts', import.meta.url), 'utf8');
-	const list = source.slice(source.indexOf('export const widgetDefinitions'), source.indexOf('export function getWidgetDefinition'));
-	return list
-		.split(/\n {2}\{\n {4}id: '/)
-		.slice(1)
-		.map((chunk) => {
-			const schema = chunk.slice(chunk.indexOf('propsSchema: ['), chunk.includes('stylesSchema: [') ? chunk.indexOf('stylesSchema: [') : undefined);
-			const props = schema
-				.split(/key: '/)
-				.slice(1)
-				.map((part) => ({
-					key: part.slice(0, part.indexOf("'")),
-					options: [...part.matchAll(/value: '([^']+)'/g)].map((match) => match[1])
-				}));
-			return { id: chunk.slice(0, chunk.indexOf("'")), props };
-		});
+	return widgetDefinitions.map((widget) => ({
+		id: widget.id,
+		props: widget.propsSchema.map((prop) => ({
+			key: prop.key,
+			options: (prop.type === 'select' ? (prop.options ?? []).map((option) => option.value) : [])
+		}))
+	}));
 }
 
 describe('libellés du catalogue de widgets', () => {

@@ -13,13 +13,23 @@ export interface Peer {
 	color: number;
 	/** Bloc sélectionné, ou null. */
 	block: string | null;
+	/**
+	 * Blocs dont cette personne (ou cet assistant) a la main : elle seule en change les réglages.
+	 * Une personne en tient au plus un, celui qu'elle a sélectionné ; un assistant, ceux qu'il vient de modifier.
+	 */
+	holds: string[];
 }
 
 
 export type ClientMessage =
 	/** `seq` numérote les envois de cet onglet : la salle le renvoie pour accuser réception. */
 	| { type: 'edits'; seq: number; edits: EditOp[] }
-	| { type: 'presence'; block: string | null };
+	| { type: 'presence'; block: string | null }
+	/**
+	 * Prendre la main sur un bloc. `expected` : qui l'a, vu de cet onglet (`clientId`, ou null s'il
+	 * est libre). La salle refuse si ce n'est plus le cas : on ne prend pas la main à quelqu'un qu'on n'a pas vu.
+	 */
+	| { type: 'take'; block: string; expected: string | null };
 
 export type ServerMessage =
 	| {
@@ -42,7 +52,9 @@ export type ServerMessage =
 	| { type: 'published'; userId: string; by: string }
 	/** Un commentaire de la page a été ajouté, réglé ou effacé : la liste est à relire. */
 	| { type: 'comments' }
-	| { type: 'rejected'; seq: number; reason: 'too_large' | 'invalid' };
+	| { type: 'rejected'; seq: number; reason: 'too_large' | 'invalid' }
+	/** Des opérations du lot `seq` touchaient un bloc dont quelqu'un d'autre a la main : elles n'ont pas été appliquées. */
+	| { type: 'locked'; seq: number; block: string; by: string };
 
 /** Texte du battement de cœur : la salle y répond sans se réveiller. */
 export const PING = 'ping';

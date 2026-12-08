@@ -7,8 +7,9 @@
  * à la main n'est jamais retraduit ; si son original change, il reste affiché et passe « à relire ».
  */
 import type { D1Like } from '#lib/db/d1-adapter.js';
+import { markedPieces } from '#lib/content-i18n/marks.js';
 import { isValidMarked, richSegments } from '#lib/content-i18n/rich.js';
-import { blockSegments, fieldSegments, isTranslatable, menuSegments, textHash, type MenuNode, type Segment } from '#lib/content-i18n/strings.js';
+import { blockSegments, fieldSegments, menuSegments, textHash, type MenuNode, type Segment } from '#lib/content-i18n/strings.js';
 import type { Block } from '#lib/types/widget.js';
 import { parseStoredRichDoc, plainToRichDoc } from '#lib/utils/rich-text.js';
 import { resolveSiteSettings, type SiteLanguage } from '#lib/utils/site-settings.js';
@@ -34,6 +35,11 @@ export interface EngineContext {
 	db: D1Like;
 	/** Moteur du site, ou null quand la traduction automatique est coupée ou impossible. */
 	provider(siteId: string): Promise<Provider | null>;
+	/**
+	 * Vrai quand le site traduit dans le navigateur de l'administrateur (Lingojet) : sa file attend
+	 * la page Traductions, le Worker n'y touche pas.
+	 */
+	inBrowser?(siteId: string): Promise<boolean>;
 	now(): Date;
 }
 
@@ -105,7 +111,7 @@ export async function loadSource(db: D1Like, owner: Omit<Owner, 'siteId'>): Prom
 	return { siteId: site.id, segments: fieldSegments({ tagline: settings.tagline, 'seo.title': seo.title, 'seo.description': seo.description }) };
 }
 
-async function siteLanguages(db: D1Like, siteId: string): Promise<{ main: SiteLanguage; others: SiteLanguage[]; excluded: Set<string> }> {
+export async function siteLanguages(db: D1Like, siteId: string): Promise<{ main: SiteLanguage; others: SiteLanguage[]; excluded: Set<string> }> {
 	const site = await db.prepare('SELECT settings FROM sites WHERE id = ?1').bind(siteId).first<{ settings: string }>();
 	const settings = resolveSiteSettings(json(site?.settings, {}));
 	const row = await db.prepare('SELECT excluded FROM translation_settings WHERE site_id = ?1').bind(siteId).first<{ excluded: string }>();
@@ -135,13 +141,8 @@ export function splitLong(text: string, max: number): string[] {
 	return parts;
 }
 
-/** Morceaux d'un texte à repères : le texte entre les repères, et les repères eux-mêmes. */
-function markedPieces(text: string): Array<{ text: string; translate: boolean }> {
-	return (text.match(/<\/?\d+>|<br\/>|[^<]+|</g) ?? []).map((piece) => ({ text: piece, translate: !/^<\/?\d+>$|^<br\/>$/.test(piece) && isTranslatable(piece) }));
-}
-
 /** Résultat plausible : non vide et d'une longueur proche de l'original. */
-function plausible(source: string, translated: string): boolean {
+export function plausible(source: string, translated: string): boolean {
 	const trimmed = translated.trim();
 	return trimmed.length > 0 && trimmed.length <= source.length * 4 + 40;
 }
@@ -156,7 +157,18 @@ class Translator {
 	private async spend(texts: string[]): Promise<void> {
 		if (Date.now() >= this.budget.deadline) throw new QuotaReached('deadline');
 		const period = this.provider.period(this.ctx.now());
-		const used = await usageOf(this.ctx.db, this.provider.scope, period);
+		const local = await usageOf(this.ctx.db, this.provider.scope, period);
+		let account = 0;
+		if (this.provider.accountUsage) {
+			try {
+				account = await this.provider.accountUsage(period);
+			} catch {
+				// Consommation du compte illisible : rien ne part avant de pouvoir la relire.
+				throw new QuotaReached(this.provider.id);
+			}
+		}
+		// La mesure du compte arrive avec du retard : le compteur de l'instance couvre ses propres envois récents.
+		const used = Math.max(local, account);
 		if (used + this.provider.estimate(texts) > this.provider.cap) throw new QuotaReached(this.provider.id);
 	}
 
@@ -230,7 +242,7 @@ class Translator {
 
 const GERMAN: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' };
 
-async function proposeSlug(ctx: EngineContext, owner: Owner & { type: 'page' | 'post' }, source: NonNullable<Source['slug']>, lang: string, title: string): Promise<void> {
+export async function proposeSlug(ctx: Pick<EngineContext, 'db' | 'now'>, owner: Owner & { type: 'page' | 'post' }, source: NonNullable<Source['slug']>, lang: string, title: string): Promise<void> {
 	if (source.isHomepage) return;
 	// En allemand, ä, ö, ü s'écrivent ae, oe, ue dans une adresse (« Über » donne « ueber »).
 	const spelled = lang === 'de' ? title.replace(/[äöüÄÖÜß]/g, (char) => GERMAN[char]) : title;
@@ -254,6 +266,11 @@ async function proposeSlug(ctx: EngineContext, owner: Owner & { type: 'page' | '
 		const current = (await readSlugs(ctx.db, owner.siteId, owner.type, lang)).get(owner.id);
 		if (current !== undefined) return;
 	}
+}
+
+/** Texte que la machine doit traduire : jamais traduit, ou traduit par elle avant que l'original change. */
+export function needsMachine(segment: Segment, found: { origin: 'machine' | 'human'; sourceHash: string } | undefined): boolean {
+	return !found || (found.origin === 'machine' && found.sourceHash !== textHash(segment.text));
 }
 
 export interface OwnerResult {
@@ -316,10 +333,7 @@ export async function translateOwner(ctx: EngineContext, entry: Pick<QueueEntry,
 	};
 	for (const lang of others) {
 		const existing = await readTranslations(ctx.db, owner, lang);
-		const todo = source.segments.filter((segment) => {
-			const found = existing.get(segment.key);
-			return !found || (found.origin === 'machine' && found.sourceHash !== textHash(segment.text));
-		});
+		const todo = source.segments.filter((segment) => needsMachine(segment, existing.get(segment.key)));
 		// Textes simples par lots (un appel pour plusieurs textes), textes à repères un par un.
 		for (const batch of batchesOf(todo.filter((segment) => segment.format === 'plain'), provider.maxBatch)) {
 			const values = await translator.plainMany(batch.map((segment) => segment.text), main, lang);
@@ -338,7 +352,7 @@ export async function translateOwner(ctx: EngineContext, entry: Pick<QueueEntry,
 	return { done: true, translated, rejected };
 }
 
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
 
 export interface QueueReport {
 	processed: number;
@@ -364,6 +378,10 @@ export async function runQueue(ctx: EngineContext, budget: EngineBudget, siteId?
 		// Après plusieurs échecs, le contenu reste en file, visible dans l'administration, sans
 		// consommer l'offre gratuite chaque heure ; une nouvelle publication le remet à zéro.
 		if (entry.attempts >= MAX_ATTEMPTS) {
+			report.waiting += 1;
+			continue;
+		}
+		if (await ctx.inBrowser?.(entry.siteId).catch(() => false)) {
 			report.waiting += 1;
 			continue;
 		}

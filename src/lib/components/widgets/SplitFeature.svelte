@@ -61,15 +61,15 @@
 			{/if}
 		</div>
 		{#if caption}
-			<figcaption class="sf-caption">{caption}</figcaption>
+			<figcaption class="sf-caption" data-lf-text="caption">{caption}</figcaption>
 		{/if}
 	</figure>
 
 	<div class="sf-body">
 		{#if label}
-			<p class="sf-label">{label}</p>
+			<p class="sf-label" data-lf-text="label">{label}</p>
 		{/if}
-		<h2 class="sf-title">{title}</h2>
+		<h2 class="sf-title" data-lf-text="title">{title}</h2>
 		{#each paragraphs as paragraph, i (i)}
 			<p class="sf-text">{paragraph}</p>
 		{/each}
@@ -80,7 +80,7 @@
 				target={isExternal ? '_blank' : undefined}
 				rel={isExternal ? 'noopener noreferrer' : undefined}
 			>
-				<span>{ctaText}</span>
+				<span data-lf-text="ctaText">{ctaText}</span>
 				<span class="sf-arrow" aria-hidden="true">→</span>
 			</a>
 		{/if}

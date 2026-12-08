@@ -4,8 +4,8 @@
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { decryptSecret, encryptSecret } from '#lib/server/backup/secret.js';
 
-export type ProviderChoice = 'auto' | 'workers-ai' | 'google' | 'mymemory' | 'off';
-export const PROVIDER_CHOICES: readonly ProviderChoice[] = ['auto', 'workers-ai', 'google', 'mymemory', 'off'];
+export type ProviderChoice = 'auto' | 'workers-ai' | 'google' | 'mymemory' | 'lingojet' | 'off';
+export const PROVIDER_CHOICES: readonly ProviderChoice[] = ['auto', 'workers-ai', 'google', 'mymemory', 'lingojet', 'off'];
 const SECRET_PURPOSE = 'google-translate-key';
 
 export interface TranslationSettings {
@@ -17,12 +17,15 @@ export interface TranslationSettings {
 	excluded: string[];
 }
 
-type Row = { provider: ProviderChoice; google_key: string; mymemory_email: string; excluded: string };
+/** Moteurs exécutés dans le navigateur : rangés dans `browser_engine`, `provider` valant alors 'off' (migration 0047). */
+const BROWSER_CHOICES: readonly ProviderChoice[] = ['lingojet'];
+
+type Row = { provider: Exclude<ProviderChoice, 'lingojet'>; browser_engine: string; google_key: string; mymemory_email: string; excluded: string };
 
 export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = { provider: 'auto', hasGoogleKey: false, myMemoryEmail: '', excluded: [] };
 
 async function readRow(db: D1Like, siteId: string): Promise<Row | null> {
-	return db.prepare('SELECT provider, google_key, mymemory_email, excluded FROM translation_settings WHERE site_id = ?1').bind(siteId).first<Row>();
+	return db.prepare('SELECT provider, browser_engine, google_key, mymemory_email, excluded FROM translation_settings WHERE site_id = ?1').bind(siteId).first<Row>();
 }
 
 function parseExcluded(raw: string): string[] {
@@ -37,7 +40,8 @@ function parseExcluded(raw: string): string[] {
 export async function getTranslationSettings(db: D1Like, siteId: string): Promise<TranslationSettings> {
 	const row = await readRow(db, siteId);
 	if (!row) return DEFAULT_TRANSLATION_SETTINGS;
-	return { provider: row.provider, hasGoogleKey: row.google_key !== '', myMemoryEmail: row.mymemory_email, excluded: parseExcluded(row.excluded) };
+	const provider = (BROWSER_CHOICES as readonly string[]).includes(row.browser_engine) ? (row.browser_engine as ProviderChoice) : row.provider;
+	return { provider, hasGoogleKey: row.google_key !== '', myMemoryEmail: row.mymemory_email, excluded: parseExcluded(row.excluded) };
 }
 
 export class TranslationSettingsError extends Error {
@@ -70,14 +74,16 @@ export async function saveTranslationSettings(db: D1Like, siteId: string, input:
 	}
 	if (input.provider === 'google' && !key) throw new TranslationSettingsError('google_key');
 	const excluded = [...new Set(input.excluded)].filter((entry) => /^(page|post):[\w-]+$/.test(entry));
+	const inBrowser = (BROWSER_CHOICES as readonly string[]).includes(input.provider);
 	await db
 		.prepare(
-			`INSERT INTO translation_settings (site_id, provider, google_key, mymemory_email, excluded, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-			ON CONFLICT (site_id) DO UPDATE SET provider = excluded.provider, google_key = excluded.google_key,
-				mymemory_email = excluded.mymemory_email, excluded = excluded.excluded, updated_at = excluded.updated_at`
+			`INSERT INTO translation_settings (site_id, provider, browser_engine, google_key, mymemory_email, excluded, updated_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+			ON CONFLICT (site_id) DO UPDATE SET provider = excluded.provider, browser_engine = excluded.browser_engine,
+				google_key = excluded.google_key, mymemory_email = excluded.mymemory_email, excluded = excluded.excluded,
+				updated_at = excluded.updated_at`
 		)
-		.bind(siteId, input.provider, key, email, JSON.stringify(excluded), new Date().toISOString())
+		.bind(siteId, inBrowser ? 'off' : input.provider, inBrowser ? input.provider : '', key, email, JSON.stringify(excluded), new Date().toISOString())
 		.run();
 }
 

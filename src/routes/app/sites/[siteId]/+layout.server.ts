@@ -1,13 +1,15 @@
 import type { LayoutServerLoad } from './$types';
-import { getServerD1, hasD1 } from '#lib/db/server.js';
+import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
 import { readPreferences } from '#lib/server/user-preferences.js';
 import { DEFAULT_PREFERENCES } from '#lib/utils/user-preferences.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import { requireSiteAccess, type SiteRole } from '#lib/server/site-access.js';
 import { EXTENSION_IDS, type ExtensionId } from '#lib/extensions/index.js';
+import type { LinkedScreen } from '#lib/extensions/linked-screens.js';
+import { trashedBuiltInExtensions } from '#lib/server/site-extensions.js';
+import type { SidebarCollection } from '#lib/utils/collections.js';
 import { getLocale } from '#lib/i18n.js';
 import { installedNotes } from '#lib/release-notes/index.js';
-import { installedVersion } from '#lib/server/updates.js';
+import { installedAt, installedVersion } from '#lib/server/updates.js';
 
 export const load: LayoutServerLoad = async ({ params, locals, parent }) => {
 	const parentData = await parent();
@@ -18,14 +20,30 @@ export const load: LayoutServerLoad = async ({ params, locals, parent }) => {
 	let siteStaging = false;
 	// Mode démo (sans base) : toutes les extensions, pour montrer l'ensemble du produit.
 	let extensions: ExtensionId[] = [...EXTENSION_IDS];
+	let trashedExtensions: ExtensionId[] = [];
+	/** Extensions actives sans sous-menu dans la barre latérale (réglage de la page Extensions). */
+	let sidebarHiddenExtensions: ExtensionId[] = [];
+	let linkedScreens: LinkedScreen[] = [];
+	let sidebarCollections: SidebarCollection[] = [];
 
-	if (hasD1() || isSupabaseConfigured) {
+	if (hasD1()) {
 		const { site, role } = await requireSiteAccess({ locals }, params.siteId, 'author');
 		siteName = site.name;
 		siteSlug = site.slug;
 		siteRole = role;
 		siteStaging = site.seo_defaults?.noindex === true;
 		extensions = site.extensions;
+		trashedExtensions = trashedBuiltInExtensions(site);
+		sidebarHiddenExtensions = site.sidebar_hidden_extensions;
+		linkedScreens = site.linked_screens;
+		try {
+			const cols = await getServerDb().getCollections(params.siteId);
+			sidebarCollections = cols
+				.filter((col) => col.in_sidebar)
+				.map((col) => ({ id: col.id, name: col.name, slug: col.slug }));
+		} catch {
+			sidebarCollections = [];
+		}
 	}
 
 	// Préférences du compte : menu personnalisé, optimisation des images.
@@ -35,6 +53,7 @@ export const load: LayoutServerLoad = async ({ params, locals, parent }) => {
 
 	// Nouveautés des versions installées ; la fenêtre s'ouvre seule une fois par compte après une mise à jour.
 	const installed = installedVersion();
+	const installedDate = await installedAt();
 	const releaseNotes = installedNotes(installed, getLocale());
 	const whatsNewUnseen =
 		Boolean(db) && typeof userId === 'string' && releaseNotes[0]?.version === installed && preferences.whatsNewSeen !== installed;
@@ -42,6 +61,7 @@ export const load: LayoutServerLoad = async ({ params, locals, parent }) => {
 	return {
 		preferences,
 		installedVersion: installed,
+		installedAt: installedDate,
 		releaseNotes,
 		whatsNewUnseen,
 		siteName,
@@ -49,6 +69,10 @@ export const load: LayoutServerLoad = async ({ params, locals, parent }) => {
 		siteRole,
 		siteStaging,
 		extensions,
+		trashedExtensions,
+		sidebarHiddenExtensions,
+		linkedScreens,
+		sidebarCollections,
 		monoSite: Boolean(parentData.monoSite)
 	};
 };

@@ -14,6 +14,7 @@ import { requireSiteAccess } from '#lib/server/site-access.js';
 import { requireExtension } from '#lib/server/extensions.js';
 import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { publicArtworkPath } from '#lib/db/redirects.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 /** Refuse une œuvre appartenant à un autre site (l'id seul ne suffit pas à autoriser). */
 async function assertOwned(
@@ -73,10 +74,11 @@ export const PATCH: RequestHandler = async ({ params, request, locals, url }) =>
 };
 
 export const DELETE: RequestHandler = async ({ params, locals, url }) => {
-	const { site } = await requireSiteAccess({ locals }, params.siteId, 'editor');
+	const { site, userId } = await requireSiteAccess({ locals }, params.siteId, 'editor');
 	requireExtension(site, 'gallery');
 	if (!hasD1()) throw error(503, m.common_no_db());
 	const artwork = await assertOwned(params.siteId, params.artworkId);
+	await checkpointBefore(params.siteId, 'delete', userId);
 
 	await getServerDb().deleteArtwork(params.artworkId);
 	notifyIndexNow(params.siteId, url.origin, [publicArtworkPath(artwork)]);

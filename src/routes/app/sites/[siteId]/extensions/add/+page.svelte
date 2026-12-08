@@ -6,8 +6,9 @@
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import { AppTopbar } from '#lib/components/app/index.js';
-  import { CircleAlert, Frame, ShoppingBag, Loader2, Puzzle, Search, Star } from '#lib/components/icons.js';
-  import { hasExtension, isExtensionId, type ExtensionId } from '#lib/extensions/index.js';
+  import { CircleAlert, Loader2, Puzzle, Search, Star } from '#lib/components/icons.js';
+  import { hasExtension, isExtensionId } from '#lib/extensions/index.js';
+  import { extensionHome, extensionIcon } from '#lib/extensions/admin.js';
   import { m } from '#lib/paraglide/messages.js';
   import type { ActionData, PageData } from './$types';
 
@@ -17,12 +18,11 @@
   type Entry = PageData['catalog'][number];
 
   let siteId = $derived(page.params.siteId ?? '');
+  let basePath = $derived(data.monoSite ? '/admin' : `/app/sites/${siteId}`);
   let tab = $state<Tab>('featured');
   let query = $state('');
   let pendingId = $state<string | null>(null);
   let activatedName = $state<string | null>(null);
-
-  const icons: Record<ExtensionId, typeof Frame> = { gallery: Frame, shop: ShoppingBag };
 
   let tabs = $derived([
     { id: 'featured' as const, label: m.extadd_tab_featured() },
@@ -115,7 +115,7 @@
       <ul class="cards">
         {#each visible as entry (entry.id)}
           {@const active = isActive(entry)}
-          {@const Icon = isExtensionId(entry.id) ? icons[entry.id] : Puzzle}
+          {@const Icon = isExtensionId(entry.id) ? extensionIcon(entry.id) : Puzzle}
           {@const favorite = data.favorites?.includes(entry.id) ?? false}
           <li class="card">
             <div class="card-main">
@@ -128,8 +128,17 @@
               <div class="card-action">
                 {#if !entry.known}
                   <span class="meta">{m.extadd_needs_newer()}</span>
-                {:else if active}
-                  <span class="badge">{m.extp_active()}</span>
+                {:else if active && isExtensionId(entry.id)}
+                  <div class="active-actions">
+                    <a
+                      class="btn-secondary"
+                      href="{basePath}{extensionHome(entry.id)}"
+                      aria-label={m.extp_open_aria({ name: entry.name })}
+                    >
+                      {m.extp_open()}
+                    </a>
+                    <span class="badge">{m.extp_active()}</span>
+                  </div>
                 {:else if data.canManage && data.writable}
                   <form
                     method="POST"
@@ -373,6 +382,31 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--color-success);
+  }
+
+  .active-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--color-text-muted);
   }
 
   .btn-primary {

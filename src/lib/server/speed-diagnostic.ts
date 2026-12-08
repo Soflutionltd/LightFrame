@@ -51,7 +51,7 @@ function relOf(attributes: Attributes): string[] {
  * Parcourt le HTML rendu d'une page et relève ses défauts. `pageUrl` sert à résoudre les adresses
  * relatives et à reconnaître les scripts tiers.
  */
-export function scanPageHtml(html: string, pageUrl: string): Omit<SpeedScan, 'path' | 'scannedAt'> {
+export function scanPageHtml(html: string, pageUrl: string): Omit<SpeedScan, 'path' | 'scannedAt' | 'checks' | 'seo'> {
 	const pageHost = new URL(pageUrl).hostname;
 	const found = new Map<SpeedRuleId, SpeedIssueResource[]>();
 	const blockingStyles: SpeedIssueResource[] = [];

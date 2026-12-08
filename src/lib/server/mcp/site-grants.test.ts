@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { memoryD1 } from '../../../test/memory-d1';
-import { grantSite, hasSiteGrant, listGrantedSiteIds, listSiteGrants, revokeAllSites, revokeMemberSites, revokeSite, setGrantedSites } from './site-grants';
+import { grantSite, hasSiteGrant, listAssistantActivity, listGrantedSiteIds, listSiteGrants, noteAssistantActivity, revokeAllSites, revokeMemberSites, revokeSite, setGrantedSites } from './site-grants';
 
 const CLAUDE = { userId: 'agence', clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata' };
 const CURSOR = { userId: 'agence', clientId: 'cursor-client' };
 const CLIENT = { userId: 'client', clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata' };
 
-const fresh = () => memoryD1(['0036_assistant_site_grants.sql']);
+const fresh = () => memoryD1(['0036_assistant_site_grants.sql', '0050_site_presence.sql']);
 
 describe('sites ouverts aux assistants', () => {
 	it('un assistant connecté ne voit aucun site tant qu’on ne lui en ouvre pas', async () => {
@@ -59,5 +59,28 @@ describe('sites ouverts aux assistants', () => {
 		await revokeMemberSites(db, 'villart', 'agence');
 		expect(await listGrantedSiteIds(db, CLAUDE)).toEqual(['atelier']);
 		expect(await hasSiteGrant(db, CLIENT, 'villart')).toBe(true);
+	});
+});
+
+describe('activité des assistants', () => {
+	const NOW = new Date('2026-12-04T10:00:00.000Z');
+	const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+	it('note l’activité au plus une fois par minute, sauf si l’action ou la page change', async () => {
+		const db = fresh();
+		await grantSite(db, CLAUDE, 'villart', 'agence');
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'edit', pageId: 'accueil' }, NOW)).toBe(true);
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'edit', pageId: 'accueil' }, at(30_000))).toBe(false);
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'edit', pageId: 'contact' }, at(31_000))).toBe(true);
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'publish', pageId: 'contact' }, at(32_000))).toBe(true);
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'publish', pageId: 'contact' }, at(93_000))).toBe(true);
+		expect(await listAssistantActivity(db, 'villart', NOW)).toEqual([{ ...CLAUDE, lastUsedAt: at(93_000).toISOString(), action: 'publish', pageId: 'contact' }]);
+		expect((await listSiteGrants(db, 'villart'))[0].lastUsedAt).toBe(at(93_000).toISOString());
+	});
+
+	it('ne note rien pour un site qui n’est pas ouvert à l’assistant', async () => {
+		const db = fresh();
+		expect(await noteAssistantActivity(db, CLAUDE, 'villart', { action: 'read', pageId: null }, NOW)).toBe(false);
+		expect(await listAssistantActivity(db, 'villart', at(-60_000))).toEqual([]);
 	});
 });

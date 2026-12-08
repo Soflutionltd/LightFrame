@@ -8,14 +8,7 @@
 	import { AppTopbar, DataTable } from '#lib/components/app/index.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { Plus, FileText, Edit, Trash2, Clock, Check, PenSquare, X } from '#lib/components/icons.js';
-	import {
-		getSitePosts,
-		createPost,
-		deletePost,
-		updatePost,
-		isSupabaseConfigured,
-		type Post
-	} from '#lib/supabase/index.js';
+	import type { Post } from '#lib/types/content.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { isScheduled } from '#lib/utils/publish-date.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -114,21 +107,8 @@
 			return;
 		}
 
-		if (!isSupabaseConfigured) {
-			loading = true;
-			posts = readDemoPosts(id);
-			loading = false;
-			return;
-		}
-
-		loading = true;
-		void getSitePosts(id)
-			.then((rows) => {
-				posts = rows;
-			})
-			.finally(() => {
-				loading = false;
-			});
+		posts = readDemoPosts(id);
+		loading = false;
 	});
 
 	function formatDate(iso: string | undefined) {
@@ -165,40 +145,25 @@
 			return;
 		}
 
-		if (!isSupabaseConfigured) {
-			const now = new Date().toISOString();
-			const newPost: Post = {
-				id: crypto.randomUUID(),
-				site_id: siteId,
-				title: m.common_untitled(),
-				slug: `untitled-${Date.now()}`,
-				content: '',
-				excerpt: '',
-				featured_image: '',
-				category: '',
-				tags: [],
-				status: 'draft',
-				created_at: now,
-				updated_at: now
-			};
-			const next = [newPost, ...posts];
-			posts = next;
-			writeDemoPosts(siteId, next);
-			await goto(`/app/sites/${siteId}/blog/${newPost.id}`);
-			return;
-		}
-
-		try {
-			const created = await createPost({
-				site_id: siteId,
-				title: m.common_untitled(),
-				slug: `untitled-${Date.now()}`,
-				status: 'draft'
-			});
-			await goto(`/app/sites/${siteId}/blog/${created.id}`);
-		} catch {
-			ui.error(m.blog_create_failed());
-		}
+		const now = new Date().toISOString();
+		const newPost: Post = {
+			id: crypto.randomUUID(),
+			site_id: siteId,
+			title: m.common_untitled(),
+			slug: `untitled-${Date.now()}`,
+			content: '',
+			excerpt: '',
+			featured_image: '',
+			category: '',
+			tags: [],
+			status: 'draft',
+			created_at: now,
+			updated_at: now
+		};
+		const next = [newPost, ...posts];
+		posts = next;
+		writeDemoPosts(siteId, next);
+		await goto(`/app/sites/${siteId}/blog/${newPost.id}`);
 	}
 
 	/** Retire de la liste les seuls articles réellement supprimés et renvoie leur nombre. */
@@ -213,22 +178,13 @@
 				)
 			);
 			deleted = ids.filter((_, i) => results[i]);
-		} else if (!isSupabaseConfigured) {
-			deleted = ids;
 		} else {
-			const results = await Promise.all(
-				ids.map((id) =>
-					deletePost(id)
-						.then(() => true)
-						.catch(() => false)
-				)
-			);
-			deleted = ids.filter((_, i) => results[i]);
+			deleted = ids;
 		}
 
 		const next = posts.filter((p) => !deleted.includes(p.id));
 		posts = next;
-		if (!useServerApi && !isSupabaseConfigured) writeDemoPosts(siteId, next);
+		if (!useServerApi) writeDemoPosts(siteId, next);
 		if (deleted.length < ids.length) ui.error(m.blog_delete_failed());
 		return deleted.length;
 	}
@@ -270,11 +226,9 @@
 					body: JSON.stringify(patch)
 				});
 				if (!res.ok) throw new Error();
-			} else if (isSupabaseConfigured) {
-				await updatePost(p.id, patch);
 			}
 			posts = posts.map((x) => (x.id === p.id ? { ...x, ...patch, updated_at: new Date().toISOString() } : x));
-			if (!useServerApi && !isSupabaseConfigured) writeDemoPosts(siteId, posts);
+			if (!useServerApi) writeDemoPosts(siteId, posts);
 			quickEditId = null;
 			ui.success(m.blog_updated());
 		} catch {

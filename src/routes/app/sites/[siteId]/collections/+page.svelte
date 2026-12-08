@@ -3,18 +3,9 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { invalidateAll } from '$app/navigation';
   import { AppTopbar } from '#lib/components/app/index.js';
-  import { isSupabaseConfigured } from '#lib/supabase/index.js';
-  import {
-    getSiteCollections,
-    createCollection,
-    updateCollection,
-    deleteCollection,
-    getCollectionItems,
-    type Collection,
-    type CollectionField,
-    type CollectionItem
-  } from '#lib/supabase/collections.js';
+  import type { Collection, CollectionField, CollectionItem } from '#lib/types/content.js';
   import {
     Plus,
     Layers,
@@ -156,6 +147,10 @@
   let itemsPanelId = $state<string | null>(null);
   let itemsList = $state<CollectionItem[]>([]);
   let itemsLoading = $state(false);
+  let newItemValues = $state<Record<string, string | boolean>>({});
+  let savingItem = $state(false);
+  let activeCollection = $derived(collections.find((c) => c.id === itemsPanelId) ?? null);
+  let urlCollectionSlug = $derived(page.url.searchParams.get('collection')?.trim() ?? '');
 
   async function refreshCollections() {
     if (!siteId) return;
@@ -175,16 +170,7 @@
             return { ...c, itemCount: items.length };
           })
         );
-        return;
       }
-      if (!isSupabaseConfigured) return;
-      const raw = await getSiteCollections(siteId);
-      collections = await Promise.all(
-        raw.map(async (c) => ({
-          ...c,
-          itemCount: (await getCollectionItems(c.id)).length
-        }))
-      );
     } catch {
       loadError = m.coll_load_failed();
     } finally {
@@ -205,13 +191,9 @@
       void refreshCollections();
       return;
     }
-    if (!isSupabaseConfigured) {
-      collections = demoCollections(id);
-      loading = false;
-      loadError = '';
-      return;
-    }
-    void refreshCollections();
+    collections = demoCollections(id);
+    loading = false;
+    loadError = '';
   });
 
   $effect(() => {
@@ -220,8 +202,17 @@
     }
   });
 
-  async function openItemsPanel(collectionId: string) {
-    itemsPanelId = itemsPanelId === collectionId ? null : collectionId;
+  $effect(() => {
+    if (!urlCollectionSlug || collections.length === 0) return;
+    const match = collections.find((c) => c.slug === urlCollectionSlug);
+    if (match && itemsPanelId !== match.id) {
+      void openItemsPanel(match.id, true);
+    }
+  });
+
+  async function openItemsPanel(collectionId: string, forceOpen = false) {
+    itemsPanelId = !forceOpen && itemsPanelId === collectionId ? null : collectionId;
+    newItemValues = {};
     if (!itemsPanelId) {
       itemsList = [];
       return;
@@ -239,18 +230,95 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      itemsList = demoItemsForCollection(collectionId);
+    itemsList = demoItemsForCollection(collectionId);
+  }
+
+  async function toggleSidebarPin(c: CollectionRow) {
+    const next = !c.in_sidebar;
+    if (useServerApi) {
+      try {
+        const res = await fetch(`/api/sites/${siteId}/collections/${c.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ in_sidebar: next })
+        });
+        if (!res.ok) throw new Error();
+        collections = collections.map((row) => (row.id === c.id ? { ...row, in_sidebar: next } : row));
+        await invalidateAll();
+      } catch {
+        loadError = m.coll_fields_failed();
+      }
       return;
     }
-    itemsLoading = true;
-    try {
-      itemsList = await getCollectionItems(collectionId);
-    } catch {
-      itemsList = [];
-    } finally {
-      itemsLoading = false;
+    collections = collections.map((row) => (row.id === c.id ? { ...row, in_sidebar: next } : row));
+  }
+
+  async function handleCreateItem(c: CollectionRow) {
+    const payload: Record<string, unknown> = {};
+    for (const field of c.fields) {
+      const raw = newItemValues[field.key];
+      if (field.type === 'boolean') payload[field.key] = Boolean(raw);
+      else if (field.type === 'number') payload[field.key] = raw === undefined || raw === '' ? null : Number(raw);
+      else payload[field.key] = typeof raw === 'string' ? raw : '';
     }
+    if (c.fields.length === 0) {
+      payload.title = typeof newItemValues.title === 'string' ? newItemValues.title : '';
+    }
+    if (useServerApi) {
+      savingItem = true;
+      try {
+        const res = await fetch(`/api/sites/${siteId}/collections/${c.id}/items`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: payload, status: 'published' })
+        });
+        if (!res.ok) throw new Error();
+        const created = (await res.json()) as CollectionItem;
+        itemsList = [created, ...itemsList];
+        collections = collections.map((row) => (row.id === c.id ? { ...row, itemCount: row.itemCount + 1 } : row));
+        newItemValues = {};
+      } catch {
+        loadError = m.coll_item_save_failed();
+      } finally {
+        savingItem = false;
+      }
+      return;
+    }
+    const now = new Date().toISOString();
+    itemsList = [{ id: crypto.randomUUID(), collection_id: c.id, data: payload, status: 'published', created_at: now, updated_at: now }, ...itemsList];
+    newItemValues = {};
+  }
+
+  async function toggleItemStatus(c: CollectionRow, item: CollectionItem) {
+    const nextStatus: CollectionItem['status'] = item.status === 'published' ? 'draft' : 'published';
+    if (useServerApi) {
+      try {
+        const res = await fetch(`/api/sites/${siteId}/collections/${c.id}/items/${item.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: item.data, status: nextStatus })
+        });
+        if (!res.ok) throw new Error();
+      } catch {
+        loadError = m.coll_item_save_failed();
+        return;
+      }
+    }
+    itemsList = itemsList.map((row) => (row.id === item.id ? { ...row, status: nextStatus } : row));
+  }
+
+  async function handleDeleteItem(c: CollectionRow, item: CollectionItem) {
+    if (useServerApi) {
+      try {
+        const res = await fetch(`/api/sites/${siteId}/collections/${c.id}/items/${item.id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error();
+      } catch {
+        loadError = m.coll_item_delete_failed();
+        return;
+      }
+    }
+    itemsList = itemsList.filter((row) => row.id !== item.id);
+    collections = collections.map((row) => (row.id === c.id ? { ...row, itemCount: Math.max(0, row.itemCount - 1) } : row));
   }
 
   function openFieldsEditor(c: CollectionRow) {
@@ -286,23 +354,10 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      collections = collections.map((c) =>
-        c.id === collectionId ? { ...c, fields: [...draftFields], updated_at: new Date().toISOString() } : c
-      );
-      closeFieldsEditor();
-      return;
-    }
-    savingFields = true;
-    try {
-      await updateCollection(collectionId, { fields: draftFields });
-      await refreshCollections();
-      closeFieldsEditor();
-    } catch {
-      loadError = m.coll_fields_failed();
-    } finally {
-      savingFields = false;
-    }
+    collections = collections.map((c) =>
+      c.id === collectionId ? { ...c, fields: [...draftFields], updated_at: new Date().toISOString() } : c
+    );
+    closeFieldsEditor();
   }
 
   function addDraftField() {
@@ -351,41 +406,25 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      const now = new Date().toISOString();
-      collections = [
-        ...collections,
-        {
-          id: crypto.randomUUID(),
-          site_id: siteId,
-          name,
-          slug,
-          description: '',
-          fields: [],
-          created_at: now,
-          updated_at: now,
-          itemCount: 0
-        }
-      ];
-      showNewForm = false;
-      newName = '';
-      newSlug = '';
-      slugTouched = false;
-      return;
-    }
-    savingNew = true;
-    try {
-      await createCollection(siteId, name, slug, []);
-      await refreshCollections();
-      showNewForm = false;
-      newName = '';
-      newSlug = '';
-      slugTouched = false;
-    } catch {
-      loadError = m.coll_create_failed();
-    } finally {
-      savingNew = false;
-    }
+    const now = new Date().toISOString();
+    collections = [
+      ...collections,
+      {
+        id: crypto.randomUUID(),
+        site_id: siteId,
+        name,
+        slug,
+        description: '',
+        fields: [],
+        created_at: now,
+        updated_at: now,
+        itemCount: 0
+      }
+    ];
+    showNewForm = false;
+    newName = '';
+    newSlug = '';
+    slugTouched = false;
   }
 
   async function handleDeleteCollection(c: CollectionRow) {
@@ -405,25 +444,11 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      collections = collections.filter((x) => x.id !== c.id);
-      if (editingFieldsId === c.id) closeFieldsEditor();
-      if (itemsPanelId === c.id) {
-        itemsPanelId = null;
-        itemsList = [];
-      }
-      return;
-    }
-    try {
-      await deleteCollection(c.id);
-      await refreshCollections();
-      if (editingFieldsId === c.id) closeFieldsEditor();
-      if (itemsPanelId === c.id) {
-        itemsPanelId = null;
-        itemsList = [];
-      }
-    } catch {
-      loadError = m.coll_delete_failed();
+    collections = collections.filter((x) => x.id !== c.id);
+    if (editingFieldsId === c.id) closeFieldsEditor();
+    if (itemsPanelId === c.id) {
+      itemsPanelId = null;
+      itemsList = [];
     }
   }
 </script>
@@ -544,6 +569,16 @@
               <List size={16} />
               {m.coll_view_items()}
             </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              class:btn-primary={Boolean(c.in_sidebar)}
+              class:btn-secondary={!c.in_sidebar}
+              aria-pressed={Boolean(c.in_sidebar)}
+              onclick={() => toggleSidebarPin(c)}
+            >
+              {c.in_sidebar ? m.coll_pinned_sidebar() : m.coll_pin_sidebar()}
+            </button>
             <button type="button" class="btn btn-danger btn-sm" onclick={() => handleDeleteCollection(c)}>
               <Trash2 size={16} />
               {m.common_delete()}
@@ -619,12 +654,72 @@
     {/if}
   {/if}
 
-  {#if itemsPanelId}
+  {#if itemsPanelId && activeCollection}
     <section class="card items-panel">
       <div class="editor-head">
-        <h2 class="card-title">{m.coll_items()}</h2>
+        <h2 class="card-title">{activeCollection.name} · {m.coll_items()}</h2>
         <button type="button" class="btn btn-ghost btn-sm" onclick={() => openItemsPanel(itemsPanelId!)}>{m.common_close()}</button>
       </div>
+
+      <form
+        class="item-create-form"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void handleCreateItem(activeCollection);
+        }}
+      >
+        <div class="form-grid">
+          {#if activeCollection.fields.length === 0}
+            <div class="form-group">
+              <label class="form-label" for="new-item-title">{m.common_title()}</label>
+              <input
+                id="new-item-title"
+                class="form-input"
+                type="text"
+                value={typeof newItemValues.title === 'string' ? newItemValues.title : ''}
+                oninput={(e) => (newItemValues = { ...newItemValues, title: e.currentTarget.value })}
+              />
+            </div>
+          {:else}
+            {#each activeCollection.fields as field (field.key)}
+              <div class="form-group">
+                <label class="form-label" for={`new-item-${field.key}`}>{field.label}</label>
+                {#if field.type === 'boolean'}
+                  <input
+                    id={`new-item-${field.key}`}
+                    type="checkbox"
+                    checked={Boolean(newItemValues[field.key])}
+                    onchange={(e) => (newItemValues = { ...newItemValues, [field.key]: e.currentTarget.checked })}
+                  />
+                {:else if field.type === 'textarea'}
+                  <textarea
+                    id={`new-item-${field.key}`}
+                    class="form-input"
+                    rows="2"
+                    value={typeof newItemValues[field.key] === 'string' ? (newItemValues[field.key] as string) : ''}
+                    oninput={(e) => (newItemValues = { ...newItemValues, [field.key]: e.currentTarget.value })}
+                  ></textarea>
+                {:else}
+                  <input
+                    id={`new-item-${field.key}`}
+                    class="form-input"
+                    type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                    value={typeof newItemValues[field.key] === 'string' ? (newItemValues[field.key] as string) : ''}
+                    oninput={(e) => (newItemValues = { ...newItemValues, [field.key]: e.currentTarget.value })}
+                  />
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-sm" disabled={savingItem}>
+            {#if savingItem}<Loader2 size={15} class="spin" />{:else}<Plus size={15} />{/if}
+            {m.coll_add_item()}
+          </button>
+        </div>
+      </form>
+
       {#if itemsLoading}
         <div class="loading-row">
           <Loader2 size={22} class="spin" />
@@ -638,13 +733,33 @@
               <tr>
                 <th>{m.coll_col_data()}</th>
                 <th>{m.common_status()}</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {#each itemsList as row (row.id)}
                 <tr>
                   <td><code class="json-preview">{JSON.stringify(row.data)}</code></td>
-                  <td><span class="status-pill" class:pub={row.status === 'published'}>{row.status === 'published' ? m.common_published() : m.common_draft()}</span></td>
+                  <td>
+                    <button
+                      type="button"
+                      class="status-pill status-toggle"
+                      class:pub={row.status === 'published'}
+                      onclick={() => toggleItemStatus(activeCollection, row)}
+                    >
+                      {row.status === 'published' ? m.common_published() : m.common_draft()}
+                    </button>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="icon-btn danger"
+                      aria-label={m.common_delete()}
+                      onclick={() => handleDeleteItem(activeCollection, row)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
                 </tr>
               {/each}
             </tbody>
@@ -662,6 +777,17 @@
     width: 100%;
     max-width: 1680px;
     margin: 0 auto;
+  }
+
+  .item-create-form {
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .status-toggle {
+    border: none;
+    cursor: pointer;
   }
 
   .toolbar {

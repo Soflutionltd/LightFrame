@@ -47,6 +47,14 @@ describe('classifyAppResponse', () => {
 		expect(classifyAppResponse({ pathname: '/oeuvres/x', method: 'GET', status: 403 })).toBeNull();
 		expect(classifyAppResponse({ pathname: '/api/sites/s/pages', method: 'GET', status: 200 })).toBeNull();
 	});
+
+	it('ne journalise aucun refus de la mesure d’audience, pour ne pas enregistrer d’adresse IP', () => {
+		for (const pathname of ['/api/collect', '/api/collect/app']) {
+			expect(classifyAppResponse({ pathname, method: 'POST', status: 403 })).toBeNull();
+			expect(classifyAppResponse({ pathname, method: 'POST', status: 429 })).toBeNull();
+		}
+		expect(classifyAppResponse({ pathname: '/api/collection', method: 'POST', status: 403 })).toBe('access_denied');
+	});
 });
 
 describe('requiresTwoFactor', () => {
@@ -55,15 +63,20 @@ describe('requiresTwoFactor', () => {
 		expect(requiresTwoFactor('/app/sites/s/media', false)).toBe(true);
 		expect(requiresTwoFactor('/api/sites/s/media', false)).toBe(true);
 		expect(requiresTwoFactor('/api/settings/api-keys', false)).toBe(true);
+		expect(requiresTwoFactor('/api/linked/session', true)).toBe(true);
+		expect(requiresTwoFactor('/api/linked/session', false)).toBe(true);
 		expect(requiresTwoFactor('/admin/media', true)).toBe(true);
 		expect(requiresTwoFactor('/admin/media', false)).toBe(false);
 		expect(requiresTwoFactor('/admin/2fa-setup', true)).toBe(false);
 		expect(requiresTwoFactor('/admin/login', true)).toBe(false);
 		expect(requiresTwoFactor('/api/auth/two-factor/enable', true)).toBe(false);
 		expect(requiresTwoFactor('/api/collect', true)).toBe(false);
+		expect(requiresTwoFactor('/api/collect/app', true)).toBe(false);
+		expect(requiresTwoFactor('/api/collect/app', false)).toBe(false);
 		expect(requiresTwoFactor('/api/v1/sites', true)).toBe(false);
 		expect(requiresTwoFactor('/api/internal/security-cron', true)).toBe(false);
 		expect(requiresTwoFactor('/api/lightframe/status', true)).toBe(false);
+		expect(requiresTwoFactor('/api/presence/client.js', true)).toBe(false);
 		expect(requiresTwoFactor('/', true)).toBe(false);
 	});
 });

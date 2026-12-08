@@ -15,15 +15,18 @@
 	import Redo from 'phosphor-svelte/lib/ArrowUUpRightIcon';
 	import { publicText } from '#lib/content-i18n/public-text.js';
 	import { DEVICE_WIDTHS, type Device } from '#lib/types/index.js';
-	import { DEVICE_FRAME_NAME, NARROW_FRAME_CLASS, type DeviceFrameMessage } from '#lib/utils/preview-protocol.js';
+	import { DEVICE_FRAME_NAME, NARROW_FRAME_CLASS, PREVIEW_PARAM, type DeviceFrameMessage } from '#lib/utils/preview-protocol.js';
 
 	let {
 		src,
-		lang
+		lang,
+		embedded = false
 	}: {
 		/** Adresse de la page à montrer, sur ce site. Lue une fois : le cadre navigue ensuite seul. */
 		src: string;
 		lang: string;
+		/** Vrai quand `PreviewShell` tourne déjà dans un cadre hôte (ex. MCP App) : masque « Quitter ». */
+		embedded?: boolean;
 	} = $props();
 
 	const CHOICES = [
@@ -65,6 +68,8 @@
 	const MAX_STEPS = 50;
 	/** Une rafale de changements (frappe, série d'écritures) fait un seul cran. */
 	const READ_AFTER_MS = 600;
+	/** Prolonge le cookie / jeton d'aperçu partagé sans quitter le cadre. */
+	const PREVIEW_RENEW_MS = 5 * 60 * 1000;
 
 	let canUndo = $derived(current !== null && !busy && past.length > 0);
 	let canRedo = $derived(current !== null && !busy && future.length > 0);
@@ -186,6 +191,13 @@
 			say(publicText(lang, 'previewPublished'));
 		});
 
+	/** Sortie de l'aperçu : la page montrée, telle que la voient les visiteurs. La fenêtre suit déjà l'adresse du cadre. */
+	function exitPreview() {
+		const target = new URL(location.href);
+		target.searchParams.set(PREVIEW_PARAM, '0');
+		location.assign(target.href);
+	}
+
 	/** La page du cadre se décrit, à chaque navigation et à chaque changement de son brouillon. */
 	function describe(message: Extract<DeviceFrameMessage, { type: 'lf:device-page' }>) {
 		if (shown?.pageId !== message.pageId || shown.editable !== message.editable) forget();
@@ -240,6 +252,16 @@
 	$effect(() => {
 		void simulated;
 		markNarrow();
+	});
+
+	$effect(() => {
+		if (embedded) return;
+		function renewSession() {
+			void fetch('/lf-preview/renew', { credentials: 'include' }).catch(() => {});
+		}
+		renewSession();
+		const renewTimer = setInterval(renewSession, PREVIEW_RENEW_MS);
+		return () => clearInterval(renewTimer);
 	});
 
 	$effect(() => {
@@ -313,6 +335,9 @@
 		<div class="lf-preview-side lf-preview-end">
 			{#if shown?.editable}
 				<button type="button" class="lf-preview-publish" disabled={!canPublish} onclick={publish}>{publicText(lang, 'previewPublish')}</button>
+			{/if}
+			{#if !embedded}
+				<button type="button" class="lf-preview-exit" onclick={exitPreview}>{publicText(lang, 'previewExit')}</button>
 			{/if}
 		</div>
 		<!-- Réponse d'une commande, quelques secondes, sous la barre : lisible quelle que soit la largeur. -->
@@ -420,6 +445,14 @@
 	.lf-preview-publish:hover:not(:disabled) {
 		background: #fff;
 		color: #111110;
+	}
+
+	.lf-preview-exit {
+		width: auto;
+		padding: 0 12px;
+		color: rgba(244, 241, 234, 0.7);
+		font: inherit;
+		white-space: nowrap;
 	}
 
 	button:disabled {

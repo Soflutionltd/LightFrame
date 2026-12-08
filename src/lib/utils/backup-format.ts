@@ -12,6 +12,18 @@ export const BACKUP_PREFIX = '_backups/';
 
 export type BackupTarget = 'r2' | 's3';
 export type BackupSource = 'manual' | 'schedule' | 'pre-restore' | 'upload';
+/**
+ * Motif d'un point de restauration (source `pre-restore`) : la copie prise juste avant un gros changement.
+ * restore : avant une restauration ; update : avant une mise à jour de LightFrame ; import : avant un import ;
+ * delete : avant une suppression ; ai : avant les changements d'un assistant IA ; styles : avant la publication
+ * des styles ou des menus du site.
+ */
+export type CheckpointReason = 'restore' | 'update' | 'import' | 'delete' | 'ai' | 'styles';
+export const CHECKPOINT_REASONS: readonly CheckpointReason[] = ['restore', 'update', 'import', 'delete', 'ai', 'styles'];
+
+export function isCheckpointReason(value: unknown): value is CheckpointReason {
+	return CHECKPOINT_REASONS.some((reason) => reason === value);
+}
 export type Row = Record<string, unknown>;
 /** full : tous les fichiers sont recopiés ; incremental : seuls ceux qui manquent à la complète de référence. */
 export type BackupMode = 'full' | 'incremental';
@@ -43,6 +55,8 @@ export interface BackupManifest {
 	pool?: string;
 	/** Complète de référence d'une incrémentale. */
 	base?: string;
+	/** Motif d'un point de restauration. */
+	reason?: CheckpointReason;
 }
 
 /** Identifiant d'une sauvegarde : horodatage lisible et triable, plus un suffixe unique. */

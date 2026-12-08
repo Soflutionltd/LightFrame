@@ -107,10 +107,10 @@
     </div>
   {:else}
     {#if title}
-      <h2 class="inq-title">{title}</h2>
+      <h2 class="inq-title" data-lf-text="title">{title}</h2>
     {/if}
     {#if description}
-      <p class="inq-desc">{description}</p>
+      <p class="inq-desc" data-lf-text="description">{description}</p>
     {/if}
 
     {#if result && result.ok === false && result.message}
@@ -221,7 +221,7 @@
       </button>
 
       {#if consentText}
-        <p class="inq-consent">{consentText}</p>
+        <p class="inq-consent" data-lf-text="consentText">{consentText}</p>
       {/if}
     </form>
   {/if}
@@ -289,7 +289,8 @@
     font-size: 0.78rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: color-mix(in srgb, var(--site-text, #1a1a1a) 55%, transparent);
+    font-weight: var(--lf-form-label-weight, inherit);
+    color: var(--lf-form-label-color, color-mix(in srgb, var(--site-text, #1a1a1a) 55%, transparent));
   }
 
   .inq-input {
@@ -348,9 +349,9 @@
     font-weight: 600;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: var(--site-bg, #fff);
-    background: var(--site-text, #1a1a1a);
-    border: 1px solid var(--site-text, #1a1a1a);
+    color: var(--lf-form-button-text, var(--site-bg, #fff));
+    background: var(--lf-form-button-bg, var(--site-text, #1a1a1a));
+    border: 1px solid var(--lf-form-button-bg, var(--site-text, #1a1a1a));
     border-radius: var(--site-radius, 0);
     cursor: pointer;
     transition: opacity 180ms ease, transform 180ms ease;

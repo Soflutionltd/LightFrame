@@ -1,13 +1,15 @@
 <!--
-  LIGHTFRAME — Réglages > E-mails : serveur SMTP utilisé pour tous les e-mails de l'instance
-  (codes de connexion, invitations, demandes, commentaires, alertes).
+  LIGHTFRAME — Réglages > E-mails : compte Resend connecté (bouton « Connecter Resend ») ou serveur
+  SMTP, utilisés pour tous les e-mails de l'instance (codes de connexion, invitations, demandes,
+  commentaires, alertes).
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { AppTopbar } from '#lib/components/app/index.js';
-	import { Loader2, Mail, Save, Trash2 } from '#lib/components/icons.js';
+	import { CircleCheck, ExternalLink, Loader2, Mail, RefreshCw, Save, Trash2, TriangleAlert } from '#lib/components/icons.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageData, SubmitFunction } from './$types';
@@ -22,7 +24,27 @@
 	let username = $state(initial?.username ?? '');
 	let fromEmail = $state(initial?.fromEmail ?? '');
 	let fromName = $state(initial?.fromName ?? '');
-	let busy = $state<'save' | 'test' | 'remove' | null>(null);
+	let busy = $state<'save' | 'test' | 'remove' | 'resendCheck' | 'resendDisconnect' | null>(null);
+	let connection = $derived(data.connection);
+	let domain = $derived(connection?.domain ?? null);
+	let ready = $derived(Boolean(connection && !connection.revoked && domain?.status === 'verified'));
+
+	// Retour de Resend : le serveur rouvre cette page avec ?resend=connected, denied ou error.
+	onMount(() => {
+		const outcome = page.url.searchParams.get('resend');
+		if (!outcome) return;
+		if (outcome === 'connected') ui.success(m.resend_connected_toast());
+		else ui.error(outcome === 'denied' ? m.resend_err_denied() : m.resend_err_callback());
+		const clean = new URL(page.url.href);
+		clean.searchParams.delete('resend');
+		replaceState(clean, page.state);
+	});
+
+	function statusLabel(status: string): string {
+		if (status === 'verified') return m.resend_status_verified();
+		if (status === 'failed' || status === 'partially_failed') return m.resend_status_failed();
+		return m.resend_status_pending();
+	}
 
 	/** Le port suit la sécurité choisie tant qu'on n'a pas saisi un port à soi. */
 	function pickSecurity(next: 'tls' | 'starttls') {
@@ -30,7 +52,7 @@
 		security = next;
 	}
 
-	function submit(kind: 'save' | 'test' | 'remove'): SubmitFunction {
+	function submit(kind: 'save' | 'test' | 'remove' | 'resendCheck' | 'resendDisconnect'): SubmitFunction {
 		return () => {
 			busy = kind;
 			return async ({ result, update }) => {
@@ -45,6 +67,8 @@
 				}
 				if (kind === 'save') ui.success(m.smtp_saved());
 				if (kind === 'remove') ui.success(m.smtp_removed());
+				if (kind === 'resendCheck') ui.success(m.resend_checked());
+				if (kind === 'resendDisconnect') ui.success(m.resend_disconnected());
 				if (kind === 'test' && result.type === 'success' && result.data && 'tested' in result.data) ui.success(m.smtp_test_sent({ email: String(result.data.tested) }));
 				await update({ reset: false });
 			};
@@ -63,12 +87,106 @@
 		<Mail size={16} />
 		{#if data.smtp}
 			{m.smtp_status_smtp({ host: data.smtp.host })}
+		{:else if ready && domain}
+			{m.smtp_status_resend_connect({ domain: domain.name })}
 		{:else if data.resend}
 			{m.smtp_status_resend()}
 		{:else}
 			{m.smtp_status_none()}
 		{/if}
 	</p>
+
+	<section class="card resend" aria-labelledby="resend-title">
+		<div class="card-head">
+			<h2 id="resend-title">{m.resend_title()}</h2>
+			<span class="badge">{m.resend_badge()}</span>
+		</div>
+
+		{#if !connection || connection.revoked}
+			<p class="help first">{connection?.revoked ? m.resend_revoked() : m.resend_intro()}</p>
+			{#if data.plannedDomain}
+				<p class="note">{m.resend_planned({ domain: data.plannedDomain })}</p>
+			{:else}
+				<p class="note warn"><TriangleAlert size={15} /> {m.resend_no_domain()}</p>
+			{/if}
+			<!-- Formulaire classique : la réponse est une redirection vers Resend. -->
+			<form method="POST" action="?/resendConnect" class="actions">
+				<button type="submit" class="btn primary" disabled={busy !== null}>
+					<ExternalLink size={15} />
+					{connection?.revoked ? m.resend_reconnect() : m.resend_connect()}
+				</button>
+			</form>
+		{:else}
+			{#if ready && domain}
+				<p class="note ok"><CircleCheck size={15} /> {m.resend_ready({ domain: domain.name })}</p>
+			{:else if domain}
+				<p class="note">
+					<span class="pill" class:fail={domain.status === 'failed' || domain.status === 'partially_failed'}>{statusLabel(domain.status)}</span>
+					{domain.dns === 'written' ? m.resend_dns_written({ domain: domain.name }) : m.resend_dns_provider({ domain: domain.name })}
+				</p>
+				{#if domain.records.length}
+					<details class="records">
+						<summary>{m.resend_records()}</summary>
+						<table>
+							<tbody>
+								{#each domain.records as record (`${record.type}:${record.name}`)}
+									<tr>
+										<td>{record.type}</td>
+										<td class="mono">{record.name}</td>
+										<td class="mono value">{record.priority !== undefined ? `${record.priority} ` : ''}{record.value}</td>
+										<td>{statusLabel(record.status)}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</details>
+				{/if}
+			{:else}
+				<p class="note">{m.resend_connected_no_domain()}</p>
+			{/if}
+			{#if connection.lastError}
+				<p class="note warn"><TriangleAlert size={15} /> {m.resend_last_error({ error: connection.lastError })}</p>
+			{/if}
+			<div class="row-actions">
+				{#if domain && !ready && domain.dns === 'provider'}
+					<a class="btn primary" href={`https://resend.com/domains/${encodeURIComponent(domain.id)}`} target="_blank" rel="noopener noreferrer">
+						<ExternalLink size={15} />
+						{m.resend_open_domain()}
+					</a>
+				{/if}
+				{#if !ready}
+					<form method="POST" action="?/resendCheck" use:enhance={submit('resendCheck')}>
+						<button type="submit" class="btn" disabled={busy !== null}>
+							{#if busy === 'resendCheck'}<Loader2 size={15} class="spin" />{:else}<RefreshCw size={15} />{/if}
+							{domain ? m.resend_check() : m.resend_declare()}
+						</button>
+					</form>
+				{:else if !data.smtp}
+					<form method="POST" action="?/test" use:enhance={submit('test')}>
+						<button type="submit" class="btn" disabled={busy !== null}>
+							{#if busy === 'test'}<Loader2 size={15} class="spin" />{:else}<Mail size={15} />{/if}
+							{m.smtp_test()}
+						</button>
+					</form>
+				{/if}
+				<form
+					method="POST"
+					action="?/resendDisconnect"
+					use:enhance={(input) => {
+						if (!confirm(m.resend_disconnect_confirm())) {
+							input.cancel();
+							return;
+						}
+						return submit('resendDisconnect')(input);
+					}}
+				>
+					<button type="submit" class="btn danger" disabled={busy !== null}><Trash2 size={15} /> {m.resend_disconnect()}</button>
+				</form>
+			</div>
+		{/if}
+	</section>
+
+	<h2 class="section-title">{m.smtp_section_title()}</h2>
 
 	<form method="POST" action="?/save" class="card" use:enhance={submit('save')}>
 		<div class="grid">
@@ -164,6 +282,104 @@
 
 	.status.ok {
 		color: var(--color-text-primary);
+	}
+
+	.resend {
+		margin-bottom: 28px;
+	}
+
+	.card-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.card-head h2,
+	.section-title {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	.section-title {
+		margin: 0 0 12px;
+	}
+
+	.badge,
+	.pill {
+		padding: 2px 8px;
+		border-radius: 999px;
+		font-size: 11.5px;
+		font-weight: 600;
+		background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+		color: var(--color-primary);
+	}
+
+	.pill {
+		margin-right: 6px;
+	}
+
+	.pill.fail {
+		background: color-mix(in srgb, var(--color-error) 12%, transparent);
+		color: var(--color-error);
+	}
+
+	.help.first {
+		margin-top: 10px;
+	}
+
+	.note {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 12px 0 0;
+		font-size: 13.5px;
+		line-height: 1.55;
+	}
+
+	.note.ok {
+		color: var(--color-success, var(--color-text-primary));
+	}
+
+	.note.warn {
+		color: var(--color-error);
+	}
+
+	.records {
+		margin-top: 12px;
+		font-size: 12.5px;
+	}
+
+	.records summary {
+		cursor: pointer;
+		color: var(--color-text-secondary);
+	}
+
+	.records table {
+		width: 100%;
+		margin-top: 8px;
+		border-collapse: collapse;
+		table-layout: fixed;
+	}
+
+	.records td {
+		padding: 6px 8px 6px 0;
+		border-top: 1px solid var(--color-border);
+		vertical-align: top;
+	}
+
+	.records .mono {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		overflow-wrap: anywhere;
+	}
+
+	.records .value {
+		width: 45%;
+	}
+
+	a.btn {
+		text-decoration: none;
 	}
 
 	.card {

@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers';
 vi.mock('#lib/server/site-access.js', () => ({ requirePageAccess: vi.fn(async () => ({ userId: 'ana' })), isSiteMember: vi.fn(async () => true) }));
 vi.mock('#lib/server/site-loader.js', () => ({ isSiteInstance: () => false }));
 vi.mock('#lib/db/server.js', () => ({ getServerDb: vi.fn() }));
-vi.mock('#lib/server/preview.js', () => ({ previewAccessUntil: vi.fn() }));
+vi.mock('#lib/server/preview.js', () => ({ PREVIEW_TOKEN_PARAM: 'lf-token', previewAccessUntil: vi.fn() }));
 
 const { applyThroughRoom, hasPageRooms, isPageRoomPath, openPageRoom } = await import('./rooms');
 const { getServerDb } = await import('#lib/db/server.js');
@@ -107,20 +107,28 @@ describe('salles de pages', () => {
 			const until = Date.now() + 60_000;
 			vi.mocked(previewAccessUntil).mockResolvedValue(until);
 			await openPageRoom(
-				upgrade('/api/pages/page-1/watch', { [ROOM_HEADERS.user]: 'ana', [ROOM_HEADERS.viewer]: '0', [ROOM_HEADERS.sessionExpiresAt]: '9999999999999' })
+				upgrade('/api/pages/page-1/watch', {
+					[ROOM_HEADERS.user]: 'ana',
+					[ROOM_HEADERS.viewer]: '0',
+					[ROOM_HEADERS.sessionExpiresAt]: '9999999999999',
+					[ROOM_HEADERS.site]: 'other-site'
+				})
 			);
 			expect(headersSent()?.get(ROOM_HEADERS.viewer)).toBe('1');
 			expect(headersSent()?.get(ROOM_HEADERS.user)).toBe('viewer');
 			expect(headersSent()?.get(ROOM_HEADERS.page)).toBe('page-1');
 			expect(headersSent()?.get(ROOM_HEADERS.sessionExpiresAt)).toBe(String(until));
+			expect(headersSent()?.has(ROOM_HEADERS.site)).toBe(false);
 		});
 
 		it('un éditeur n’est jamais pris pour un aperçu', async () => {
 			env.PAGE_ROOMS = recording;
 			sent.headers = null;
-			await openPageRoom(upgrade('/api/pages/page-1/room?client=abcdefgh-1234', { [ROOM_HEADERS.viewer]: '1' }));
+			await openPageRoom(upgrade('/api/pages/page-1/room?client=abcdefgh-1234', { [ROOM_HEADERS.viewer]: '1', [ROOM_HEADERS.site]: 'other-site' }));
 			expect(headersSent()?.get(ROOM_HEADERS.user)).toBe('ana');
 			expect(headersSent()?.has(ROOM_HEADERS.viewer)).toBe(false);
+			// Un navigateur ne peut pas envoyer sa connexion vers la salle d'un site.
+			expect(headersSent()?.has(ROOM_HEADERS.site)).toBe(false);
 		});
 	});
 });

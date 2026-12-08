@@ -1,7 +1,7 @@
 /**
  * LIGHTFRAME - Médiathèque (load serveur)
- * Liste les médias depuis R2+D1 quand disponible ; sinon source='supabase'
- * (le client gère le fallback Supabase / démo).
+ * Liste les médias depuis R2+D1 quand disponible ; sinon source='demo'
+ * (l'écran montre alors des médias de démonstration, sans rien enregistrer).
  */
 
 import type { PageServerLoad } from './$types';
@@ -10,7 +10,7 @@ import { listFolders } from '#lib/server/media-folders.js';
 
 export const load: PageServerLoad = async ({ params }) => {
   if (!hasR2()) {
-    return { siteId: params.siteId, source: 'supabase' as const, items: [], folders: [] };
+    return { siteId: params.siteId, source: 'demo' as const, items: [], folders: [] };
   }
 
   const storage = getServerStorage();

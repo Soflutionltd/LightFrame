@@ -45,7 +45,7 @@
 
 <section class="fg" style={inlineStyles} data-lf-motion="self" data-lf-figures={locale().lang}>
 	{#if title}
-		<p class="fg-title">{title}</p>
+		<p class="fg-title" data-lf-text="title">{title}</p>
 	{/if}
 
 	<dl class="fg-grid">

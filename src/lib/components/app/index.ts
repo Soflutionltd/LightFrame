@@ -11,4 +11,6 @@ export { default as DataTable } from './DataTable.svelte';
 export { default as MediaPicker } from './MediaPicker.svelte';
 export { default as KeyboardShortcuts } from './KeyboardShortcuts.svelte';
 export { default as WhatsNew } from './WhatsNew.svelte';
+export { default as PresenceDock } from './PresenceDock.svelte';
 export { default as SettingsPublishBar } from './SettingsPublishBar.svelte';
+export { default as FolderBackupRunner } from './FolderBackupRunner.svelte';

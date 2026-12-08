@@ -7,6 +7,11 @@
  * ordinaire). L'API, le MCP et les restaurations passent par elle, pour apparaître aussi
  * dans les éditeurs ouverts.
  *
+ * Réglages d'un bloc : une seule personne (ou un assistant) à la fois. Qui sélectionne un bloc
+ * libre en prend la main ; les autres voient qui l'a et peuvent la prendre (`take`), la salle
+ * vérifiant que le propriétaire est toujours celui qu'ils ont vu. Une main se libère quand son
+ * propriétaire sélectionne autre chose ou s'en va, et passe à qui a ce bloc sélectionné.
+ *
  * Ce fichier ne connaît ni Cloudflare ni la base : le Durable Object lui fournit les
  * connexions, le stockage et les minuteries (voir `page-room.ts`).
  */
@@ -67,6 +72,8 @@ export interface SocketState {
 	roleCheckedAt: number;
 	/** Aperçu du site : reçoit les modifications, n'écrit rien, n'apparaît pas parmi les présents. */
 	viewer?: boolean;
+	/** Bloc dont cette connexion a la main (voir l'en-tête). Absent sur une connexion ouverte avant cette règle. */
+	holds?: string | null;
 }
 
 export interface RoomSocket {
@@ -107,6 +114,16 @@ export class RoomTooLarge extends Error {
 	}
 }
 
+/** Un assistant veut changer un bloc dont quelqu'un d'autre a la main. */
+export class RoomBlockLocked extends Error {
+	constructor(
+		readonly block: string,
+		readonly by: string
+	) {
+		super(`Le bloc ${block} est en cours de modification par ${by}.`);
+	}
+}
+
 export class RoomPageGone extends Error {
 	constructor() {
 		super('Page introuvable.');
@@ -137,7 +154,8 @@ const editSchema = z.discriminatedUnion('t', [
 
 const clientMessageSchema = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('edits'), seq: z.number().int().min(0), edits: z.array(editSchema).min(1).max(2_000) }),
-	z.object({ type: z.literal('presence'), block: blockId.nullable() })
+	z.object({ type: z.literal('presence'), block: blockId.nullable() }),
+	z.object({ type: z.literal('take'), block: blockId, expected: z.string().min(1).max(200).nullable() })
 ]);
 
 /** Valeur attendue pour chaque champ de page : une opération mal formée ne doit pas corrompre la page. */
@@ -212,8 +230,21 @@ function peerOf(state: SocketState): Peer {
 		userId: state.userId,
 		name: state.name,
 		color: peerColor(state.userId),
-		block: state.block
+		block: state.block,
+		holds: state.holds ? [state.holds] : []
 	};
+}
+
+/** Compte affiché d'un assistant parmi les présents. */
+function guestUserId(clientId: string): string {
+	return `assistant:${clientId}`;
+}
+
+/** Blocs dont une opération change les réglages, ou fait disparaître (avec tout ce qu'il contient). */
+function touchedBlock(edit: EditOp): { id: string; removes: boolean } | null {
+	if (edit.t === 'set') return { id: edit.id, removes: false };
+	if (edit.t === 'remove') return { id: edit.id, removes: true };
+	return null;
 }
 
 export class RoomCore {
@@ -231,6 +262,7 @@ export class RoomCore {
 	private rates = new Map<string, { messages: number; chars: number; at: number }>();
 	/** Assistants IA affichés parmi les présents, chacun avec le minuteur qui le fera disparaître. */
 	private guests = new Map<string, { peer: Peer; timer: unknown }>();
+	// `peer.holds` d'un assistant : les blocs qu'il vient de modifier, rendus à son départ.
 	/** Les traitements se suivent un par un : une lecture en base ne laisse passer aucun autre message. */
 	private queue: Promise<unknown> = Promise.resolve();
 
@@ -260,21 +292,82 @@ export class RoomCore {
 		return this.sockets().some((socket) => socket.getState() !== null);
 	}
 
-	/** Affiche l'assistant sur le bloc qu'il vient de modifier, puis le retire après un silence. */
-	private showGuest(guest: RoomGuest): void {
+	/**
+	 * Affiche l'assistant sur le bloc qu'il vient de modifier, avec la main sur les blocs libres qu'il
+	 * a changés, puis le retire après un silence.
+	 */
+	private showGuest(guest: RoomGuest, changed: string[]): void {
 		const known = this.guests.get(guest.clientId);
 		if (known) this.clock.clearTimer(known.timer);
 		// Couleur tirée de l'assistant, pas du compte qui l'a connecté : on le distingue de son propriétaire.
-		const userId = `assistant:${guest.clientId}`;
+		const userId = guestUserId(guest.clientId);
 		const timer = this.clock.setTimer(() => {
 			this.guests.delete(guest.clientId);
+			this.settleHolds();
 			this.broadcast({ type: 'presence', peers: this.peers() });
 		}, GUEST_MS);
+		const holds = new Set(known?.peer.holds ?? []);
+		for (const id of changed) if (!this.holderOf(id)) holds.add(id);
 		this.guests.set(guest.clientId, {
-			peer: { clientId: guest.clientId, userId, name: guest.name, color: peerColor(userId), block: guest.block },
+			peer: { clientId: guest.clientId, userId, name: guest.name, color: peerColor(userId), block: guest.block, holds: [...holds] },
 			timer
 		});
 		this.broadcast({ type: 'presence', peers: this.peers() });
+	}
+
+	// ============================================
+	// Main sur les blocs
+	// ============================================
+
+	/** Qui a la main sur ce bloc : une connexion, ou un assistant. */
+	private holderOf(blockId: string): Peer | null {
+		return this.peers().find((peer) => peer.holds.includes(blockId)) ?? null;
+	}
+
+	/**
+	 * Le bloc, tenu par un autre que `actor`, que cette opération toucherait : un réglage du bloc, ou
+	 * sa disparition (ou celle d'un bloc qui le contient). `doc` : la page telle que l'opération la
+	 * trouve, opérations précédentes du même lot comprises (un déplacement puis une suppression du
+	 * nouveau parent ne doit pas passer). Une connexion n'est « soi » que si le compte est le même :
+	 * reprendre l'identifiant d'onglet d'un autre ne donne pas sa main.
+	 */
+	private lockedEdit(edit: EditOp, actor: { clientId: string; userId: string }, doc: RoomDoc | null): { block: string; by: string } | null {
+		const touched = touchedBlock(edit);
+		if (!touched) return null;
+		for (const peer of this.peers()) {
+			if (peer.clientId === actor.clientId && peer.userId === actor.userId) continue;
+			for (const held of peer.holds) {
+				const hit = touched.removes && doc ? blockLineage(doc.blocks, held).includes(touched.id) : held === touched.id;
+				if (hit) return { block: held, by: peer.name };
+			}
+		}
+		return null;
+	}
+
+	/** Sépare un lot en ce qui passe et le premier bloc tenu par un autre qu'il touchait. */
+	private splitLocked(edits: EditOp[], actor: { clientId: string; userId: string }): { allowed: EditOp[]; locked: { block: string; by: string } | null } {
+		let doc = this.doc;
+		let locked: { block: string; by: string } | null = null;
+		const allowed: EditOp[] = [];
+		for (const edit of edits) {
+			const hit = this.lockedEdit(edit, actor, doc);
+			if (hit) {
+				locked ??= hit;
+				continue;
+			}
+			allowed.push(edit);
+			if (doc) doc = applyEdit(doc, edit);
+		}
+		return { allowed, locked };
+	}
+
+	/** Chaque connexion qui a sélectionné un bloc libre en prend la main, dans l'ordre d'arrivée. */
+	private settleHolds(): void {
+		for (const socket of this.sockets()) {
+			const state = socket.getState();
+			if (!state || state.viewer || !state.block || state.holds) continue;
+			if (!this.holderOf(state.block)) socket.setState({ ...state, holds: state.block });
+		}
 	}
 
 	private broadcast(message: ServerMessage, except?: RoomSocket): void {
@@ -506,6 +599,8 @@ export class RoomCore {
 
 	leave(): Promise<void> {
 		return this.serial(async () => {
+			// La main d'une personne partie passe à qui a ce bloc sélectionné.
+			this.settleHolds();
 			this.broadcast({ type: 'presence', peers: this.peers() });
 			// Dernière personne partie : le brouillon est enregistré sans attendre.
 			if (this.peers().length === 0) await this.flushNow();
@@ -533,8 +628,17 @@ export class RoomCore {
 			if (!(await this.stillAllowed(socket, state))) return;
 
 			if (message.type === 'presence') {
-				socket.setState({ ...(socket.getState() ?? state), block: message.block });
+				const current = socket.getState() ?? state;
+				// Changer de sélection rend la main sur l'ancien bloc.
+				const holds = current.holds && current.holds === message.block ? current.holds : null;
+				socket.setState({ ...current, block: message.block, holds });
+				this.settleHolds();
 				this.broadcast({ type: 'presence', peers: this.peers() });
+				return;
+			}
+
+			if (message.type === 'take') {
+				this.take(socket, socket.getState() ?? state, message.block, message.expected);
 				return;
 			}
 
@@ -545,8 +649,14 @@ export class RoomCore {
 				if (err instanceof RoomPageGone) return;
 				throw err;
 			}
-			await this.keepWorkAboutToVanish(message.edits, state);
-			const accepted = this.apply(message.edits, state.userId);
+			// Ce qui touche un bloc dont un autre a la main est retiré du lot ; le reste passe.
+			const { allowed, locked } = this.splitLocked(message.edits, state);
+			if (locked) {
+				const { block, by } = locked;
+				socket.send(JSON.stringify({ type: 'locked', seq: message.seq, block, by } satisfies ServerMessage));
+			}
+			await this.keepWorkAboutToVanish(allowed, state);
+			const accepted = this.apply(allowed, state.userId);
 			if (accepted === 'too_large') {
 				socket.send(JSON.stringify({ type: 'rejected', seq: message.seq, reason: 'too_large' } satisfies ServerMessage));
 				return;
@@ -566,12 +676,35 @@ export class RoomCore {
 		});
 	}
 
+	/**
+	 * Prend la main sur un bloc pour `socket`, si celui qui l'a est toujours `expected`. Sinon rien ne
+	 * change, et l'onglet reçoit l'état réel pour proposer à nouveau.
+	 */
+	private take(socket: RoomSocket, state: SocketState, blockId: string, expected: string | null): void {
+		const holder = this.holderOf(blockId);
+		if ((holder?.clientId ?? null) !== expected) {
+			socket.send(JSON.stringify({ type: 'presence', peers: this.peers() } satisfies ServerMessage));
+			return;
+		}
+		if (holder && holder.clientId !== state.clientId) {
+			const guest = this.guests.get(holder.clientId);
+			if (guest) guest.peer = { ...guest.peer, holds: guest.peer.holds.filter((id) => id !== blockId) };
+			for (const other of this.sockets()) {
+				const otherState = other.getState();
+				if (otherState?.clientId === holder.clientId) other.setState({ ...otherState, holds: null });
+			}
+		}
+		socket.setState({ ...state, block: blockId, holds: blockId });
+		this.settleHolds();
+		this.broadcast({ type: 'presence', peers: this.peers() });
+	}
+
 	// ============================================
 	// Écritures venues du serveur (API, MCP, restauration, publication)
 	// ============================================
 
 	/** Applique une écriture ordinaire du brouillon, la diffuse et l'enregistre tout de suite. */
-	applyPayload(payload: UpdatePagePayload, editorId: string | null, expectedRevision?: number): Promise<void> {
+	applyPayload(payload: UpdatePagePayload, editorId: string | null, expectedRevision?: number, assistant?: string): Promise<void> {
 		return this.serial(async () => {
 			const doc = await this.current(this.someoneConnected());
 			await this.flushNow();
@@ -584,7 +717,10 @@ export class RoomCore {
 				seo: payload.seo ?? doc.seo,
 				is_homepage: payload.is_homepage ?? doc.is_homepage
 			};
-			const accepted = this.apply(diffDocs(doc, wanted), editorId);
+			const edits = diffDocs(doc, wanted);
+			// Un assistant qui réécrit la page ne passe pas sur un bloc dont quelqu'un a la main.
+			if (assistant) this.refuseLocked(edits, assistant);
+			const accepted = this.apply(edits, editorId);
 			if (accepted === 'too_large') throw new Error('Contenu de la page trop volumineux.');
 			if (accepted.length > 0) {
 				this.broadcast({
@@ -606,9 +742,19 @@ export class RoomCore {
 	 * ce que les éditeurs ouverts n'ont pas encore enregistré reste en place. Rend le nombre
 	 * d'opérations qui ont changé la page et la révision enregistrée.
 	 */
-	applyEdits(edits: EditOp[], editorId: string | null, guest?: RoomGuest): Promise<{ applied: number; revision: number; saved: boolean }> {
+	applyEdits(
+		edits: EditOp[],
+		editorId: string | null,
+		guest?: RoomGuest,
+		expectedRevision?: number
+	): Promise<{ applied: number; revision: number; saved: boolean }> {
 		return this.serial(async () => {
 			await this.current(this.someoneConnected());
+			if (expectedRevision !== undefined) {
+				if (this.dirty.size > 0) await this.flushNow();
+				if (expectedRevision !== this.revision) throw new RoomConflict(this.revision);
+			}
+			if (guest) this.refuseLocked(edits, guest.clientId);
 			const accepted = this.apply(edits, editorId);
 			if (accepted === 'too_large') throw new RoomTooLarge();
 			if (accepted.length > 0) {
@@ -622,7 +768,7 @@ export class RoomCore {
 					edits: accepted
 				});
 			}
-			if (guest) this.showGuest(guest);
+			if (guest) this.showGuest(guest, [...new Set(accepted.flatMap((edit) => (edit.t === 'set' ? [edit.id] : [])))]);
 			// Un enregistrement en échec ne défait rien : les opérations sont dans la salle, déjà vues des
 			// éditeurs, et la salle réessaie seule. Le dire à l'appelant évite qu'il rejoue une insertion.
 			const saved = await this.flushNow().then(
@@ -634,6 +780,12 @@ export class RoomCore {
 			);
 			return { applied: accepted.length, revision: this.revision, saved };
 		});
+	}
+
+	/** @throws RoomBlockLocked si une opération touche un bloc dont un autre que l'assistant `clientId` a la main : rien n'est appliqué. */
+	private refuseLocked(edits: EditOp[], clientId: string): void {
+		const { locked } = this.splitLocked(edits, { clientId, userId: guestUserId(clientId) });
+		if (locked) throw new RoomBlockLocked(locked.block, locked.by);
 	}
 
 	/** Enregistre en base tout ce qui attend (avant de publier, restaurer ou garder une version). */

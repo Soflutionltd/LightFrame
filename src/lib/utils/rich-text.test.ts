@@ -6,8 +6,10 @@ import {
 	parseStoredRichDoc,
 	plainToRichDoc,
 	renderRichText,
+	richDocHasFormatting,
 	richDocToPlain,
 	richTextStats,
+	textBlockHtml,
 	safeImageSrc,
 	safeLinkHref,
 	type RichDoc
@@ -215,6 +217,26 @@ describe('adresses déguisées en chemin du site', () => {
 			expect(safeImageSrc(value)).toBeNull();
 		}
 	);
+});
+
+describe('paragraphe de page mis en forme', () => {
+	it('rend le HTML nettoyé, ou rien pour un document absent, vide ou illisible', () => {
+		expect(textBlockHtml(doc(paragraph(text('Gras', [{ type: 'bold' }]))))).toBe('<p><strong>Gras</strong></p>');
+		expect(textBlockHtml(null)).toBe('');
+		expect(textBlockHtml(doc(paragraph()))).toBe('');
+		expect(textBlockHtml({ type: 'autre' })).toBe('');
+	});
+
+	it('ne garde pas un lien dangereux', () => {
+		const html = textBlockHtml(doc(paragraph(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))));
+		expect(html).not.toContain('javascript');
+	});
+
+	it('distingue la mise en forme des simples paragraphes', () => {
+		expect(richDocHasFormatting(cleanRichDoc(doc(paragraph(text('a')), paragraph(text('b')))))).toBe(false);
+		expect(richDocHasFormatting(cleanRichDoc(doc(paragraph(text('a', [{ type: 'italic' }])))))).toBe(true);
+		expect(richDocHasFormatting(cleanRichDoc(doc({ type: 'bulletList', content: [{ type: 'listItem', content: [paragraph(text('a'))] }] })))).toBe(true);
+	});
 });
 
 describe('parseStoredRichDoc', () => {

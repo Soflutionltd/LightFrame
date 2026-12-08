@@ -11,6 +11,7 @@
  *   --location weur           région de la base D1 (weur par défaut)
  *   --wave 2                  vague de mise à jour (0 = démo, 1 = premiers clients, 2 = reste)
  *   --recette                 instance de recette : reçoit n'importe quelle branche avant sa publication (une seule par flotte)
+ *   --split                   site découpé en trois Workers (<slug>-web, <slug>-pages, <slug>) : voir scripts/fleet/split.mjs
  *   --dry-run                 affiche les étapes sans rien créer
  *
  * Variables d'environnement optionnelles : RESEND_API_KEY, PAGESPEED_API_KEY (clé Google
@@ -26,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gatewayWorkerName } from './fleet/split.mjs';
 import { generateSecret, parseJsonOutput, putSecrets, wrangler } from './lib/instance.mjs';
 
 const LIGHTFRAME_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,6 +48,7 @@ function parseArgs(argv) {
     };
     if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--recette') options.recette = true;
+    else if (arg === '--split') options.split = true;
     else if (arg === '--name') options.name = next();
     else if (arg === '--inquiry-to') options.inquiryTo = next();
     else if (arg === '--resend-from') options.resendFrom = next();
@@ -120,9 +123,16 @@ binding = "BROWSER"
 binding = "UPDATER"
 service = "lightframe-updater"
 
-# Toutes les 5 minutes : publications programmées ; une fois par heure (passage de :15) : sécurité, sauvegardes, traductions.
+# Toutes les 5 minutes, seulement s'il y a du travail : publications programmées, analyses de vitesse ;
+# une fois par heure (passage de :15) : sécurité, sauvegardes, traductions.
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Journaux Workers : une ligne par appel, avec adresse, durée et temps de calcul (tableau de bord,
+# Workers & Pages > ce Worker > Observability). Conservés quelques jours, dans les quotas inclus du compte.
+[observability]
+enabled = true
+head_sampling_rate = 1
 
 [vars]
 MEDIA_PUBLIC_URL = "/r2"
@@ -139,6 +149,10 @@ function main() {
   const { slug, dryRun } = options;
   if (!slug || !SLUG_RE.test(slug)) {
     throw new Error('Slug invalide : minuscules, chiffres et tirets (ex. la-villa-calvi).');
+  }
+  // Noms réservés aux Workers d'un site découpé : « exemple-web » ne doit jamais être un site à part.
+  if (/-(?:web|pages)$/.test(slug)) {
+    throw new Error('Slug invalide : « -web » et « -pages » en fin de nom sont réservés aux Workers des sites découpés.');
   }
   if (!LOCATIONS.includes(options.location)) {
     throw new Error(`Région D1 inconnue : ${options.location} (${LOCATIONS.join(', ')})`);
@@ -224,10 +238,12 @@ function main() {
     slug,
     name,
     config: `instances/${slug}/wrangler.toml`,
-    url: `https://${slug}.${fleet.workersSubdomain}.workers.dev`,
+    // Site découpé : les visiteurs passent par l'aiguillage, seul à avoir une adresse publique.
+    url: `https://${options.split ? gatewayWorkerName(slug) : slug}.${fleet.workersSubdomain}.workers.dev`,
     wave: options.wave,
     check: ['/'],
-    ...(options.recette ? { recette: true } : {})
+    ...(options.recette ? { recette: true } : {}),
+    ...(options.split ? { split: true } : {})
   };
   if (options.recette && fleet.sites.some((site) => site.recette === true)) {
     throw new Error('La flotte a déjà une instance de recette.');
@@ -248,7 +264,11 @@ function main() {
     cf_project_name: slug,
     notes: `Instance LightFrame « ${name} » de la flotte (instances/${slug}). D1 ${dbName} + R2 ${bucket}, SITE_MODE. Migrations D1 à appliquer à part.`
   };
-  if (!registry) {
+  if (options.split) {
+    // cf-orchestrator ne déploie qu'un Worker : il mettrait l'application à une version que les pages
+    // n'ont pas. Un site découpé ne s'installe que par les workflows « Fleet update » et « Recette ».
+    console.log('! Site découpé : non inscrit au registre de déploiement (un seul Worker par projet).');
+  } else if (!registry) {
     console.log(`! Registre absent (${REGISTRY}) : instance non inscrite.`);
   } else if (dryRun) {
     console.log(`  [simulation] ajout au registre, clé « ${slug} »`);
@@ -261,9 +281,9 @@ function main() {
   console.log(`
 Étapes suivantes :
   1. Commiter instances/${slug}/ et instances/fleet.json.
-  2. Mettre en ligne le site « ${slug} » (première installation).
+  2. Mettre en ligne le site « ${slug} » (première installation${options.split ? ', par « Fleet update » avec sites = ' + slug : ''}).
   3. Ouvrir ${entry.url}/setup : création du compte admin et du site.
-  4. Brancher le nom de domaine du client sur le Worker « ${slug} », puis mettre à jour l'url dans instances/fleet.json.
+  4. Brancher le nom de domaine du client sur le Worker « ${options.split ? gatewayWorkerName(slug) : slug} », puis mettre à jour l'url dans instances/fleet.json.
 ${secrets.RESEND_API_KEY ? '' : '\n  Emails désactivés : RESEND_API_KEY non fournie (npx wrangler secret put RESEND_API_KEY).'}`);
 }
 

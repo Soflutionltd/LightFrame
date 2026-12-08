@@ -4,10 +4,12 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import LanguageForm from '#lib/components/app/LanguageForm.svelte';
+  import PasswordForm from '#lib/components/app/PasswordForm.svelte';
+  import TwoFactorSection from '#lib/components/app/TwoFactorSection.svelte';
   import { m } from '#lib/paraglide/messages.js';
-  import type { ActionData } from './$types';
+  import type { ActionData, PageData } from './$types';
 
-  let { form }: { form: ActionData } = $props();
+  let { data, form }: { data: PageData; form: ActionData } = $props();
 
   type AppUser = { id: string; email: string; name?: string | null };
 
@@ -49,6 +51,18 @@
 
   <section class="workspace-card">
     <LanguageForm error={form?.localeError ?? null} />
+  </section>
+
+  <section class="workspace-card">
+    <PasswordForm
+      {email}
+      error={form && 'passwordError' in form ? form.passwordError : null}
+      changed={Boolean(form && 'passwordChanged' in form && form.passwordChanged)}
+    />
+  </section>
+
+  <section class="workspace-card">
+    <TwoFactorSection {email} emailConfigured={data.emailConfigured} authenticators={data.authenticators} />
   </section>
 </div>
 

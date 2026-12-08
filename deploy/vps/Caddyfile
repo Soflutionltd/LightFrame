@@ -1,0 +1,9 @@
+# LIGHTFRAME — Public entry: HTTPS (Let's Encrypt), compression, and the visitor's real address.
+{$LIGHTFRAME_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy lightframe:8080 {
+		# LightFrame reads the visitor's address in CF-Connecting-IP (sign-in limits, comments,
+		# contact forms). Caddy sets it from the connection, so a visitor cannot forge it.
+		header_up CF-Connecting-IP {remote_host}
+	}
+}

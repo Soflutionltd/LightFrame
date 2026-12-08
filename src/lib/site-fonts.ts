@@ -9,7 +9,8 @@
  * Chaque police est déclarée par alphabet (latin, cyrillique, grec, vietnamien) : le navigateur
  * ne télécharge que les fichiers des alphabets présents dans la page.
  */
-import { selectedFontKeys, type FontKey } from '#lib/utils/fonts.js';
+import { primaryFamily, selectedFontKeys, type FontKey } from '#lib/utils/fonts.js';
+import type { InstalledFont } from '#lib/types/index.js';
 
 /** Adresse de chaque fichier de police, par chemin dans son paquet. */
 const FILES = import.meta.glob<string>(
@@ -83,10 +84,47 @@ export interface SiteFontFaces {
 	preload: string[];
 }
 
+/**
+ * Valeurs d'une police installée reprises telles quelles dans la feuille de style : elles viennent
+ * des styles enregistrés, donc chacune est contrôlée pour ne pas pouvoir sortir de la règle.
+ */
+const SAFE_FAMILY = /^[\p{L}\p{N} ._-]{1,80}$/u;
+const SAFE_URL = /^\/r2\/[A-Za-z0-9._/-]+\.woff2$/;
+const SAFE_RANGE = /^[U+0-9A-Fa-f, -]{1,2000}$/;
+const SAFE_WEIGHT = /^\d{1,3}( \d{1,3})?$/;
+
+/** Règles `@font-face` des polices de la bibliothèque utilisées par les titres ou le texte. */
+function installedFontFaces(
+	fonts: { heading?: string; body?: string },
+	installed: InstalledFont[],
+	rules: string[],
+	preload: string[]
+): void {
+	const wanted = new Set([fonts.heading, fonts.body].filter((stack): stack is string => Boolean(stack)).map(primaryFamily));
+	for (const font of installed) {
+		if (!SAFE_FAMILY.test(font.family) || !wanted.has(font.family.toLowerCase())) continue;
+		const format = font.variable ? 'woff2-variations' : 'woff2';
+		for (const file of font.files) {
+			if (!SAFE_URL.test(file.url) || !SAFE_RANGE.test(file.unicodeRange) || !SAFE_WEIGHT.test(file.weight)) continue;
+			const style = file.style === 'italic' ? 'italic' : 'normal';
+			rules.push(
+				`@font-face{font-family:'${font.family}';font-style:${style};font-display:swap;font-weight:${file.weight};src:url(${file.url}) format('${format}');unicode-range:${file.unicodeRange}}`
+			);
+			// Une police variable se précharge d'un seul fichier ; une police fixe, par son 400 (texte courant).
+			const main = font.variable || file.weight === '400';
+			if (main && file.subset === 'latin' && style === 'normal') preload.push(file.url);
+		}
+	}
+}
+
 /** Polices choisies dans « Styles globaux », prêtes à être intégrées à la page. */
-export function siteFontFaces(fonts: { heading?: string; body?: string } | undefined): SiteFontFaces {
+export function siteFontFaces(
+	fonts: { heading?: string; body?: string } | undefined,
+	installed: InstalledFont[] = []
+): SiteFontFaces {
 	const rules: string[] = [];
 	const preload: string[] = [];
+	if (fonts && installed.length) installedFontFaces(fonts, installed, rules, preload);
 	for (const key of selectedFontKeys(fonts)) {
 		const font = SITE_FONTS[key];
 		const format = font.variable ? 'woff2-variations' : 'woff2';

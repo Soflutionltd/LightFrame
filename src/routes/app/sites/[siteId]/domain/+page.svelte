@@ -1,23 +1,26 @@
 <!--
   LIGHTFRAME - Domaine : relier un nom de domaine au site, suivre la connexion étape par étape,
   puis surveiller le domaine en ligne (disponibilité, expiration, serveurs de noms, MX).
+  Hors flotte : le domaine sur lequel le site est servi et ses contrôles en direct, en lecture seule.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { AppTopbar } from '#lib/components/app/index.js';
-	import { Check, Copy, Globe, Loader2, TriangleAlert, Upload } from '#lib/components/icons.js';
+	import { Check, CircleAlert, Copy, Globe, Loader2, RefreshCw, TriangleAlert, Upload } from '#lib/components/icons.js';
 	import { domainIssueText, domainIssuesText } from '#lib/domain-issues.js';
 	import { localized, providerById } from '#lib/domain-providers.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { DnsRecord } from '#lib/types/domains.js';
+	import type { DnsRecord, DomainHealthCheck, HealthLevel } from '#lib/types/domains.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let siteId = $derived(page.params.siteId ?? '');
 	let available = $derived(data.available ? data : null);
+	/** Instance hors flotte : domaine servi et contrôles en direct, sans rien pouvoir changer d'ici. */
+	let outside = $derived(!data.available && 'outside' in data ? data.outside : null);
 	let domain = $derived(available?.domain ?? null);
 	let capabilities = $derived(available?.capabilities ?? null);
 	let watch = $derived(domain?.watch ?? {});
@@ -69,6 +72,73 @@
 		}, 1500);
 	}
 
+	const LEVEL_RANK: Record<HealthLevel, number> = { ok: 0, warning: 1, error: 2 };
+
+	function worstLevel(checks: DomainHealthCheck[]): HealthLevel {
+		return checks.reduce<HealthLevel>((worst, check) => (LEVEL_RANK[check.level] > LEVEL_RANK[worst] ? check.level : worst), 'ok');
+	}
+
+	function levelText(level: HealthLevel): string {
+		if (level === 'error') return m.domain_level_error();
+		return level === 'warning' ? m.domain_level_warning() : m.domain_level_ok();
+	}
+
+	function checkTitle(check: DomainHealthCheck): string {
+		switch (check.kind) {
+			case 'dns':
+				return m.domain_check_dns();
+			case 'https':
+				return m.domain_check_https();
+			case 'www':
+				return m.domain_check_www();
+			case 'expiry':
+				return m.domain_expiry();
+		}
+	}
+
+	function checkText(check: DomainHealthCheck): string {
+		switch (check.code) {
+			case 'dns_ok':
+				return check.params.alias ? m.domain_dns_ok_alias({ alias: check.params.alias }) : m.domain_dns_ok();
+			case 'dns_none':
+				return m.domain_dns_none();
+			case 'dns_unknown':
+				return m.domain_dns_unknown();
+			case 'https_ok':
+				return m.domain_https_ok({ ms: check.params.ms });
+			case 'https_status':
+				return m.domain_https_status({ status: check.params.status });
+			case 'https_timeout':
+				return m.domain_https_timeout();
+			case 'https_down':
+				return m.domain_https_down();
+			case 'www_redirect':
+				return m.domain_www_redirect(check.params);
+			case 'www_missing':
+				return m.domain_www_missing(check.params);
+			case 'www_duplicate':
+				return m.domain_www_duplicate(check.params);
+			case 'www_elsewhere':
+				return m.domain_www_elsewhere(check.params);
+			case 'www_down':
+				return m.domain_www_down(check.params);
+			case 'www_unknown':
+				return m.domain_www_unknown(check.params);
+			case 'expiry_ok': {
+				const date = dateFormat.format(new Date(check.params.date));
+				return check.params.registrar ? m.domain_expiry_until_at({ date, registrar: check.params.registrar }) : m.domain_expiry_until({ date });
+			}
+			case 'expiry_soon':
+				return m.domain_expiry_soon({ date: dateFormat.format(new Date(check.params.date)) });
+			case 'expiry_past':
+				return m.domain_expiry_past({ date: dateFormat.format(new Date(check.params.date)) });
+			case 'expiry_unknown':
+				return check.params.issue ? domainIssueText(check.params.issue, locale) : m.domain_expiry_unknown();
+			case 'expiry_platform':
+				return m.domain_expiry_platform();
+		}
+	}
+
 	function track(name: string): SubmitFunction {
 		return () => {
 			busy = name;
@@ -84,10 +154,74 @@
 	<title>{m.nav_domain()} — Lightframe</title>
 </svelte:head>
 
-<AppTopbar title={m.nav_domain()} description={m.domain_description()} {siteId} siteSlug={data.siteSlug} monoSite={data.monoSite} />
+<AppTopbar title={m.nav_domain()} description={outside ? m.domain_outside_description() : m.domain_description()} {siteId} siteSlug={data.siteSlug} monoSite={data.monoSite} />
 
 <div class="wrap">
-	{#if !available}
+	{#if outside}
+		{#if form?.message}
+			<p class="notice" role="alert">{form.message}</p>
+		{/if}
+		{#if outside.hostname && outside.health}
+			{@const hostname = outside.hostname}
+			{#snippet outsideHero(level: HealthLevel | null, checkedAt: string | null)}
+				<section class="hero hero-{level ?? 'pending'}" aria-label={m.domain_state_aria()}>
+					<div class="hero-icon">
+						{#if level === 'ok'}<Check size={26} />{:else if level === 'warning'}<TriangleAlert size={26} />{:else if level === 'error'}<CircleAlert
+								size={26}
+							/>{:else}<Globe size={26} />{/if}
+					</div>
+					<div class="hero-text">
+						<h2 class="hero-title">{hostname}</h2>
+						<p class="hero-meta">
+							{outside.source === 'site' ? m.domain_outside_source_site() : m.domain_outside_source_request()}
+							{#if checkedAt}{m.domain_outside_checked({ date: timeFormat.format(new Date(checkedAt)) })}{:else}{m.domain_checking()}{/if}
+						</p>
+					</div>
+					<div class="hero-actions">
+						<a class="secondary" href="https://{hostname}" target="_blank" rel="noopener">{m.domain_view_site()}</a>
+						<form method="POST" action="?/recheck" use:enhance={track('recheck')}>
+							<button type="submit" class="primary" disabled={busy !== null || !checkedAt}>
+								{#if busy === 'recheck' || !checkedAt}<span class="spin"><Loader2 size={15} /></span> {m.domain_checking()}{:else}<RefreshCw
+										size={15}
+									/> {m.domain_recheck()}{/if}
+							</button>
+						</form>
+					</div>
+				</section>
+			{/snippet}
+			{#await outside.health}
+				{@render outsideHero(null, null)}
+			{:then health}
+				{@render outsideHero(worstLevel(health.checks), health.checkedAt)}
+				<section class="card">
+					<h2 class="card-title">{m.domain_state_aria()}</h2>
+					<ul class="checks">
+						{#each health.checks as check (check.kind)}
+							<li class="check">
+								<span class="check-icon check-{check.level}" aria-hidden="true">
+									{#if check.level === 'ok'}<Check size={13} />{:else if check.level === 'warning'}<TriangleAlert size={13} />{:else}<CircleAlert
+											size={13}
+										/>{/if}
+								</span>
+								<div>
+									<p class="check-title">{checkTitle(check)} <span class="level level-{check.level}">{levelText(check.level)}</span></p>
+									<p class="check-text">{checkText(check)}</p>
+									{#if check.code === 'dns_ok'}
+										<p class="check-detail mono">{check.params.addresses.join(', ')}</p>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{:catch}
+				<p class="notice" role="alert">{m.domain_outside_failed()}</p>
+			{/await}
+		{:else}
+			<p class="notice notice-info" role="status">{m.domain_outside_no_host({ host: outside.requestHost })}</p>
+		{/if}
+		<p class="notice notice-info" role="note">{m.domain_outside_manage()}</p>
+	{:else if !available}
 		<p class="notice notice-info" role="status">{data.available ? '' : data.reason}</p>
 	{:else}
 		{#if form?.message}
@@ -509,6 +643,23 @@
 		background: color-mix(in srgb, var(--color-warning) 14%, transparent);
 	}
 
+	.hero-error .hero-icon {
+		color: var(--color-error);
+		background: color-mix(in srgb, var(--color-error) 12%, transparent);
+	}
+
+	.hero-pending .hero-icon {
+		color: var(--color-text-secondary);
+		background: var(--color-bg-tertiary);
+	}
+
+	.hero-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
 	.hero-text {
 		flex: 1 1 280px;
 		min-width: 0;
@@ -905,6 +1056,42 @@
 		background: color-mix(in srgb, var(--color-warning) 16%, transparent);
 	}
 
+	.check-error {
+		color: var(--color-error);
+		background: color-mix(in srgb, var(--color-error) 12%, transparent);
+	}
+
+	.level {
+		margin-left: 6px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 600;
+		vertical-align: 1px;
+		white-space: nowrap;
+	}
+
+	.level-ok {
+		color: var(--color-success);
+		background: color-mix(in srgb, var(--color-success) 12%, transparent);
+	}
+
+	.level-warning {
+		color: var(--color-warning);
+		background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+	}
+
+	.level-error {
+		color: var(--color-error);
+		background: color-mix(in srgb, var(--color-error) 10%, transparent);
+	}
+
+	.check-detail {
+		margin: 6px 0 0;
+		color: var(--color-text-muted);
+		overflow-wrap: anywhere;
+	}
+
 	.check-title {
 		margin: 0;
 		font-size: 13.5px;
@@ -1006,7 +1193,8 @@
 
 		.hero form,
 		.hero .primary,
-		.hero .secondary {
+		.hero .secondary,
+		.hero-actions {
 			width: 100%;
 			justify-content: center;
 		}

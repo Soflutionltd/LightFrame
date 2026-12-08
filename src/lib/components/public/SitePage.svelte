@@ -4,15 +4,21 @@
 -->
 <script lang="ts">
 	import { readableOn } from '#lib/utils/contrast.js';
-	import { components } from '#lib/utils/widgets.js';
+	import { siteCssVars } from '#lib/utils/site-css-vars.js';
+	import { socialLinks } from '#lib/utils/social-links.js';
+	import { safeImageSrc } from '#lib/utils/rich-text.js';
+	import { resolveWidgetComponent } from '#lib/utils/widget-registry.js';
+	import { buildWidgetComponentsSync } from '#lib/utils/widget-registry-ssr.js';
+	import { parseExtensions } from '#lib/extensions/index.js';
+	import { extensionWidgetContextProps } from '#lib/extensions/widgets.js';
 	import { page as appPage } from '$app/state';
 	import Section from '#lib/components/widgets/Section.svelte';
 	import Container from '#lib/components/widgets/Container.svelte';
 	import Grid from '#lib/components/widgets/Grid.svelte';
-	import ArtworkGrid from '#lib/components/widgets/ArtworkGrid.svelte';
-	import ArtistIndex from '#lib/components/widgets/ArtistIndex.svelte';
 	import BlogList from '#lib/components/widgets/BlogList.svelte';
+	import CollectionGrid from '#lib/components/widgets/CollectionGrid.svelte';
 	import SiteSearch from '#lib/components/widgets/SiteSearch.svelte';
+	import { normalizeCollectionSlug, type PublicCollectionData } from '#lib/utils/collections.js';
 	import type { SearchView } from '#lib/utils/search.js';
 	import PostComments from '#lib/components/public/PostComments.svelte';
 	import { untrack, type Snippet } from 'svelte';
@@ -23,9 +29,9 @@
 	// Import direct : le fichier commun d'icônes tirerait tout le jeu d'icônes de l'admin chez les visiteurs.
 	import PenSquare from 'phosphor-svelte/lib/NotePencilIcon';
 	import Printer from 'phosphor-svelte/lib/PrinterIcon';
-	import { BARE_PARAM, DEVICE_FRAME_NAME, EMBED_PARAM, type DeviceFrameMessage } from '#lib/utils/preview-protocol.js';
+	import { BARE_PARAM, DEVICE_FRAME_NAME, EMBED_PARAM, SHELL_PARAM, type DeviceFrameMessage } from '#lib/utils/preview-protocol.js';
 	import type { Block, Page, Site } from '#lib/types/index.js';
-	import type { MenuItem } from '#lib/supabase/menus.js';
+	import type { MenuItem } from '#lib/types/content.js';
 	import { publicPageContent } from '#lib/utils/page-content.js';
 	import { siteFontFaces } from '#lib/site-fonts.js';
 	import { buildJsonLd, serializeJsonLd, type JsonLdNode } from '#lib/utils/json-ld.js';
@@ -54,6 +60,7 @@
 		page,
 		artworks = [],
 		posts = [],
+		collections = {},
 		blogPaging = null,
 		menus = { primary: [], footer: [] },
 		editable = false,
@@ -72,10 +79,12 @@
 		artworks?: ArtworkItem[];
 		/** Articles publiés lus par les blocs BlogList. */
 		posts?: PublicPost[];
+		/** Collections chargées en SSR pour les blocs CollectionGrid reliés par slug. */
+		collections?: Record<string, PublicCollectionData>;
 		/** Pagination de la liste des articles, sur `/blog` seulement. */
 		blogPaging?: BlogPaging | null;
 		/** Menus `primary` / `footer` : l'en-tête et le pied de page n'apparaissent que s'ils ont des liens. */
-		menus?: { primary: MenuItem[]; footer: MenuItem[] };
+		menus?: { primary: MenuItem[]; footer: MenuItem[]; legal?: MenuItem[] };
 		editable?: boolean;
 		pageId: string;
 		/** Contexte des liaisons de blocs (ex. `{ item: artwork }` sur une fiche). */
@@ -110,6 +119,10 @@
 	let editorHref = $derived(`/app/sites/${site.id}/editor?page=${encodeURIComponent(pageId)}`);
 	/** Page affichée dans le cadre de l'éditeur : blocs repérables, contenu piloté par l'éditeur. */
 	let embedded = $derived(preview && appPage.url.searchParams.get(EMBED_PARAM) === '1');
+	/** Aperçu complet demandé dans un cadre hôte (panneau MCP App) : garde `PreviewShell`. */
+	let forcedShell = $derived(preview && !embedded && appPage.url.searchParams.get(SHELL_PARAM) === '1');
+	/** Jeton signé présent dans l'URL quand l'aperçu tourne sans cookie tiers. */
+	let previewToken = $derived(appPage.url.searchParams.get('lf-token'));
 	/** Dans le cadre de l'éditeur. Le cadre de l'aperçu, lui, garde un aperçu complet. */
 	let inFrame = $state(false);
 	/** Dans le cadre de l'aperçu, sous sa barre : c'est là que la page suit le brouillon et se commente. */
@@ -118,7 +131,7 @@
 	let shellSrc = $state('');
 	/** Capture d'écran : l'aperçu seul, sans barre ni cadre. */
 	let bare = $derived(appPage.url.searchParams.has(BARE_PARAM));
-	/** Aperçu ouvert dans une fenêtre : la barre en haut, le site en dessous dans son cadre. */
+	/** Aperçu ouvert dans une fenêtre (ou panneau MCP App) : la barre en haut, le site en dessous dans son cadre. */
 	let shell = $derived(preview && !embedded && !bare && !inFrame && !inDevice && shellSrc !== '');
 	/** Rattachés à la page : une navigation dans le cadre ne garde pas les blocs de la précédente. */
 	let live = $state<{ pageId: string; blocks: Block[] } | null>(null);
@@ -135,10 +148,17 @@
 
 	$effect(() => {
 		const framed = window.parent !== window;
+		const wantShell = untrack(() => forcedShell);
 		inDevice = framed && window.name === DEVICE_FRAME_NAME;
-		inFrame = framed && !inDevice;
+		inFrame = framed && !inDevice && !wantShell;
 		// Lue une fois : le cadre navigue ensuite seul, et la fenêtre suit son adresse.
-		if (!framed) shellSrc = untrack(() => appPage.url.pathname + appPage.url.search);
+		if (!framed || (wantShell && !inDevice)) {
+			shellSrc = untrack(() => {
+				const inner = new URL(appPage.url.href);
+				inner.searchParams.delete(SHELL_PARAM);
+				return inner.pathname + inner.search;
+			});
+		}
 	});
 
 	/** La barre est dans la fenêtre qui porte le cadre : c'est la page du cadre qui lui dit si le brouillon est suivi. */
@@ -167,21 +187,40 @@
 		window.parent.postMessage(message, location.origin);
 	});
 
-	/** Un lien vers un autre site s'ouvre à part : la plupart refusent de s'afficher dans un cadre. */
+	/**
+	 * Un lien vers un autre site s'ouvre à part : la plupart refusent de s'afficher dans un cadre.
+	 * Un lien de ce site s'ouvre dans la fenêtre qui porte le cadre : le domaine peut servir des
+	 * chemins depuis une autre application (questionnaire, compte…), qui refusent le cadre et que le
+	 * routeur de LightFrame ne sait pas afficher. Une page LightFrame y revient dans l'aperçu.
+	 */
 	$effect(() => {
 		if (!inDevice) return;
-		function openOutside(event: MouseEvent) {
+		function openLink(event: MouseEvent) {
+			if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 			const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-			if (!(link instanceof HTMLAnchorElement) || link.target || link.origin === location.origin) return;
+			if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download')) return;
 			if (!/^https?:$/.test(link.protocol)) return;
+			if (link.origin !== location.origin) {
+				event.preventDefault();
+				window.open(link.href, '_blank', 'noopener');
+				return;
+			}
+			// Ancre de la page affichée : le cadre défile, sans quitter la page.
+			if (link.pathname === location.pathname && link.search === location.search && link.hash) return;
 			event.preventDefault();
-			window.open(link.href, '_blank', 'noopener');
+			const target = new URL(link.href);
+			if (previewToken) {
+				target.searchParams.set('lf-token', previewToken);
+				target.searchParams.set(SHELL_PARAM, '1');
+			}
+			window.parent.location.assign(target.href);
 		}
-		document.addEventListener('click', openOutside);
-		return () => document.removeEventListener('click', openOutside);
+		// En capture : avant le routeur de SvelteKit, qui écoute le clic plus haut.
+		document.addEventListener('click', openLink, true);
+		return () => document.removeEventListener('click', openLink, true);
 	});
 
-	let fontFaces = $derived(siteFontFaces(site.global_styles?.fonts));
+	let fontFaces = $derived(siteFontFaces(site.global_styles?.fonts, site.global_styles?.installedFonts));
 	let motionEnabled = $derived(site.global_styles?.motion === 'reveal');
 	/**
 	 * Comportements du site (menu, apparitions, compteurs, parallaxe) : le même script que sur
@@ -207,6 +246,8 @@
 		}
 		return false;
 	}
+	let siteExtensions = $derived(parseExtensions(site.extensions ?? []));
+	let widgetComponents = $derived(buildWidgetComponentsSync(siteExtensions));
 	let hasCatalogue = $derived(containsCatalogue(displayBlocks));
 
 	let metaTitle = $derived(pageMetaTitle(site, page));
@@ -220,6 +261,7 @@
 	let canonicalUrl = $derived(page.seo?.canonical || appPage.url.origin + appPage.url.pathname);
 	let noindex = $derived(Boolean(page.seo?.noindex) || Boolean(site.seo_defaults?.noindex) || preview);
 	let settings = $derived(resolveSiteSettings(site.settings));
+	let siteLogo = $derived(safeImageSrc(site.settings?.logo) ?? '');
 	let jsonLd = $derived(
 		serializeJsonLd(
 			buildJsonLd({
@@ -237,8 +279,7 @@
 	);
 
 	function resolveWidget(name: string) {
-		const key = Object.keys(components).find((k) => k.toLowerCase() === name.toLowerCase());
-		return key ? components[key] : null;
+		return resolveWidgetComponent(name, widgetComponents) ?? null;
 	}
 
 	let themeVars = $derived.by(() => {
@@ -246,6 +287,7 @@
 			colors?: Record<string, string>;
 			fonts?: Record<string, string>;
 			borderRadius?: string;
+			cssVars?: Record<string, string>;
 		};
 		const c = gs.colors ?? {};
 		const f = gs.fonts ?? {};
@@ -261,7 +303,7 @@
 			['--site-font-body', f.body],
 			['--site-radius', gs.borderRadius]
 		];
-		return entries
+		return [...entries, ...siteCssVars(gs.cssVars)]
 			.filter((e): e is [string, string] => Boolean(e[1]))
 			.map(([k, v]) => `${k}: ${v}`)
 			.join('; ');
@@ -318,9 +360,11 @@
 	{/if}
 </svelte:head>
 
-	<div class="published-root" style={themeVars} inert={shell}>
+	<!-- Chargement complet à chaque lien, comme sur les pages servies sans hydratation : un chemin du
+	     domaine peut appartenir à une autre application, que le routeur de LightFrame ne sait pas afficher. -->
+	<div class="published-root" style={themeVars} inert={shell} data-sveltekit-reload>
 		{#if menus.primary.length}
-			<SiteHeader siteName={site.name} items={menus.primary} />
+			<SiteHeader siteName={site.name} items={menus.primary} logo={siteLogo} />
 		{/if}
 
 		{#snippet renderBlock(block: Block)}
@@ -339,12 +383,14 @@
 					<Grid {...props} styles={block.styles}>
 						{#snippet children()}{@render renderBlocks(block.children ?? [])}{/snippet}
 					</Grid>
-				{:else if Cmp === ArtworkGrid}
-					<ArtworkGrid {...props} styles={block.styles} {artworks} />
-				{:else if Cmp === ArtistIndex}
-					<ArtistIndex {...props} styles={block.styles} {artworks} />
+				{:else if extensionWidgetContextProps(block.component, { artworks })}
+					{@const extProps = extensionWidgetContextProps(block.component, { artworks })}
+					<Cmp {...props} styles={block.styles} {...extProps} />
 				{:else if Cmp === BlogList}
 					<BlogList {...props} styles={block.styles} {posts} paging={blogPaging} {preview} />
+				{:else if Cmp === CollectionGrid}
+					{@const colSlug = normalizeCollectionSlug(props.collectionSlug)}
+					<CollectionGrid {...props} styles={block.styles} collectionData={colSlug ? (collections[colSlug] ?? null) : null} />
 				{:else if Cmp === SiteSearch}
 					<SiteSearch {...props} styles={block.styles} {search} />
 				{:else}
@@ -382,6 +428,9 @@
 				siteName={site.name}
 				tagline={settings.tagline || (site.seo_defaults?.description ?? '')}
 				items={menus.footer}
+				legalItems={menus.legal ?? []}
+				social={socialLinks(site.settings?.social)}
+				showWordmark={site.settings?.footerWordmark !== false}
 			/>
 		{/if}
 	</div>
@@ -422,6 +471,7 @@
 				<LiveDraft
 					pageId={page.id}
 					revision={page.revision ?? 0}
+					{previewToken}
 					onblocks={(blocks) => (live = { pageId: page.id, blocks })}
 					onstatus={(connected) => (liveConnected = connected)}
 					oncomments={() => (commentsVersion += 1)}
@@ -440,7 +490,7 @@
 
 	{#if shell}
 		{#await import('#lib/components/public/PreviewShell.svelte') then { default: PreviewShell }}
-			<PreviewShell src={shellSrc} {lang} />
+			<PreviewShell src={shellSrc} {lang} embedded={forcedShell} />
 		{/await}
 	{/if}
 

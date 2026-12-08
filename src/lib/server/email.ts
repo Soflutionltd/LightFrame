@@ -1,10 +1,11 @@
 /**
  * LIGHTFRAME — Envoi d'emails transactionnels.
  *
- * Deux voies, au choix de l'instance :
- *   - un serveur SMTP réglé dans l'administration (Réglages > E-mails), prioritaire s'il existe ;
- *   - Resend (API REST) par les secrets RESEND_API_KEY et RESEND_FROM.
- * Sans l'un ni l'autre, l'envoi lève une erreur explicite (pas de repli silencieux).
+ * Trois voies, dans cet ordre :
+ *   - un serveur SMTP réglé dans l'administration (Réglages > E-mails) ;
+ *   - le compte Resend du propriétaire, connecté par le bouton « Connecter Resend » (domaine vérifié) ;
+ *   - Resend par les secrets RESEND_API_KEY et RESEND_FROM.
+ * Sans aucune, l'envoi lève une erreur explicite (pas de repli silencieux).
  */
 
 import { getLocale, inSentence, isLocale, type Locale } from '#lib/i18n.js';
@@ -14,6 +15,8 @@ import type { ScanFinding } from '#lib/types/security.js';
 import { env as workerEnv } from 'cloudflare:workers';
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { readSmtp, sendViaSmtp } from '#lib/server/smtp.js';
+import { canSend, readConnection, senderName, sendViaResendConnect } from '#lib/server/resend-connect.js';
+import emailLogo from '#lib/assets/email-logo.png?url';
 
 interface SendOtpArgs {
   to: string;
@@ -32,17 +35,28 @@ function getEnvValue(env: Record<string, unknown> | undefined, key: string): str
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** Base et secret de l'instance quand un serveur SMTP y est réglé, sinon null. */
-async function smtpRoute(env?: Record<string, unknown>) {
+/** Base et secret de l'instance, sinon null. */
+function instanceStore(env?: Record<string, unknown>) {
   // Binding lu directement : ce module ne charge pas le résolveur de données complet.
   const db = (workerEnv.CONTENT_DB || workerEnv.AUTH_DB || null) as D1Like | null;
   const secret = getEnvValue(env, 'BETTER_AUTH_SECRET');
-  if (!db || !secret || !(await readSmtp(db))) return null;
-  return { db, secret };
+  return db && secret ? { db, secret } : null;
+}
+
+/** Base et secret de l'instance quand un serveur SMTP y est réglé, sinon null. */
+async function smtpRoute(env?: Record<string, unknown>) {
+  const store = instanceStore(env);
+  return store && (await readSmtp(store.db)) ? store : null;
+}
+
+/** Base et secret de l'instance quand son compte Resend est connecté et son domaine vérifié, sinon null. */
+async function resendConnectRoute(env?: Record<string, unknown>) {
+  const store = instanceStore(env);
+  return store && canSend(await readConnection(store.db)) ? store : null;
 }
 
 export async function isEmailConfigured(env?: Record<string, unknown>): Promise<boolean> {
-  return Boolean(getEnvValue(env, 'RESEND_API_KEY')) || (await smtpRoute(env)) !== null;
+  return Boolean(getEnvValue(env, 'RESEND_API_KEY')) || (await smtpRoute(env)) !== null || (await resendConnectRoute(env)) !== null;
 }
 
 export async function sendOtpEmail({ to, otp, locale: preferred, env }: SendOtpArgs): Promise<void> {
@@ -138,23 +152,36 @@ interface MailMessage {
   replyTo?: string;
 }
 
-/** Envoie un e-mail par le serveur SMTP de l'instance s'il est réglé, sinon par Resend. */
+/** Envoie un e-mail par le serveur SMTP, sinon par le compte Resend connecté, sinon par la clé Resend. */
 async function deliver(env: Record<string, unknown> | undefined, message: MailMessage, purpose: string): Promise<void> {
   const smtp = await smtpRoute(env);
+  const connected = await resendConnectRoute(env);
   const apiKey = getEnvValue(env, 'RESEND_API_KEY');
+  const failures: string[] = [];
   if (smtp) {
     try {
       await sendViaSmtp(smtp.db, smtp.secret, message);
       return;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      // Serveur SMTP en panne : Resend prend le relais s'il est configuré (codes de connexion compris).
-      if (!apiKey) throw new Error(`${purpose} : échec de l'envoi par SMTP (${reason})`);
-      console.error(`[email] ${purpose} : SMTP en échec, envoi par Resend (${reason})`);
+      failures.push(`SMTP : ${reason}`);
+      // Serveur SMTP en panne : Resend prend le relais s'il est disponible (codes de connexion compris).
+      if (connected || apiKey) console.error(`[email] ${purpose} : SMTP en échec, envoi par Resend (${reason})`);
+    }
+  }
+  if (connected) {
+    try {
+      await sendViaResendConnect(connected.db, connected.secret, message, await senderName(connected.db));
+      return;
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      failures.push(`Resend connecté : ${reason}`);
+      if (apiKey) console.error(`[email] ${purpose} : Resend connecté en échec, envoi par la clé Resend (${reason})`);
     }
   }
   if (!apiKey) {
-    throw new Error(`${purpose} impossible : ni serveur SMTP ni RESEND_API_KEY configurés sur cette instance.`);
+    if (failures.length) throw new Error(`${purpose} : échec de l'envoi (${failures.join(' ; ')})`);
+    throw new Error(`${purpose} impossible : ni serveur SMTP, ni Resend connecté, ni RESEND_API_KEY sur cette instance.`);
   }
   const from = getEnvValue(env, 'RESEND_FROM') ?? 'LightFrame <onboarding@resend.dev>';
   const { replyTo, ...rest } = message;
@@ -205,14 +232,17 @@ export async function sendPasswordResetEmail({
 export async function sendPasswordChangedEmail({
   to,
   locale: preferred,
-  env
+  env,
+  fromProfile = false
 }: {
   to: string;
   locale?: unknown;
   env?: Record<string, unknown>;
+  /** Changé depuis le profil : l'appareil de la personne reste connecté, seuls les autres sont fermés. */
+  fromProfile?: boolean;
 }): Promise<void> {
   const locale = mailLocale(preferred);
-  const body = m.mail_changed_body({}, { locale });
+  const body = fromProfile ? m.mail_changed_profile_body({}, { locale }) : m.mail_changed_body({}, { locale });
   const footer = m.mail_changed_footer({ label: m.auth_forgot_password({}, { locale }) }, { locale });
   await deliver(
     env,
@@ -229,8 +259,8 @@ export async function sendPasswordChangedEmail({
 export async function sendInvitationEmail({
   to,
   siteName,
-  inviterName,
   roleLabel,
+  roleDescription,
   link,
   days,
   locale: preferred,
@@ -238,8 +268,9 @@ export async function sendInvitationEmail({
 }: {
   to: string;
   siteName: string;
-  inviterName: string;
   roleLabel: string;
+  /** Ce que le rôle permet, affiché sous son nom. */
+  roleDescription?: string;
   link: string;
   days: number;
   locale?: unknown;
@@ -247,10 +278,12 @@ export async function sendInvitationEmail({
 }): Promise<void> {
   const locale = mailLocale(preferred);
   const intro = m.mail_invite_intro(
-    { inviter: inviterName, site: siteName, role: inSentence(roleLabel, locale) },
+    { site: siteName, role: inSentence(roleLabel, locale) },
     { locale }
   );
   const footer = m.mail_invite_footer({}, { locale });
+  const origin = new URL(link).origin;
+  const adminAddress = `${new URL(link).host}/admin`;
   await deliver(
     env,
     {
@@ -258,14 +291,216 @@ export async function sendInvitationEmail({
       subject: m.mail_invite_subject({ site: siteName }, { locale }),
       html: accountEmailHtml({
         locale,
+        origin,
         title: m.auth_invite_join_title({ site: siteName }, { locale }),
-        body: `${intro} ${m.mail_invite_body({ days }, { locale })}`,
+        body: intro,
+        details: [
+          { label: m.mail_invite_detail_site({}, { locale }), value: siteName },
+          { label: m.mail_invite_detail_role({}, { locale }), value: roleLabel, note: roleDescription },
+          { label: m.mail_invite_detail_address({}, { locale }), value: adminAddress }
+        ],
+        steps: {
+          title: m.mail_invite_steps_title({}, { locale }),
+          items: [
+            m.mail_invite_step_password({}, { locale }),
+            m.mail_invite_step_2fa({}, { locale }),
+            m.mail_invite_step_admin({ address: adminAddress }, { locale })
+          ]
+        },
         action: { label: m.mail_invite_action({}, { locale }), href: link },
-        footer
+        note: m.mail_invite_body({ days }, { locale }),
+        footer,
+        signature: m.mail_sent_by({ site: siteName }, { locale })
       }),
       text: `${intro}\n\n${m.mail_invite_text({ days }, { locale })}\n${link}\n\n${footer}`
     },
     'Email d’invitation'
+  );
+}
+
+/** Date lisible dans la langue du destinataire (fuseau de Paris, comme le reste des e-mails). */
+function mailDate(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
+}
+
+interface TransferMailBase {
+  to: string;
+  siteName: string;
+  /** Adresse de l'instance (`https://exemple.fr`), pour le logo. */
+  origin: string;
+  locale?: unknown;
+  env?: Record<string, unknown>;
+}
+
+/** Code à 6 chiffres d'une étape du transfert du rôle de super administrateur. */
+export async function sendSuperAdminCodeEmail({
+  to,
+  siteName,
+  origin,
+  code,
+  minutes,
+  successorEmail,
+  locale: preferred,
+  env
+}: TransferMailBase & { code: string; minutes: number; /** Absent : le code va au remplaçant. */ successorEmail?: string }): Promise<void> {
+  const locale = mailLocale(preferred);
+  const body = successorEmail
+    ? m.mail_sa_code_owner({ site: siteName, email: successorEmail }, { locale })
+    : m.mail_sa_code_successor({ site: siteName }, { locale });
+  const note = m.mail_sa_code_note({ minutes }, { locale });
+  const footer = m.mail_sa_footer({}, { locale });
+  await deliver(
+    env,
+    {
+      to,
+      subject: m.mail_sa_code_subject({ code }, { locale }),
+      html: accountEmailHtml({
+        locale,
+        origin,
+        title: m.mail_sa_code_title({}, { locale }),
+        body,
+        code,
+        note,
+        footer,
+        signature: m.mail_sent_by({ site: siteName }, { locale })
+      }),
+      text: `${body}\n\n${code}\n\n${note}\n\n${footer}`
+    },
+    'Code de transfert'
+  );
+}
+
+/** Le remplaçant désigné : ce que le rôle permet, les étapes, le lien. */
+export async function sendSuperAdminDesignationEmail({
+  to,
+  siteName,
+  origin,
+  link,
+  expiresAt,
+  roleLabel,
+  roleDescription,
+  locale: preferred,
+  env
+}: TransferMailBase & { link: string; expiresAt: string; roleLabel: string; roleDescription: string }): Promise<void> {
+  const locale = mailLocale(preferred);
+  const intro = m.mail_sa_designate_intro({ site: siteName }, { locale });
+  const note = m.mail_sa_designate_note({ date: mailDate(expiresAt, locale) }, { locale });
+  const footer = m.mail_sa_footer({}, { locale });
+  const adminAddress = `${new URL(origin).host}/admin`;
+  await deliver(
+    env,
+    {
+      to,
+      subject: m.mail_sa_designate_subject({ site: siteName }, { locale }),
+      html: accountEmailHtml({
+        locale,
+        origin,
+        title: m.sa_page_title({ site: siteName }, { locale }),
+        body: intro,
+        details: [
+          { label: m.mail_invite_detail_site({}, { locale }), value: siteName },
+          { label: m.mail_invite_detail_role({}, { locale }), value: roleLabel, note: roleDescription },
+          { label: m.mail_invite_detail_address({}, { locale }), value: adminAddress }
+        ],
+        steps: {
+          title: m.mail_invite_steps_title({}, { locale }),
+          items: [
+            m.mail_sa_step_account({}, { locale }),
+            m.mail_invite_step_2fa({}, { locale }),
+            m.mail_sa_step_confirm({}, { locale })
+          ]
+        },
+        action: { label: m.mail_sa_action({}, { locale }), href: link },
+        note,
+        footer,
+        signature: m.mail_sent_by({ site: siteName }, { locale })
+      }),
+      text: `${intro}\n\n${note}\n${link}\n\n${footer}`
+    },
+    'Désignation du propriétaire'
+  );
+}
+
+/**
+ * Transfert demandé : au super administrateur en place (avec le lien d'annulation) ou aux autres
+ * administrateurs (sans lien), pour qu'une demande faite à leur insu se voie tout de suite.
+ */
+export async function sendSuperAdminStartedEmail({
+  to,
+  siteName,
+  origin,
+  successorEmail,
+  ip,
+  cancelLink,
+  locale: preferred,
+  env
+}: TransferMailBase & { successorEmail: string; ip: string | null; /** Absent : e-mail aux administrateurs. */ cancelLink?: string }): Promise<void> {
+  const locale = mailLocale(preferred);
+  const body = cancelLink
+    ? m.mail_sa_started_owner({ site: siteName, email: successorEmail }, { locale })
+    : m.mail_sa_started_admins({ site: siteName, email: successorEmail }, { locale });
+  const footer = m.mail_sa_footer({}, { locale });
+  const details = [
+    { label: m.mail_invite_detail_site({}, { locale }), value: siteName },
+    { label: m.mail_sa_detail_successor({}, { locale }), value: successorEmail },
+    ...(ip ? [{ label: m.mail_sa_detail_ip({}, { locale }), value: ip }] : [])
+  ];
+  const note = cancelLink ? m.mail_sa_started_note({}, { locale }) : undefined;
+  await deliver(
+    env,
+    {
+      to,
+      subject: m.mail_sa_started_subject({ site: siteName }, { locale }),
+      html: accountEmailHtml({
+        locale,
+        origin,
+        title: m.mail_sa_started_title({}, { locale }),
+        body,
+        details,
+        action: cancelLink ? { label: m.sa_cancel({}, { locale }), href: cancelLink } : undefined,
+        note,
+        footer,
+        signature: m.mail_sent_by({ site: siteName }, { locale })
+      }),
+      text: `${body}${note ? `\n\n${note}` : ''}${cancelLink ? `\n${cancelLink}` : ''}\n\n${footer}`
+    },
+    'Alerte de transfert'
+  );
+}
+
+/** Transfert terminé : au nouveau et à l'ancien super administrateur. */
+export async function sendSuperAdminDoneEmail({
+  to,
+  siteName,
+  origin,
+  successorEmail,
+  previous,
+  locale: preferred,
+  env
+}: TransferMailBase & { successorEmail: string; /** Pour l'ancien titulaire : garde-t-il un accès d'administrateur ? */ previous?: 'kept' | 'removed' }): Promise<void> {
+  const locale = mailLocale(preferred);
+  const lines = [m.mail_sa_done_body({ site: siteName, email: successorEmail }, { locale })];
+  if (previous === 'kept') lines.push(m.mail_sa_done_kept({}, { locale }));
+  if (previous === 'removed') lines.push(m.mail_sa_done_removed({}, { locale }));
+  const body = lines.join(' ');
+  const footer = m.mail_sa_footer({}, { locale });
+  await deliver(
+    env,
+    {
+      to,
+      subject: m.mail_sa_done_subject({ site: siteName }, { locale }),
+      html: accountEmailHtml({
+        locale,
+        origin,
+        title: m.mail_sa_done_title({}, { locale }),
+        body,
+        action: { label: m.sa_page_open({}, { locale }), href: `${origin}/admin` },
+        footer,
+        signature: m.mail_sent_by({ site: siteName }, { locale })
+      }),
+      text: `${body}\n${origin}/admin\n\n${footer}`
+    },
+    'Fin de transfert'
   );
 }
 
@@ -548,29 +783,114 @@ export async function sendNewOrderEmail(args: {
   );
 }
 
+/** Couleurs et police des e-mails de compte, reprises de l'écran de connexion de l'administration. */
+const MAIL = {
+  page: '#f2f3f5',
+  card: '#ffffff',
+  ink: '#141416',
+  text: '#4b5058',
+  muted: '#646973',
+  line: '#e7e8eb',
+  panel: '#f7f7f8',
+  font: "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+};
+
+/**
+ * Gabarit des e-mails de compte (invitation, mot de passe) : carte blanche centrée sur fond clair,
+ * logo, titre, bouton noir pleine largeur. Mise en page en tableaux, la seule que Gmail et Outlook
+ * respectent. Le logo est servi par l'instance elle-même quand son adresse est connue.
+ */
 function accountEmailHtml(args: {
   locale: Locale;
   title: string;
   body: string;
   action?: { label: string; href: string };
   footer: string;
+  /** Adresse de l'instance (`https://exemple.fr`) : affiche le logo servi par elle. */
+  origin?: string;
+  details?: Array<{ label: string; value: string; note?: string }>;
+  steps?: { title: string; items: string[] };
+  /** Précision sous le bouton (validité d'un lien), ou sous le code. */
+  note?: string;
+  signature?: string;
+  /** Code à usage unique, affiché en grand. */
+  code?: string;
 }): string {
-  const button = args.action
-    ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(args.action.href)}" style="display:inline-block;background:#141416;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:12px;padding:14px 22px;">${escapeHtml(args.action.label)}</a></p>
-        <p style="margin:0 0 24px;font-size:12px;line-height:1.6;color:#94a3b8;word-break:break-all;">${escapeHtml(args.action.href)}</p>`
+  const logo = args.origin
+    ? `<img src="${escapeHtml(args.origin + emailLogo)}" width="169" height="32" alt="Lightframe" style="display:block;margin:0 auto;border:0;height:32px;width:169px;">`
+    : `<span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:${MAIL.ink};">Lightframe</span>`;
+  const details = args.details?.length
+    ? `<tr><td style="padding:0 0 28px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${MAIL.panel};border-radius:16px;">
+            ${args.details
+              .map(
+                (detail, index) => `<tr><td style="padding:${index === 0 ? '18px' : '0'} 20px 18px;">
+              <p style="margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:0.02em;color:${MAIL.muted};">${escapeHtml(detail.label)}</p>
+              <p style="margin:0;font-size:15px;font-weight:600;color:${MAIL.ink};">${escapeHtml(detail.value)}</p>${
+                detail.note ? `\n              <p style="margin:4px 0 0;font-size:13px;line-height:1.5;color:${MAIL.text};">${escapeHtml(detail.note)}</p>` : ''
+              }
+            </td></tr>`
+              )
+              .join('\n            ')}
+          </table>
+        </td></tr>`
+    : '';
+  const steps = args.steps
+    ? `<tr><td style="padding:0 0 28px;">
+          <p style="margin:0 0 14px;font-size:15px;font-weight:600;color:${MAIL.ink};">${escapeHtml(args.steps.title)}</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${args.steps.items
+              .map(
+                (item, index) => `<tr>
+              <td width="28" valign="top" style="padding:0 0 12px;"><span style="display:inline-block;width:22px;height:22px;border-radius:11px;background:${MAIL.ink};color:#ffffff;font-size:12px;font-weight:700;line-height:22px;text-align:center;">${index + 1}</span></td>
+              <td valign="top" style="padding:1px 0 12px 8px;font-size:14px;line-height:1.55;color:${MAIL.text};">${escapeHtml(item)}</td>
+            </tr>`
+              )
+              .join('\n            ')}
+          </table>
+        </td></tr>`
+    : '';
+  const action = args.action
+    ? `<tr><td style="padding:0 0 16px;">
+          <a href="${escapeHtml(args.action.href)}" style="display:block;background:${MAIL.ink};color:#ffffff;font-size:16px;font-weight:600;text-align:center;text-decoration:none;border-radius:14px;padding:16px 24px;">${escapeHtml(args.action.label)}</a>
+        </td></tr>
+        <tr><td style="padding:0 0 24px;text-align:center;">${
+          args.note ? `<p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:${MAIL.text};">${escapeHtml(args.note)}</p>` : ''
+        }
+          <p style="margin:0;font-size:12px;line-height:1.5;color:${MAIL.muted};word-break:break-all;">${escapeHtml(args.action.href)}</p>
+        </td></tr>`
+    : args.note
+      ? `<tr><td style="padding:0 0 24px;text-align:center;"><p style="margin:0;font-size:13px;line-height:1.5;color:${MAIL.text};">${escapeHtml(args.note)}</p></td></tr>`
+      : '';
+  const code = args.code
+    ? `<tr><td align="center" style="padding:0 0 20px;">
+          <p style="margin:0;padding:18px 24px;background:${MAIL.panel};border-radius:16px;font-size:34px;font-weight:700;letter-spacing:0.3em;color:${MAIL.ink};font-variant-numeric:tabular-nums;">${escapeHtml(args.code)}</p>
+        </td></tr>`
     : '';
   return `<!doctype html>
 <html lang="${args.locale}">
-  <body style="margin:0;background:#0a0a0a;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;">
-    <div style="max-width:480px;margin:0 auto;padding:40px 24px;">
-      <div style="background:#ffffff;border-radius:16px;padding:36px 32px;box-shadow:0 24px 70px rgba(0,0,0,0.35);">
-        <p style="margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#6366f1;">LightFrame</p>
-        <h1 style="margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">${escapeHtml(args.title)}</h1>
-        <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#64748b;">${escapeHtml(args.body)}</p>
-        ${button}
-        <p style="margin:0;font-size:13px;line-height:1.6;color:#94a3b8;">${escapeHtml(args.footer)}</p>
-      </div>
-    </div>
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(args.title)}</title></head>
+  <body style="margin:0;padding:0;background:${MAIL.page};font-family:${MAIL.font};-webkit-font-smoothing:antialiased;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${MAIL.page};">
+      <tr><td align="center" style="padding:48px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:${MAIL.card};border-radius:28px;box-shadow:0 24px 60px rgba(20,20,22,0.08);">
+          <tr><td style="padding:44px 36px 36px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr><td align="center" style="padding:0 0 32px;">${logo}</td></tr>
+              <tr><td align="center" style="padding:0 0 10px;"><h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-0.02em;line-height:1.2;color:${MAIL.ink};">${escapeHtml(args.title)}</h1></td></tr>
+              <tr><td align="center" style="padding:0 0 28px;"><p style="margin:0;font-size:16px;line-height:1.55;color:${MAIL.text};">${escapeHtml(args.body)}</p></td></tr>
+              ${code}
+              ${details}
+              ${steps}
+              ${action}
+              <tr><td style="padding:20px 0 0;border-top:1px solid ${MAIL.line};text-align:center;"><p style="margin:0;font-size:12px;line-height:1.6;color:${MAIL.muted};">${escapeHtml(args.footer)}</p></td></tr>
+            </table>
+          </td></tr>
+        </table>${
+          args.signature ? `\n        <p style="margin:20px 0 0;font-size:12px;color:${MAIL.muted};text-align:center;">${escapeHtml(args.signature)}</p>` : ''
+        }
+      </td></tr>
+    </table>
   </body>
 </html>`;
 }

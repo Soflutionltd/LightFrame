@@ -253,6 +253,8 @@
 
 <style>
   .toolbar {
+    position: relative;
+    z-index: 90;
     display: flex;
     align-items: center;
     justify-content: space-between;

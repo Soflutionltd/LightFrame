@@ -307,6 +307,14 @@ class EditorState {
 		this.selectedBlockId = newBlocks[0].id;
 	}
 
+	replaceBlocks(blocks: Block[], focusBlockId?: string | null) {
+		if (!this.page) return;
+		this.setBlocks(blocks);
+		if (focusBlockId !== undefined) {
+			this.selectedBlockId = focusBlockId;
+		}
+	}
+
 	insertBlockAfter(block: Block, afterBlockId: string) {
 		const loc = this.getBlockLocation(afterBlockId);
 		if (!loc) return;

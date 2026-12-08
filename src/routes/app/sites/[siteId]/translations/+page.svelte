@@ -2,11 +2,13 @@
   LIGHTFRAME - Traductions du site : moteur, offre gratuite, avancement par contenu et par langue.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { AppTopbar } from '#lib/components/app/index.js';
 	import { Languages, Loader2, RotateCcw } from '#lib/components/icons.js';
+	import type { RunState } from '#lib/content-i18n/lingojet-browser.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ui } from '#lib/stores/index.js';
 	import type { ActionData, PageData } from './$types';
@@ -25,7 +27,16 @@
 		'workers-ai': m.tr_engine_workers_ai,
 		google: m.tr_engine_google,
 		mymemory: m.tr_engine_mymemory,
+		lingojet: m.tr_engine_lingojet,
 		off: m.tr_engine_off
+	};
+	const ENGINE_HELP: Record<string, () => string> = {
+		auto: m.tr_engine_auto_help,
+		'workers-ai': m.tr_engine_workers_ai_help,
+		google: m.tr_engine_google_help,
+		mymemory: m.tr_engine_mymemory_help,
+		lingojet: m.tr_engine_lingojet_help,
+		off: m.tr_engine_off_help
 	};
 	const TYPE_LABELS: Record<string, () => string> = { site: m.tr_type_site, menu: m.tr_type_menu, page: m.tr_type_page, post: m.tr_type_post };
 
@@ -35,6 +46,37 @@
 	}
 
 	const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+
+	// Lingojet : la file est traduite ici, dans le navigateur. Le moteur n'est chargé qu'au clic.
+	let browserRun = $state<RunState | null>(null);
+	let browserStop: AbortController | null = null;
+	let browserBusy = $derived(browserRun !== null && ['preparing', 'loading', 'translating'].includes(browserRun.phase));
+
+	async function startBrowserRun() {
+		if (browserStop) return;
+		const controller = new AbortController();
+		browserStop = controller;
+		const idle: RunState = { phase: 'preparing', translated: 0, rejected: 0, waiting: 0, download: null, error: '' };
+		browserRun = idle;
+		try {
+			const { loadLingojet, runBrowserQueue } = await import('#lib/content-i18n/lingojet-browser.js');
+			const engine = await loadLingojet();
+			await runBrowserQueue({ siteId, engine, signal: controller.signal, onState: (state) => (browserRun = state) });
+		} catch (cause) {
+			browserRun = { ...idle, phase: 'error', error: cause instanceof Error ? cause.message : String(cause) };
+		} finally {
+			browserStop = null;
+		}
+		// L'avancement par contenu est relu, sauf si la page est en train d'être quittée.
+		if (!controller.signal.aborted || controller.signal.reason === 'button') await invalidateAll();
+	}
+
+	/** Arrêt : les Web Workers et les modèles sont libérés tout de suite, la file garde ce qui reste. */
+	function stopBrowserRun(reason: 'button' | 'leave') {
+		browserStop?.abort(reason);
+	}
+
+	onDestroy(() => stopBrowserRun('leave'));
 
 	$effect(() => {
 		if (!form) return;
@@ -52,6 +94,8 @@
 <svelte:head>
 	<title>{m.nav_translations()} | Lightframe</title>
 </svelte:head>
+
+<svelte:window onpagehide={() => stopBrowserRun('leave')} />
 
 <AppTopbar title={m.nav_translations()} description={m.tr_description()} {siteId} siteSlug={data.siteSlug} monoSite={data.monoSite} />
 
@@ -90,20 +134,56 @@
 					</p>
 				</div>
 			{/if}
-			<p class="hint">{m.tr_free_hint()}</p>
+			<p class="hint">{data.engine.id === 'lingojet' ? m.tr_lingojet_hint() : m.tr_free_hint()}</p>
+			{#if data.engine.id === 'lingojet'}
+				<div class="usage" role="status" aria-live="polite">
+					{#if browserRun?.phase === 'loading' && browserRun.download}
+						<progress value={browserRun.download.percent} max="100"></progress>
+						<p class="hint">{m.tr_lingojet_loading({ index: browserRun.download.index, count: browserRun.download.count, percent: browserRun.download.percent })}</p>
+					{:else if browserRun?.phase === 'preparing' || browserRun?.phase === 'loading'}
+						<p class="hint">{m.tr_lingojet_preparing()}</p>
+					{:else if browserRun?.phase === 'translating'}
+						<p class="hint">{m.tr_lingojet_translating({ count: browserRun.translated })}</p>
+					{:else if browserRun?.phase === 'done'}
+						<p class="hint">{m.tr_lingojet_done({ count: browserRun.translated })}</p>
+					{:else if browserRun?.phase === 'stopped'}
+						<p class="hint">{m.tr_lingojet_stopped({ count: browserRun.translated })}</p>
+					{:else if browserRun?.phase === 'unsupported'}
+						<p class="error">{m.tr_lingojet_unsupported()}</p>
+					{:else if browserRun?.phase === 'error'}
+						<p class="error">{m.tr_lingojet_error({ error: browserRun.error })}</p>
+					{/if}
+					{#if browserRun && browserRun.rejected > 0}
+						<p class="hint">{m.tr_lingojet_rejected({ count: browserRun.rejected })}</p>
+					{/if}
+				</div>
+			{/if}
 			<div class="row">
-				<form method="POST" action="?/run" use:enhance={() => {
-					running = true;
-					return async ({ update }) => {
-						await update({ reset: false });
-						running = false;
-					};
-				}}>
-					<button type="submit" class="btn btn-primary" disabled={running || !data.engine.id}>
-						{#if running}<Loader2 size={16} class="spin" />{/if}
-						{m.tr_run({ count: data.queue.waiting })}
-					</button>
-				</form>
+				{#if data.engine.id === 'lingojet'}
+					{#if browserBusy}
+						<button type="button" class="btn btn-secondary" onclick={() => stopBrowserRun('button')}>
+							<Loader2 size={16} class="spin" />
+							{m.tr_lingojet_stop()}
+						</button>
+					{:else}
+						<button type="button" class="btn btn-primary" onclick={startBrowserRun}>
+							{m.tr_lingojet_start({ count: data.queue.waiting })}
+						</button>
+					{/if}
+				{:else}
+					<form method="POST" action="?/run" use:enhance={() => {
+						running = true;
+						return async ({ update }) => {
+							await update({ reset: false });
+							running = false;
+						};
+					}}>
+						<button type="submit" class="btn btn-primary" disabled={running || !data.engine.id}>
+							{#if running}<Loader2 size={16} class="spin" />{/if}
+							{m.tr_run({ count: data.queue.waiting })}
+						</button>
+					</form>
+				{/if}
 				{#if data.canConfigure}
 					<form method="POST" action="?/all" use:enhance>
 						<button type="submit" class="btn btn-secondary"><RotateCcw size={16} /> {m.tr_all()}</button>
@@ -122,22 +202,12 @@
 				<h2 class="card-title">{m.tr_settings_title()}</h2>
 				<fieldset class="choices">
 					<legend class="field-label">{m.tr_engine_label()}</legend>
-					{#each ['auto', 'workers-ai', 'google', 'mymemory', 'off'] as choice (choice)}
+					{#each ['auto', 'workers-ai', 'google', 'mymemory', 'lingojet', 'off'] as choice (choice)}
 						<label class="choice" class:selected={provider === choice}>
 							<input type="radio" name="provider" value={choice} bind:group={provider} disabled={choice === 'workers-ai' && !data.hasWorkersAi} />
 							<span class="choice-title">{ENGINE_LABELS[choice]()}</span>
 							<span class="choice-sample">
-								{choice === 'auto'
-									? m.tr_engine_auto_help()
-									: choice === 'workers-ai'
-										? data.hasWorkersAi
-											? m.tr_engine_workers_ai_help()
-											: m.tr_engine_workers_ai_missing()
-										: choice === 'google'
-											? m.tr_engine_google_help()
-											: choice === 'mymemory'
-												? m.tr_engine_mymemory_help()
-												: m.tr_engine_off_help()}
+								{choice === 'workers-ai' && !data.hasWorkersAi ? m.tr_engine_workers_ai_missing() : ENGINE_HELP[choice]()}
 							</span>
 						</label>
 					{/each}

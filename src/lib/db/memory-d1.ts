@@ -58,6 +58,12 @@ export class MemoryD1 {
       const row = this.pages.get(values[0] as string);
       return row ? [{ published_content: row.published_content }] : [];
     }
+    if (q.startsWith('SELECT id, slug, is_homepage, parent_id, status FROM pages WHERE site_id = ?')) {
+      return [...this.pages.values()].filter((r) => r.site_id === values[0]);
+    }
+    if (q.startsWith('SELECT id FROM pages WHERE parent_id = ?')) {
+      return [...this.pages.values()].filter((r) => r.parent_id === values[0]);
+    }
     if (q.startsWith('SELECT * FROM page_versions WHERE page_id = ?')) {
       return [...this.page_versions.values()]
         .filter((v) => v.page_id === values[0])
@@ -75,7 +81,7 @@ export class MemoryD1 {
 
   private run(q: string, values: unknown[]) {
     if (q.startsWith('INSERT INTO pages')) {
-      // id, site_id, title, slug, content, published_content, seo, is_homepage, status, created_at, updated_at
+      // id, site_id, title, slug, content, published_content, seo, is_homepage, parent_id, status, created_at, updated_at
       const [
         id,
         site_id,
@@ -85,6 +91,7 @@ export class MemoryD1 {
         published_content,
         seo,
         is_homepage,
+        parent_id,
         status,
         created_at,
         updated_at
@@ -98,6 +105,7 @@ export class MemoryD1 {
         published_content,
         seo,
         is_homepage,
+        parent_id,
         status,
         created_at,
         updated_at

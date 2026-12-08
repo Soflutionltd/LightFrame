@@ -5,7 +5,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import type { MenuItem } from '#lib/supabase/menus.js';
+import type { MenuItem } from '#lib/types/content.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { firstRefusedMenuUrl } from '#lib/utils/menu-links.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -13,7 +13,7 @@ import { m } from '#lib/paraglide/messages.js';
 export const GET: RequestHandler = async ({ params, locals }) => {
   await requireSiteAccess({ locals }, params.siteId, 'author');
   const menus = await getServerDb().getMenus(params.siteId);
-  return Response.json({ menus, source: hasD1() ? 'd1' : 'supabase' });
+  return Response.json({ menus, source: 'd1' });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {

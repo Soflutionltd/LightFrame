@@ -27,11 +27,13 @@
     Puzzle
   } from '#lib/components/icons.js';
   import { browser } from '$app/env';
-  import type { Artwork, Post } from '#lib/supabase/index.js';
+  import type { Artwork, Post } from '#lib/types/content.js';
   import { readDemoArtworks } from '#lib/utils/demo-artworks.js';
   import { isAdminChromePath } from '#lib/utils/admin-chrome.js';
   import { hasExtension, parseExtensions } from '#lib/extensions/index.js';
   import { extensionAdmin } from '#lib/extensions/admin.js';
+  import { activeLinkedScreens, parseLinkedScreens } from '#lib/extensions/linked-screens.js';
+  import type { SidebarCollection } from '#lib/utils/collections.js';
   import { m } from '#lib/paraglide/messages.js';
 
   type IconComp = typeof Search;
@@ -56,6 +58,12 @@
   /** Extensions du site courant (données du layout du site ; aucune hors d'un site). */
   let extensions = $derived(Array.isArray(page.data.extensions) ? parseExtensions(page.data.extensions) : []);
   let galleryActive = $derived(hasExtension(extensions, 'gallery'));
+  let linkedScreens = $derived(
+    Array.isArray(page.data.linkedScreens) ? activeLinkedScreens(parseLinkedScreens(page.data.linkedScreens)) : []
+  );
+  let sidebarCollections = $derived(
+    Array.isArray(page.data.sidebarCollections) ? (page.data.sidebarCollections as SidebarCollection[]) : []
+  );
   let inputEl = $state<HTMLInputElement | null>(null);
   let query = $state('');
   let activeIndex = $state(0);
@@ -101,7 +109,27 @@
         { id: 'nav-builder', label: m.nav_open_builder(), group: 'Navigation', icon: Palette, keywords: 'editor design', run: () => navigate(`${base}/editor`) },
         { id: 'new-post', label: m.top_new_post(), group: 'Create', icon: Plus, run: () => navigate(`${base}/blog`) },
         { id: 'new-page', label: m.top_new_page(), group: 'Create', icon: Plus, run: () => navigate(`${base}/editor`) },
-        ...contributed
+        ...contributed,
+        ...sidebarCollections.map((col) => ({
+          id: `collection:${col.slug}`,
+          label: col.name,
+          group: 'Navigation' as const,
+          icon: Layers,
+          keywords: `collection ${col.slug}`,
+          run: () => navigate(`${base}/collections?collection=${encodeURIComponent(col.slug)}`)
+        })),
+        // Écran d'un autre Worker du même hôte : chargement complet, pas de navigation côté client.
+        ...linkedScreens.map((screen) => ({
+          id: `linked:${screen.path}`,
+          label: screen.label,
+          group: 'Navigation' as const,
+          icon: Puzzle,
+          keywords: screen.path,
+          run: () => {
+            close();
+            window.location.assign(screen.path);
+          }
+        }))
       );
     } else {
       list.push({ id: 'nav-sites', label: m.nav_all_sites(), group: 'Navigation', icon: LayoutDashboard, run: () => navigate('/app') });

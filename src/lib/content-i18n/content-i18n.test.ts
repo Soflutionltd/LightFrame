@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { widgetDefinitions } from '#lib/utils/widgets.js';
 import type { Block } from '#lib/types/widget.js';
 import type { RichDoc } from '#lib/utils/rich-text.js';
 import { SITE_LANGUAGES } from '#lib/utils/site-settings.js';
@@ -14,21 +14,23 @@ const lookupOf = (entries: Record<string, [string, string]>) => (key: string): T
 	entries[key] ? { value: entries[key][0], sourceHash: textHash(entries[key][1]) } : undefined;
 
 describe('catalogue de widgets', () => {
-	/** Le catalogue importe des composants Svelte que cette suite ne compile pas : il est lu comme texte. */
-	const source = readFileSync(new URL('../utils/widgets.ts', import.meta.url), 'utf8');
-	const catalogue = source
-		.slice(source.indexOf('export const widgetDefinitions'), source.indexOf('export function getWidgetDefinition'))
-		.split(/\n {2}\{\n {4}id: '/)
-		.slice(1)
-		.map((chunk) => {
-			const schema = chunk.slice(chunk.indexOf('propsSchema: ['), chunk.includes('stylesSchema: [') ? chunk.indexOf('stylesSchema: [') : undefined);
-			const props = [...schema.matchAll(/key: '(\w+)',\s*label:[\s\S]*?type: '(\w+)'/g)].map((match) => ({ key: match[1], type: match[2] }));
-			return { id: chunk.slice(0, chunk.indexOf("'")), props };
-		});
+	const catalogue = widgetDefinitions.map((widget) => ({
+		id: widget.id,
+		props: widget.propsSchema.map((prop) => ({ key: prop.key, type: prop.type }))
+	}));
 
 	it('lit tout le catalogue', () => {
 		expect(catalogue.length).toBeGreaterThanOrEqual(25);
-		expect(catalogue.find((widget) => widget.id === 'hero')?.props.map((prop) => prop.key)).toEqual(['title', 'subtitle', 'buttonText', 'buttonLink', 'backgroundImage']);
+		expect(catalogue.find((widget) => widget.id === 'hero')?.props.map((prop) => prop.key)).toEqual([
+			'title',
+			'subtitle',
+			'buttonText',
+			'buttonLink',
+			'backgroundImage',
+			'overlayOpacity',
+			'overlayCss',
+			'showOverlay'
+		]);
 	});
 
 	it('range chaque propriété de texte : traduite, ou fixe', () => {
@@ -112,6 +114,36 @@ describe('textes d’une page', () => {
 		const translated = translateBlocks(blocks, lookup);
 		expect(translated[0].props.text).toBe('Welcome');
 		expect((translated[1].children?.[1].props.items as Array<Record<string, string>>)[0].label).toBe('Artistes');
+	});
+
+	it('traduit un paragraphe mis en forme sur place, mise en forme gardée', () => {
+		const contentDoc = {
+			type: 'doc',
+			content: [
+				{ type: 'paragraph', content: [{ type: 'text', text: 'Bonjour ' }, { type: 'text', text: 'à tous', marks: [{ type: 'bold' }] }] },
+				{ type: 'paragraph', content: [{ type: 'text', text: 'Suite' }] }
+			]
+		};
+		const page = [block('t', 'Text', { content: 'Bonjour à tous\n\nSuite', contentDoc })];
+		expect(blockSegments(page).map((segment) => [segment.key, segment.text, segment.format])).toEqual([
+			['b:t.contentDoc/d:0', 'Bonjour <1>à tous</1>', 'marked'],
+			['b:t.contentDoc/d:1', 'Suite', 'marked']
+		]);
+		const translated = translateBlocks(page, lookupOf({ 'b:t.contentDoc/d:0': ['Hello <1>everyone</1>', 'Bonjour <1>à tous</1>'] }));
+		expect(translated[0].props.contentDoc).toEqual({
+			type: 'doc',
+			content: [
+				{ type: 'paragraph', content: [{ type: 'text', text: 'Hello ' }, { type: 'text', text: 'everyone', marks: [{ type: 'bold' }] }] },
+				{ type: 'paragraph', content: [{ type: 'text', text: 'Suite' }] }
+			]
+		});
+		expect(translated[0].props.content).toBe('Hello everyone\n\nSuite');
+		expect(page[0].props.content).toBe('Bonjour à tous\n\nSuite');
+	});
+
+	it('traduit un paragraphe sans document par son texte brut', () => {
+		const page = [block('t', 'Text', { content: 'Bonjour', contentDoc: null })];
+		expect(blockSegments(page).map((segment) => segment.key)).toEqual(['b:t.content']);
 	});
 
 	it('traduit menus et champs simples', () => {
@@ -202,7 +234,7 @@ describe('adresses et textes fixes du site public', () => {
 		expect(contentLangOf('/english')).toBeNull();
 		expect(contentLangOf('/admin/en')).toBeNull();
 		// Un préfixe devant l'administration, l'API ou un fichier n'est pas une langue.
-		for (const path of ['/en/api/sites/x', '/en/app/sites/x', '/de/admin', '/fr/r2/a.png', '/en/_app/x.js', '/en/sites/demo', '/en/sitemap.xml', '/nl/login']) {
+		for (const path of ['/en/api/sites/x', '/en/app/sites/x', '/de/admin', '/fr/r2/a.png', '/en/_app/x.js', '/en/sites/demo', '/en/sitemap.xml', '/nl/login', '/en/lf-speed/jeton']) {
 			expect(contentLangOf(path), path).toBeNull();
 		}
 		expect(stripLangPrefix('/en/blog/x')).toBe('/blog/x');

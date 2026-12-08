@@ -4,7 +4,7 @@
  * Un article en ligne se modifie dans un brouillon : le site public garde la version publiée
  * jusqu'à « Mettre à jour ». Un article qui n'est pas en ligne s'écrit directement.
  */
-import type { Post } from '#lib/supabase/posts.js';
+import type { Post } from '#lib/types/content.js';
 import type { RichDoc } from '#lib/utils/rich-text.js';
 
 /** Champs qu'un brouillon remplace ; le statut et la date restent ceux de l'article. */

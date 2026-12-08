@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import {
 	ASSISTANT_PREVIEW_TTL_MS,
 	MEMBER_WATCH_MS,
+	SHORT_PREVIEW_RENEW_BEFORE_MS,
 	PREVIEW_COOKIE,
 	PREVIEW_LINK_TTL_MS,
 	createPreviewToken,
@@ -10,7 +11,9 @@ import {
 	previewLandingPath,
 	previewLinkAccessUntil,
 	previewRevocations,
+	resolvePreview,
 	revokeAssistantPreviewLinks,
+	renewPreviewSession,
 	revokePreviewLinks,
 	verifyPreviewToken
 } from './preview';
@@ -242,5 +245,82 @@ describe('retrait des liens d’aperçu', () => {
 		const { token } = await createPreviewToken('site-a');
 		db.raw.prepare("INSERT INTO preview_revocations (site_id, revoked_at) VALUES ('site-a', 'hier')").run();
 		expect(await previewLinkAccessUntil(token, 'site-a')).toBeNull();
+	});
+});
+
+describe('renouvellement de session par lien', () => {
+	it('émet un jeton court neuf quand il expire bientôt', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+		const { token } = await createPreviewToken('site-a', ASSISTANT_PREVIEW_TTL_MS);
+		vi.setSystemTime(Date.now() + ASSISTANT_PREVIEW_TTL_MS - SHORT_PREVIEW_RENEW_BEFORE_MS + 60_000);
+		const jar = new Map<string, string>();
+		jar.set(PREVIEW_COOKIE, token);
+		const cookies = {
+			get: (name: string) => jar.get(name),
+			set: (name: string, value: string) => void jar.set(name, value),
+			getAll: () => [],
+			delete: () => {},
+			parse: () => {},
+			serialize: () => ''
+		} as unknown as import('@sveltejs/kit').Cookies;
+		const renewed = await renewPreviewSession(cookies, new URL('https://site.test/'), 'site-a');
+		expect(renewed?.rotated).toBe(true);
+		expect(jar.get(PREVIEW_COOKIE)).not.toBe(token);
+	});
+});
+
+describe('entrée en aperçu d’un administrateur connecté', () => {
+	function event(query: string, dest: string | null) {
+		const jar = new Map<string, string>();
+		const headers = new Headers(dest ? { 'sec-fetch-dest': dest } : {});
+		return {
+			jar,
+			event: {
+				url: new URL(`https://site.test/${query}`),
+				request: new Request('https://site.test/', { headers }),
+				cookies: {
+					get: (name: string) => jar.get(name),
+					set: (name: string, value: string) => void jar.set(name, value),
+					delete: (name: string) => void jar.delete(name)
+				} as unknown as import('@sveltejs/kit').Cookies,
+				locals: { user: { id: 'u1' } } as unknown as App.Locals,
+				setHeaders: () => {}
+			}
+		};
+	}
+
+	it('retient l’aperçu ouvert par une page entière (bouton « Aperçu »)', async () => {
+		const { jar, event: e } = event('?lf-preview=1', 'document');
+		expect(await resolvePreview(e, 'site')).toBe(true);
+		expect(jar.get(PREVIEW_COOKIE)).toBe('admin');
+	});
+
+	it('ne retient pas l’aperçu du cadre de l’éditeur', async () => {
+		const { jar, event: e } = event('?lf-preview=1&lf-embed=1', 'iframe');
+		expect(await resolvePreview(e, 'site')).toBe(true);
+		expect(jar.has(PREVIEW_COOKIE)).toBe(false);
+	});
+
+	it('ne retient pas l’aperçu d’une lecture de l’administration', async () => {
+		const { jar, event: e } = event('?lf-preview=1', 'empty');
+		expect(await resolvePreview(e, 'site')).toBe(true);
+		expect(jar.has(PREVIEW_COOKIE)).toBe(false);
+	});
+
+	it('quitte l’aperçu avec lf-preview=0', async () => {
+		const { jar, event: e } = event('?lf-preview=0', 'document');
+		jar.set(PREVIEW_COOKIE, 'admin');
+		expect(await resolvePreview(e, 'site')).toBe(false);
+		expect(jar.has(PREVIEW_COOKIE)).toBe(false);
+	});
+
+	it('autorise le suivi live via le jeton signé en paramètre sans cookie tiers', async () => {
+		const { token } = await createPreviewToken('site', 60_000);
+		const emptyJar = { get: () => undefined };
+		const until = await previewAccessUntil(emptyJar, {} as App.Locals, 'site', async () => false, token);
+		expect(until).not.toBeNull();
+		const wrongSite = await previewAccessUntil(emptyJar, {} as App.Locals, 'other-site', async () => false, token);
+		expect(wrongSite).toBeNull();
 	});
 });

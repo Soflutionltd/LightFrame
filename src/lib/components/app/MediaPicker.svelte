@@ -1,11 +1,10 @@
 <!--
   LIGHTFRAME - Media Picker
   Reusable modal to pick an existing media item (returns its URL).
-  Falls back to a small demo set when Supabase is not configured.
+  Falls back to a small demo set when the site has no R2 storage (local demo).
 -->
 <script lang="ts">
   import { Search, Image as ImageIcon, X, Check } from '#lib/components/icons.js';
-  import { isSupabaseConfigured, getSiteMedia } from '#lib/supabase/index.js';
   import { m } from '#lib/paraglide/messages.js';
 
   let {
@@ -80,7 +79,7 @@
   });
 
   async function loadItems() {
-    // 1. Tente l'API serveur (R2 + D1). 503 = pas de R2 → fallback Supabase/démo.
+    // API serveur (R2 + D1). 503 = pas de R2 → jeu de démonstration.
     try {
       const res = await fetch(`/api/sites/${siteId}/media`);
       if (res.ok) {
@@ -102,20 +101,7 @@
       }
     } catch { /* fallback ci-dessous */ }
 
-    if (!isSupabaseConfigured) {
-      items = DEMO_ITEMS;
-      return;
-    }
-    try {
-      const rows = await getSiteMedia(siteId);
-      const imgs = rows
-        .filter((m) => (m.type ?? '').startsWith('image'))
-        .map((m) => ({ id: m.id, name: m.original_name, url: m.url }));
-      items = imgs;
-    } catch {
-      items = [];
-      loadError = true;
-    }
+    items = DEMO_ITEMS;
   }
 
   $effect(() => {

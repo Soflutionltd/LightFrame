@@ -28,7 +28,7 @@ export function stripLangPrefix(pathname: string): string {
 }
 
 /** Chemins jamais traduits : fichiers, médias, administration, services. */
-const UNTOUCHED = /^\/(r2|api|admin|app|sites|lf-preview|lf-design|setup|updates|download|login|signup|reset-password|forgot-password|verify|2fa-setup|_app)(\/|$)/;
+const UNTOUCHED = /^\/(r2|api|admin|app|sites|lf-preview|lf-design|lf-speed|setup|updates|download|login|signup|reset-password|forgot-password|verify|2fa-setup|super-admin|_app)(\/|$)/;
 
 export function isLocalizablePath(path: string): boolean {
 	if (!path.startsWith('/') || path.startsWith('//')) return false;

@@ -14,7 +14,12 @@
  *     le Worker du site. La racine suit selon le prestataire : reliée elle aussi s'il sait faire un
  *     ALIAS (ou CNAME aplati) à la racine, sinon redirigée vers www par le prestataire lui-même.
  *
- * Le nom du Worker d'un site est son slug dans la flotte (instances/<slug>/wrangler.toml).
+ * Le Worker qui porte les domaines d'un site est son application (`<slug>`, instances/<slug>/wrangler.toml),
+ * ou son aiguillage (`<slug>-web`) s'il est découpé en trois Workers (`"split": true` dans fleet.json,
+ * voir scripts/fleet/split.mjs). Au découpage d'un site déjà en ligne, ses noms restent sur l'application
+ * jusqu'à une demande explicite (connect, refresh ou switch : bouton « Vérifier » de l'onglet Domaine) :
+ * c'est la bascule, faite après le premier déploiement des trois Workers. Elle ne touche pas aux DNS du
+ * client, et un nom qui ne peut pas être repointé revient à l'application.
  */
 import { HttpError } from './http';
 
@@ -68,8 +73,25 @@ export interface DomainEnv {
   SAAS_CNAME_TARGET?: string;
 }
 
-/** Domaines déjà sur le compte et attribués au site dans fleet.json. */
-export type FleetDomains = (site: string) => Promise<string[]>;
+/** Ce que fleet.json dit d'un site. */
+export interface FleetEntry {
+  /** Domaines déjà sur le compte et attribués au site. */
+  domains: string[];
+  /** Site découpé en trois Workers : ses domaines vont à l'aiguillage `<slug>-web`. */
+  split: boolean;
+}
+
+export type FleetLookup = (site: string) => Promise<FleetEntry>;
+
+/** Worker qui doit porter les domaines du site. */
+export function domainWorker(site: string, entry: FleetEntry): string {
+  return entry.split ? `${site}-web` : site;
+}
+
+/** Workers du site qui peuvent porter l'un de ses noms : l'application, ou l'aiguillage d'un site découpé. */
+function ownsService(site: string, service: string | undefined): boolean {
+  return service === site || service === `${site}-web`;
+}
 
 interface Zone {
   id: string;
@@ -224,15 +246,15 @@ function saas(env: DomainEnv): { zoneId: string; target: string } {
   return { zoneId: env.SAAS_ZONE_ID, target: env.SAAS_CNAME_TARGET };
 }
 
-async function zoneOwner(env: DomainEnv, zoneName: string, site: string, fleetDomains: FleetDomains): Promise<boolean> {
-  if ((await fleetDomains(site)).includes(zoneName)) return true;
+async function zoneOwner(env: DomainEnv, zoneName: string, site: string, fleet: FleetLookup): Promise<boolean> {
+  if ((await fleet(site)).domains.includes(zoneName)) return true;
   return (await claims(env).get(`zone:${zoneName}`)) === site;
 }
 
-async function requireOwnedZone(env: DomainEnv, cf: Cloudflare, site: string, hostname: string, fleetDomains: FleetDomains): Promise<Zone> {
+async function requireOwnedZone(env: DomainEnv, cf: Cloudflare, site: string, hostname: string, fleet: FleetLookup): Promise<Zone> {
   const zone = await cf.findZone(hostname);
   if (!zone) throw new HttpError(404, `Aucune zone Cloudflare pour ${hostname} : reliez d’abord le domaine.`);
-  if (!(await zoneOwner(env, zone.name, site, fleetDomains))) {
+  if (!(await zoneOwner(env, zone.name, site, fleet))) {
     throw new HttpError(403, `${zone.name} est déjà géré sur le compte et n’est pas attribué à ce site.`);
   }
   return zone;
@@ -248,7 +270,8 @@ function zoneSummary(zone: Zone): NonNullable<DomainState['zone']> {
   };
 }
 
-async function nameserverState(cf: Cloudflare, site: string, hostname: string, zone: Zone): Promise<DomainState> {
+/** `worker` : Worker qui doit porter les noms ; un nom relié à un autre Worker du site reste à repointer. */
+async function nameserverState(cf: Cloudflare, site: string, worker: string, hostname: string, zone: Zone): Promise<DomainState> {
   const names = targetHostnames(hostname, zone.name);
   const base = { hostname, method: 'nameservers' as const, zone: zoneSummary(zone), cname: null, replaced: [] };
 
@@ -266,11 +289,12 @@ async function nameserverState(cf: Cloudflare, site: string, hostname: string, z
   const targets: DomainTarget[] = [];
   for (const name of names) {
     const domain = domains.find((item) => item.hostname === name);
-    if (domain && domain.service !== site) {
+    if (domain && !ownsService(site, domain.service)) {
       throw new HttpError(409, `${name} est déjà relié à un autre site de la flotte.`);
     }
-    const attached = Boolean(domain);
-    targets.push({ hostname: name, attached, conflicts: attached ? [] : (await cf.webRecords(zone.id, name)).map(summarize) });
+    const attached = domain?.service === worker;
+    // Un nom déjà relié à un Worker du site n'a aucun ancien site à retirer : seulement à repointer.
+    targets.push({ hostname: name, attached, conflicts: domain ? [] : (await cf.webRecords(zone.id, name)).map(summarize) });
   }
   return {
     ...base,
@@ -284,12 +308,45 @@ async function nameserverState(cf: Cloudflare, site: string, hostname: string, z
  * Attache le site sans rien retirer, seulement si aucun ancien site n'occupe l'un des noms :
  * sinon la racine et le www serviraient deux sites différents jusqu'à la bascule.
  */
-async function attachFree(cf: Cloudflare, site: string, state: DomainState): Promise<boolean> {
+async function attachFree(cf: Cloudflare, worker: string, state: DomainState): Promise<boolean> {
   if (state.phase !== 'ready_to_switch' || !state.zone) return false;
   const pending = state.targets.filter((target) => !target.attached);
   if (pending.some((target) => target.conflicts.length > 0)) return false;
-  for (const target of pending) await cf.attach(target.hostname, site, state.zone.id);
+  for (const target of pending) await attachTo(cf, target.hostname, worker, state.zone.id);
   return pending.length > 0;
+}
+
+/**
+ * Relie `hostname` à `worker`. Un nom encore relié à l'autre Worker du même site (site découpé
+ * depuis) est déplacé : la doc de Cloudflare ne dit pas si l'attache réattribue un nom déjà pris,
+ * donc l'attache est tentée, son résultat vérifié, et sinon le nom est détaché puis rattaché. Si ce
+ * rattachement échoue (aiguillage pas encore déployé, panne passagère), le nom est rendu au Worker
+ * qui le portait : au pire quelques secondes sans site, jamais un nom laissé vide. L'appelant a
+ * vérifié que le nom est au site.
+ */
+async function attachTo(cf: Cloudflare, hostname: string, worker: string, zoneId: string): Promise<void> {
+  const current = (await cf.workerDomains(zoneId)).find((domain) => domain.hostname === hostname);
+  if (!current) {
+    await cf.attach(hostname, worker, zoneId);
+    return;
+  }
+  if (current.service === worker) return;
+  const moved = await cf.attach(hostname, worker, zoneId).then(
+    (domain) => domain.service === worker,
+    (error: unknown) => {
+      if (error instanceof HttpError) return false;
+      throw error;
+    }
+  );
+  if (moved) return;
+  await cf.request(`/accounts/${cf.accountId}/workers/domains/${current.id}`, { method: 'DELETE' });
+  try {
+    await cf.attach(hostname, worker, zoneId);
+  } catch (error) {
+    await cf.attach(hostname, current.service, zoneId);
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new HttpError(502, `${hostname} n’a pas pu passer sur ${worker} (${detail}) : il reste servi par ${current.service}.`);
+  }
 }
 
 /** Noms reliés par CNAME : la racine et le www vont ensemble (le site est servi sur www), un autre sous-domaine seul. */
@@ -334,9 +391,26 @@ async function checkFreeHostnames(cf: Cloudflare, kv: KVNamespace, zoneId: strin
   }
 }
 
-/** Réserve un nom pour le site, le déclare à Cloudflare for SaaS et l'envoie vers le Worker du site. */
-async function linkHostnames(cf: Cloudflare, kv: KVNamespace, zoneId: string, site: string, names: string[]): Promise<void> {
+/**
+ * Envoie chaque nom vers `worker` : repointe la route d'un autre Worker du site, et crée celle qui
+ * manque si `create` (connexion d'un nom ; une vérification ne fait que repointer).
+ */
+async function pointRoutes(cf: Cloudflare, zoneId: string, site: string, worker: string, names: string[], create: boolean): Promise<void> {
   const routes = await cf.request<WorkerRoute[]>(`/zones/${zoneId}/workers/routes`);
+  for (const name of names) {
+    const pattern = `${name}/*`;
+    const route = routes.find((item) => item.pattern === pattern);
+    if (!route) {
+      if (!create) continue;
+      await cf.request(`/zones/${zoneId}/workers/routes`, { method: 'POST', body: JSON.stringify({ pattern, script: worker }) });
+    } else if (route.script !== worker && ownsService(site, route.script)) {
+      await cf.request(`/zones/${zoneId}/workers/routes/${route.id}`, { method: 'PUT', body: JSON.stringify({ pattern, script: worker }) });
+    }
+  }
+}
+
+/** Réserve un nom pour le site, le déclare à Cloudflare for SaaS et l'envoie vers le Worker qui porte ses domaines. */
+async function linkHostnames(cf: Cloudflare, kv: KVNamespace, zoneId: string, site: string, worker: string, names: string[]): Promise<void> {
   for (const name of names) {
     await kv.put(`host:${name}`, site);
     if (!(await customHostname(cf, zoneId, name))) {
@@ -345,13 +419,8 @@ async function linkHostnames(cf: Cloudflare, kv: KVNamespace, zoneId: string, si
         body: JSON.stringify({ hostname: name, ssl: { method: 'http', type: 'dv' }, custom_metadata: { site } })
       });
     }
-    if (!routes.some((route) => route.pattern === `${name}/*`)) {
-      await cf.request(`/zones/${zoneId}/workers/routes`, {
-        method: 'POST',
-        body: JSON.stringify({ pattern: `${name}/*`, script: site })
-      });
-    }
   }
+  await pointRoutes(cf, zoneId, site, worker, names, true);
 }
 
 async function cnameState(env: DomainEnv, cf: Cloudflare, primary: string, root: string | null, mode: RootMode): Promise<DomainState> {
@@ -404,10 +473,11 @@ export function capabilities(env: DomainEnv): { nameservers: boolean; cname: boo
   };
 }
 
-export async function connect(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<DomainState> {
+export async function connect(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<DomainState> {
   const hostname = normalizeHostname(body.hostname);
   const cf = cloudflare(env);
   const kv = claims(env);
+  const worker = domainWorker(site, await fleet(site));
 
   if (method(body.method) === 'cname') {
     const { zoneId } = saas(env);
@@ -416,13 +486,13 @@ export async function connect(env: DomainEnv, site: string, body: Record<string,
     // La racine n'est déclarée que si le prestataire sait la relier : redirigée, elle ne passe jamais par ici.
     const names = root && mode === 'alias' ? [primary, root] : [primary];
     await checkFreeHostnames(cf, kv, zoneId, site, names);
-    await linkHostnames(cf, kv, zoneId, site, names);
+    await linkHostnames(cf, kv, zoneId, site, worker, names);
     return cnameState(env, cf, primary, root, mode);
   }
 
   let zone = await cf.findZone(hostname);
   if (zone) {
-    if (!(await zoneOwner(env, zone.name, site, fleetDomains))) {
+    if (!(await zoneOwner(env, zone.name, site, fleet))) {
       throw new HttpError(403, `${zone.name} est déjà géré sur le compte et n’est pas attribué à ce site.`);
     }
   } else {
@@ -451,17 +521,21 @@ export async function connect(env: DomainEnv, site: string, body: Record<string,
     // Reprise des enregistrements actuels du domaine (e-mail compris) avant le changement de serveurs.
     if (records.length === 0) await cf.request(`/zones/${zone.id}/dns_records/scan`, { method: 'POST' });
   }
-  const state = await nameserverState(cf, site, hostname, zone);
-  return (await attachFree(cf, site, state)) ? nameserverState(cf, site, hostname, zone) : state;
+  const state = await nameserverState(cf, site, worker, hostname, zone);
+  return (await attachFree(cf, worker, state)) ? nameserverState(cf, site, worker, hostname, zone) : state;
 }
 
-export async function refresh(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<DomainState> {
+export async function refresh(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<DomainState> {
   const hostname = normalizeHostname(body.hostname);
   const cf = cloudflare(env);
+  const worker = domainWorker(site, await fleet(site));
   if (method(body.method) === 'cname') {
     await requireCnameClaim(env, site, hostname);
     const { primary, root } = cnameNames(hostname, apexOf(body.apex, hostname));
     const mode = rootMode(body.root);
+    // Noms déjà reliés : repointés vers l'aiguillage si le site a été découpé depuis.
+    const linked = root && (await claims(env).get(`host:${root}`)) === site ? [primary, root] : [primary];
+    await pointRoutes(cf, saas(env).zoneId, site, worker, linked, false);
     if (root && mode === 'alias' && (await claims(env).get(`host:${root}`)) !== site) {
       // Le prestataire sait maintenant relier la racine (ALIAS ajouté, ou prestataire changé).
       // Prise par un autre site, elle reste à part : www continue d'être vérifié normalement.
@@ -473,28 +547,28 @@ export async function refresh(env: DomainEnv, site: string, body: Record<string,
           throw error;
         }
       );
-      if (free) await linkHostnames(cf, claims(env), zoneId, site, [root]);
+      if (free) await linkHostnames(cf, claims(env), zoneId, site, worker, [root]);
     }
     return cnameState(env, cf, primary, root, mode);
   }
-  let zone = await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+  let zone = await requireOwnedZone(env, cf, site, hostname, fleet);
   if (zone.status !== 'active' && body.recheck === true) {
     // Cloudflare limite ces relances ; il revérifie aussi de lui-même, l'état relu reste juste.
     await cf.request(`/zones/${zone.id}/activation_check`, { method: 'PUT' }).catch(() => null);
-    zone = await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+    zone = await requireOwnedZone(env, cf, site, hostname, fleet);
   }
   if (zone.status === 'active') await claims(env).delete(`site:${site}`);
-  const state = await nameserverState(cf, site, hostname, zone);
-  return (await attachFree(cf, site, state)) ? nameserverState(cf, site, hostname, zone) : state;
+  const state = await nameserverState(cf, site, worker, hostname, zone);
+  return (await attachFree(cf, worker, state)) ? nameserverState(cf, site, worker, hostname, zone) : state;
 }
 
 /** Ajoute à une zone en attente les enregistrements d'un fichier de zone (format BIND). */
-export async function importRecords(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<DomainState> {
+export async function importRecords(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<DomainState> {
   const hostname = normalizeHostname(body.hostname);
   if (typeof body.bind !== 'string' || !body.bind.trim()) throw new HttpError(400, 'Fichier de zone vide.');
   if (body.bind.length > 256_000) throw new HttpError(413, 'Fichier de zone trop lourd (250 Ko au plus).');
   const cf = cloudflare(env);
-  const zone = await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+  const zone = await requireOwnedZone(env, cf, site, hostname, fleet);
   if (zone.status === 'active') {
     throw new HttpError(409, 'Domaine déjà actif : les enregistrements se modifient un par un, pas par import.');
   }
@@ -502,28 +576,29 @@ export async function importRecords(env: DomainEnv, site: string, body: Record<s
   form.set('file', new File([body.bind], 'zone.txt', { type: 'text/plain' }));
   form.set('proxied', 'false');
   await cf.request(`/zones/${zone.id}/dns_records/import`, { method: 'POST', body: form });
-  return nameserverState(cf, site, hostname, zone);
+  return nameserverState(cf, site, domainWorker(site, await fleet(site)), hostname, zone);
 }
 
 /** Met le site en ligne sur le domaine : retire l'ancien site (A, AAAA, CNAME de ces noms seulement). */
-export async function switchToSite(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<DomainState> {
+export async function switchToSite(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<DomainState> {
   const hostname = normalizeHostname(body.hostname);
   const cf = cloudflare(env);
-  const zone = await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+  const worker = domainWorker(site, await fleet(site));
+  const zone = await requireOwnedZone(env, cf, site, hostname, fleet);
   if (zone.status !== 'active') throw new HttpError(409, 'Les serveurs de noms ne sont pas encore changés chez le registraire.');
-  const before = await nameserverState(cf, site, hostname, zone);
+  const before = await nameserverState(cf, site, worker, hostname, zone);
   const replaced: DnsRecord[] = [];
   for (const target of before.targets.filter((item) => !item.attached)) {
     for (const record of target.conflicts) {
       await cf.request(`/zones/${zone.id}/dns_records/${record.id}`, { method: 'DELETE' });
       replaced.push(record);
     }
-    await cf.attach(target.hostname, site, zone.id);
+    await attachTo(cf, target.hostname, worker, zone.id);
   }
-  return { ...(await nameserverState(cf, site, hostname, zone)), replaced };
+  return { ...(await nameserverState(cf, site, worker, hostname, zone)), replaced };
 }
 
-export async function disconnect(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<{ removed: string[] }> {
+export async function disconnect(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<{ removed: string[] }> {
   const hostname = normalizeHostname(body.hostname);
   const cf = cloudflare(env);
   const kv = claims(env);
@@ -536,7 +611,7 @@ export async function disconnect(env: DomainEnv, site: string, body: Record<stri
     const names = root && (await kv.get(`host:${root}`)) === site ? [hostname, root] : [hostname];
     const routes = await cf.request<WorkerRoute[]>(`/zones/${zoneId}/workers/routes`);
     for (const name of names) {
-      for (const route of routes.filter((item) => item.pattern === `${name}/*` && item.script === site)) {
+      for (const route of routes.filter((item) => item.pattern === `${name}/*` && ownsService(site, item.script))) {
         await cf.request(`/zones/${zoneId}/workers/routes/${route.id}`, { method: 'DELETE' });
       }
       const custom = await customHostname(cf, zoneId, name);
@@ -546,11 +621,11 @@ export async function disconnect(env: DomainEnv, site: string, body: Record<stri
     return { removed: names };
   }
 
-  const zone = await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+  const zone = await requireOwnedZone(env, cf, site, hostname, fleet);
   const names = targetHostnames(hostname, zone.name);
   const removed: string[] = [];
   for (const domain of await cf.workerDomains(zone.id)) {
-    if (names.includes(domain.hostname) && domain.service === site) {
+    if (names.includes(domain.hostname) && ownsService(site, domain.service)) {
       await cf.request(`/accounts/${cf.accountId}/workers/domains/${domain.id}`, { method: 'DELETE' });
       removed.push(domain.hostname);
     }
@@ -576,13 +651,13 @@ export async function disconnect(env: DomainEnv, site: string, body: Record<stri
 }
 
 /** Le site répond-il sur son domaine ? Appelé par le contrôle horaire du site. */
-export async function probe(env: DomainEnv, site: string, body: Record<string, unknown>, fleetDomains: FleetDomains): Promise<{ ok: boolean; status: number | null; ms: number; error: string | null }> {
+export async function probe(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<{ ok: boolean; status: number | null; ms: number; error: string | null }> {
   const hostname = normalizeHostname(body.hostname);
   const cf = cloudflare(env);
   if (method(body.method) === 'cname') {
     await requireCnameClaim(env, site, hostname);
   } else {
-    await requireOwnedZone(env, cf, site, hostname, fleetDomains);
+    await requireOwnedZone(env, cf, site, hostname, fleet);
   }
   const started = Date.now();
   try {
@@ -600,4 +675,73 @@ export async function probe(env: DomainEnv, site: string, body: Record<string, u
 function probeError(error: unknown): string {
   if (error instanceof Error && error.name === 'TimeoutError') return `délai de ${PROBE_TIMEOUT_MS / 1000} secondes dépassé`;
   return `connexion impossible (${error instanceof Error ? error.message : String(error)})`;
+}
+
+/** Enregistrement d'envoi d'e-mails demandé par un site (voir mailRecords). */
+interface MailRecordInput {
+  name: string;
+  type: 'MX' | 'TXT';
+  value: string;
+  priority?: number;
+}
+
+const MAIL_MX_RE = /^feedback-smtp\.[a-z0-9-]+\.amazonses\.com$/;
+const MAIL_SPF_RE = /^v=spf1 include:amazonses\.com ~all$/;
+const MAIL_DKIM_RE = /^p=[A-Za-z0-9+/=]{100,1000}$/;
+
+/**
+ * Valide un enregistrement d'envoi (Resend) : seuls le chemin de retour `send.<zone>` (MX et SPF)
+ * et la clé DKIM `resend._domainkey.<zone>` sont acceptés, avec les valeurs que Resend donne.
+ * Un site ne peut donc rien écrire d'autre dans sa zone par ce chemin.
+ */
+export function parseMailRecord(input: unknown, zoneName: string): MailRecordInput {
+  const record = (input ?? {}) as Record<string, unknown>;
+  const name = typeof record.name === 'string' ? record.name.trim().toLowerCase().replace(/\.$/, '') : '';
+  const value = typeof record.value === 'string' ? record.value.trim().replace(/^"(.*)"$/, '$1') : '';
+  const sendName = `send.${zoneName}`;
+  if (record.type === 'MX' && name === sendName && MAIL_MX_RE.test(value)) {
+    const priority = Number(record.priority ?? 10);
+    return { name, type: 'MX', value, priority: Number.isInteger(priority) && priority >= 0 && priority <= 100 ? priority : 10 };
+  }
+  if (record.type === 'TXT' && name === sendName && MAIL_SPF_RE.test(value)) return { name, type: 'TXT', value };
+  if (record.type === 'TXT' && name === `resend._domainkey.${zoneName}` && MAIL_DKIM_RE.test(value)) return { name, type: 'TXT', value };
+  throw new HttpError(400, `Enregistrement d’envoi refusé : ${String(record.type)} ${name || '(sans nom)'}.`);
+}
+
+/**
+ * Écrit dans la zone du site les enregistrements d'envoi d'e-mails (Resend). Un enregistrement du
+ * même nom et du même rôle est mis à jour, jamais doublé ; le reste de la zone n'est pas touché.
+ */
+export async function mailRecords(env: DomainEnv, site: string, body: Record<string, unknown>, fleet: FleetLookup): Promise<{ written: number }> {
+  const hostname = normalizeHostname(body.hostname);
+  if (!Array.isArray(body.records) || body.records.length === 0 || body.records.length > 5) {
+    throw new HttpError(400, 'Enregistrements d’envoi attendus (5 au plus).');
+  }
+  const cf = cloudflare(env);
+  const zone = await requireOwnedZone(env, cf, site, hostname, fleet);
+  const records = body.records.map((record) => parseMailRecord(record, zone.name));
+  let written = 0;
+  for (const record of records) {
+    const existing = await cf.request<DnsRecord[]>(
+      `/zones/${zone.id}/dns_records?type=${record.type}&name=${encodeURIComponent(record.name)}&per_page=100`
+    );
+    if (existing.some((item) => item.content.replace(/^"(.*)"$/, '$1') === record.value)) continue;
+    // Même rôle : l'ancien SPF du chemin de retour, ou l'ancienne clé DKIM. Un MX est ajouté à côté.
+    const isSpf = (item: DnsRecord) => item.content.replace(/^"/, '').startsWith('v=spf1');
+    const same = record.type !== 'TXT' ? undefined : record.name.startsWith('send.') ? existing.find(isSpf) : existing[0];
+    const payload = JSON.stringify({
+      type: record.type,
+      name: record.name,
+      content: record.value,
+      ttl: 1,
+      ...(record.priority !== undefined ? { priority: record.priority } : {})
+    });
+    if (same?.id) {
+      await cf.request(`/zones/${zone.id}/dns_records/${same.id}`, { method: 'PATCH', body: payload });
+    } else {
+      await cf.request(`/zones/${zone.id}/dns_records`, { method: 'POST', body: payload });
+    }
+    written += 1;
+  }
+  return { written };
 }

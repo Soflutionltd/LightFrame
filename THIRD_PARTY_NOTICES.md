@@ -47,6 +47,12 @@ each one stays under its own license (see `package.json`). GSAP is used under th
 "No Charge" GSAP License (https://gsap.com/standard-license), only for coded animations of
 the published sites.
 
+Lingojet (https://github.com/Soflutionltd/lingojet, npm package `lingojet`) is under the
+Mozilla Public License 2.0. The build publishes its files unmodified, next to the application
+(`_app/immutable/lingojet/<version>/`), and the Translations page loads them on demand. Its
+translation models are Mozilla's (Firefox Translations, MPL 2.0): the administrator's browser
+downloads them from Lingojet's mirror, they are not part of this repository or of a build.
+
 ## Fonts
 
 The fonts offered in the site styles are installed from the Fontsource npm packages and served

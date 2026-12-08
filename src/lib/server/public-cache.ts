@@ -8,12 +8,20 @@
  * Actif seulement si le site a une zone Cloudflare (`CF_ZONE_ID`) et un jeton autorisé à purger
  * (`CF_PURGE_TOKEN`) : sans purge possible, rien n'est mis en cache.
  *
+ * Sans zone ni jeton (adresse provisoire, installation sans domaine chez Cloudflare), les mêmes
+ * pages sont rangées dans la base du site (`page-store.ts`) : une requête les relit au lieu de
+ * refaire le rendu. Toute écriture visible d'un visiteur fait avancer le numéro de version du
+ * contenu, et les pages rangées sous l'ancien numéro ne sont plus servies.
+ *
  * Filet de sécurité : une page ne reste jamais plus de `MAX_AGE_SECONDS` en cache. Un article
  * programmé devient visible sans écriture en base, et une purge peut échouer.
  */
-import { env, waitUntil } from 'cloudflare:workers';
 import type { D1Like } from '#lib/db/d1-adapter.js';
+import { expireStoredPages, readStoredPage, writeStoredPage, type StoredHeaders } from './page-store.js';
+import { getEdgeCache, getEnvString, runInBackground, type EnvBindings } from './platform.js';
+import { MemoryLruHtmlCache, type HtmlCacheAdapter } from './html-cache.js';
 import { hasSessionCookie } from './session-cookie.js';
+import { extensionPublicCacheTables } from '#lib/extensions/server.js';
 
 export const CACHE_TAG = 'lf-html';
 export const MAX_AGE_SECONDS = 300;
@@ -25,18 +33,25 @@ export interface PublicCacheConfig {
 	token: string;
 }
 
-/** Cache par défaut des Workers (`caches.default`), absent des types DOM du projet. */
-interface EdgeCache {
-	match(key: Request): Promise<Response | undefined>;
-	put(key: Request, response: Response): Promise<void>;
+/** Optional process-local RAM cache for VPS / Node hosts (`LF_MEMORY_CACHE=1`). */
+let processMemoryCache: HtmlCacheAdapter | null = null;
+let autoMemoryCache: MemoryLruHtmlCache | null = null;
+
+/** Injects or disables a custom L1 HTML cache (useful on VPS / Node or in tests). */
+export function setProcessHtmlCache(cache: HtmlCacheAdapter | null): void {
+	processMemoryCache = cache;
 }
-const edgeCache = (): EdgeCache => (caches as unknown as { default: EdgeCache }).default;
 
-type Bindings = { CF_ZONE_ID?: unknown; CF_PURGE_TOKEN?: unknown };
+function activeMemoryCache(bindings?: EnvBindings): HtmlCacheAdapter | null {
+	if (processMemoryCache) return processMemoryCache;
+	if (getEnvString('LF_MEMORY_CACHE', bindings) !== '1') return null;
+	if (!autoMemoryCache) autoMemoryCache = new MemoryLruHtmlCache();
+	return autoMemoryCache;
+}
 
-export function publicCacheConfig(bindings: Bindings = env): PublicCacheConfig | null {
-	const zoneId = typeof bindings.CF_ZONE_ID === 'string' ? bindings.CF_ZONE_ID.trim() : '';
-	const token = typeof bindings.CF_PURGE_TOKEN === 'string' ? bindings.CF_PURGE_TOKEN.trim() : '';
+export function publicCacheConfig(bindings?: EnvBindings): PublicCacheConfig | null {
+	const zoneId = getEnvString('CF_ZONE_ID', bindings);
+	const token = getEnvString('CF_PURGE_TOKEN', bindings);
 	return zoneId && token ? { zoneId, token } : null;
 }
 
@@ -74,25 +89,109 @@ export function forCache(response: Response): Response {
 	return new Response(response.body, { status: response.status, headers });
 }
 
-/** Réponse en cache pour cette requête de visiteur, ou null. */
-export async function matchPublicCache(request: Request, url: URL, version: string): Promise<Response | null> {
-	if (!publicCacheConfig() || !isCacheableRequest(request, url)) return null;
-	const hit = await edgeCache().match(cacheKey(url, version));
-	return hit ? forVisitor(hit, 'HIT') : null;
+/** Réponse en cache pour cette requête de visiteur, ou null (Edge Cloudflare ou RAM VPS). */
+export async function matchPublicCache(request: Request, url: URL, version: string, now = Date.now()): Promise<Response | null> {
+	if (!isCacheableRequest(request, url)) return null;
+	const key = cacheKey(url, version);
+	const edge = publicCacheConfig() ? getEdgeCache() : null;
+	if (edge) {
+		const hit = await edge.match(key);
+		if (hit) return forVisitor(hit, 'HIT');
+	}
+	const memory = activeMemoryCache();
+	if (memory) {
+		const entry = await memory.match(key.url, now);
+		if (entry) return forVisitor(new Response(entry.body, { headers: entry.headers }), 'HIT');
+	}
+	return null;
+}
+
+/** Résultat d'une lecture dans la base : la page prête, et la version du contenu lue avant le rendu. */
+export interface StoredPageMatch {
+	response: Response | null;
+	/** Null quand rien ne doit être rangé : requête hors cache, ou base illisible. */
+	generation: number | null;
+}
+
+/** Page rangée dans la base du site pour cette requête de visiteur. */
+export async function matchStoredPage(
+	db: D1Like | null,
+	request: Request,
+	url: URL,
+	version: string,
+	now = Date.now()
+): Promise<StoredPageMatch> {
+	if (!db || !isCacheableRequest(request, url)) return { response: null, generation: null };
+	try {
+		const found = await readStoredPage(db, cacheKey(url, version).url, now);
+		if (!found.page) return { response: null, generation: found.generation };
+		return { response: forVisitor(new Response(found.page.body, { headers: found.page.headers }), 'HIT'), generation: found.generation };
+	} catch (error) {
+		// Base en retard d'une migration : la page est rendue comme avant, et rien n'est rangé.
+		console.error('[cache] pages rangées illisibles', error);
+		return { response: null, generation: null };
+	}
+}
+
+/** En-têtes propres à une réponse ou à un visiteur : jamais rangés avec la page. */
+const UNSTORED_HEADERS = new Set(['cache-control', 'cache-tag', 'content-encoding', 'content-length', 'server-timing', 'set-cookie', 'x-lf-cache']);
+
+function storableHeaders(headers: Headers): StoredHeaders {
+	const kept: StoredHeaders = [];
+	headers.forEach((value, name) => {
+		if (!UNSTORED_HEADERS.has(name.toLowerCase())) kept.push([name, value]);
+	});
+	return kept;
 }
 
 /**
- * Range la page rendue dans le cache (après la réponse) et renvoie la copie pour le visiteur.
- * Ne range rien si la réponse pose un cookie ou n'est pas un succès.
+ * Range la page rendue (après la réponse) et renvoie la copie pour le visiteur : dans le cache du
+ * réseau si le site a une zone et un jeton, et dans la base du site sous la version du contenu lue
+ * avant le rendu. Ne range rien si la réponse pose un cookie ou n'est pas un succès.
  */
-export function storePublicCache(request: Request, url: URL, version: string, response: Response): Response {
-	if (!publicCacheConfig() || !isCacheableRequest(request, url)) return response;
+export function storePublicPage(
+	db: D1Like | null,
+	request: Request,
+	url: URL,
+	version: string,
+	generation: number | null,
+	response: Response,
+	now = Date.now()
+): Response {
+	if (!isCacheableRequest(request, url)) return response;
 	if (response.status !== 200 || response.headers.has('set-cookie')) return response;
-	waitUntil(
-		edgeCache()
-			.put(cacheKey(url, version), forCache(response.clone()))
-			.catch((error: unknown) => console.error('[cache] page non rangée', error))
-	);
+	if (/\b(?:no-store|private)\b/i.test(response.headers.get('cache-control') ?? '')) return response;
+	const edge = publicCacheConfig() ? getEdgeCache() : null;
+	const memory = activeMemoryCache();
+	const inStore = db !== null && generation !== null;
+	if (!edge && !memory && !inStore) return response;
+	const key = cacheKey(url, version);
+	if (edge) {
+		runInBackground(
+			edge
+				.put(key, forCache(response.clone()))
+				.catch((error: unknown) => console.error('[cache] page non rangée', error))
+		);
+	}
+	if (memory || inStore) {
+		const copy = response.clone();
+		const expiresAt = now + MAX_AGE_SECONDS * 1000;
+		const headers = storableHeaders(copy.headers);
+		runInBackground(
+			copy.text().then(async (body) => {
+				if (memory) {
+					await memory
+						.put(key.url, { headers, body, expiresAt })
+						.catch((error: unknown) => console.error('[cache] page non rangée en mémoire', error));
+				}
+				if (inStore && db !== null && generation !== null) {
+					await writeStoredPage(db, { key: key.url, generation, headers, body, expiresAt }).catch((error: unknown) =>
+						console.error('[cache] page non rangée dans la base', error)
+					);
+				}
+			})
+		);
+	}
 	return forVisitor(response, 'MISS');
 }
 
@@ -116,11 +215,15 @@ let lastPurgeRequest = 0;
  * Chaque attente se termine toujours, pour ne jamais retenir la requête en cours.
  */
 export function schedulePublicCachePurge(): void {
+	const memory = activeMemoryCache();
+	if (memory) {
+		runInBackground(memory.invalidateAll());
+	}
 	const config = publicCacheConfig();
 	if (!config) return;
 	lastPurgeRequest += 1;
 	const rank = lastPurgeRequest;
-	waitUntil(
+	runInBackground(
 		new Promise<void>((resolve) => setTimeout(resolve, PURGE_DELAY_MS)).then(async () => {
 			// Une écriture plus récente a pris le relais : c'est elle qui purgera.
 			if (rank !== lastPurgeRequest) return;
@@ -133,22 +236,59 @@ export function schedulePublicCachePurge(): void {
 	);
 }
 
-/** Tables lues par le rendu des pages mises en cache. */
-const PUBLIC_TABLES = new Set([
-	'pages',
-	'posts',
-	'menus',
-	'sites',
-	'artworks',
-	'media',
-	'site_seo',
-	'content_translations',
-	'translation_slugs',
-	'redirects',
-	'site_domains',
-	'collections',
-	'collection_items'
-]);
+/** Rang de la dernière écriture de contenu vue par cet isolat, et rafale d'écritures en cours. */
+let lastExpiryRequest = 0;
+let expiryBurstOpen = false;
+
+/**
+ * Périme les pages rangées dans la base après un changement de contenu. La version avance tout de
+ * suite, pour qu'aucune page d'avant ne soit plus servie, puis une seconde fois un instant après
+ * la dernière écriture de la rafale : une page rendue entre-temps, avant que l'écriture ne soit
+ * faite, ne reste donc pas rangée.
+ */
+export function scheduleStoredPagesExpiry(db: D1Like): void {
+	lastExpiryRequest += 1;
+	const rank = lastExpiryRequest;
+	const expire = () => expireStoredPages(db).catch((error: unknown) => console.error('[cache] pages rangées non périmées', error));
+	if (!expiryBurstOpen) {
+		expiryBurstOpen = true;
+		runInBackground(expire());
+	}
+	runInBackground(
+		new Promise<void>((resolve) => setTimeout(resolve, PURGE_DELAY_MS)).then(async () => {
+			if (rank !== lastExpiryRequest) return;
+			expiryBurstOpen = false;
+			await expire();
+		})
+	);
+}
+
+/**
+ * Préchauffe le cache public (`page_cache` + Edge/RAM) juste après une publication : attend la fin de
+ * la rafale d'invalidation puis demande la page en visiteur anonyme, pour que même le premier vrai
+ * visiteur reçoive une réponse déjà prête depuis l'aiguillage.
+ */
+export function schedulePublicCacheWarm(origin: string, path: string | null, fetcher: typeof fetch = fetch): void {
+	if (!origin || !path || !path.startsWith('/')) return;
+	const target = `${origin.replace(/\/+$/, '')}${path}`;
+	runInBackground(
+		new Promise<void>((resolve) => setTimeout(resolve, PURGE_DELAY_MS + 250)).then(async () => {
+			try {
+				await fetcher(target, {
+					method: 'GET',
+					headers: { accept: 'text/html' },
+					credentials: 'omit',
+					redirect: 'follow'
+				});
+			} catch (error) {
+				console.error('[cache] préchauffage impossible', error);
+			}
+		})
+	);
+}
+
+/** Tables lues par le rendu des pages mises en cache (cœur + extensions enregistrées). */
+const PUBLIC_TABLES = extensionPublicCacheTables();
 
 /**
  * Colonnes sans effet pour un visiteur (brouillons, compteurs, suivi technique) : une mise à jour
@@ -203,11 +343,11 @@ export function changesPublicContent(sql: string): boolean {
 }
 
 /**
- * Base D1 qui demande la purge du cache dès qu'une écriture de contenu public est préparée.
- * La purge part un instant plus tard, donc après l'exécution de la requête.
+ * Base D1 qui périme les pages en cache dès qu'une écriture de contenu public est préparée : purge
+ * du cache du réseau (un instant plus tard, donc après l'exécution de la requête) et nouvelle
+ * version du contenu pour les pages rangées dans la base.
  */
 export function withPublicCachePurge<T extends D1Like>(db: T): T {
-	if (!publicCacheConfig()) return db;
 	return new Proxy(db, {
 		get(target, property) {
 			const value = Reflect.get(target, property, target) as unknown;
@@ -215,7 +355,10 @@ export function withPublicCachePurge<T extends D1Like>(db: T): T {
 			if (property !== 'prepare' && property !== 'exec') return value.bind(target);
 			return (sql: string, ...rest: unknown[]) => {
 				// `exec` peut porter plusieurs requêtes à la suite.
-				if (sql.split(';').some(changesPublicContent)) schedulePublicCachePurge();
+				if (sql.split(';').some(changesPublicContent)) {
+					schedulePublicCachePurge();
+					scheduleStoredPagesExpiry(target);
+				}
 				return (value as (...args: unknown[]) => unknown).call(target, sql, ...rest);
 			};
 		}

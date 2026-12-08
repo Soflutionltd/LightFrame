@@ -24,10 +24,14 @@ import { BlockTreeError, isSoundTree, normalizeBlocks } from '#lib/collab/block-
 import { m } from '#lib/paraglide/messages.js';
 export { publicPageContent } from '#lib/utils/page-content.js';
 
+/**
+ * `assistant` : l'assistant IA qui écrit (identifiant de présence). Il est refusé, sans rien
+ * écrire, sur un bloc dont quelqu'un a la main (`RoomBlockBusy`).
+ */
 export async function updatePageDraft(
   pageId: string,
   payload: UpdatePagePayload,
-  opts?: PageWriteOptions
+  opts?: PageWriteOptions & { assistant?: string }
 ): Promise<Page> {
   const db = getServerDb();
   const { status: _ignore, ...draftFields } = payload;
@@ -39,9 +43,17 @@ export async function updatePageDraft(
       throw err;
     }
   }
+  // La salle ne connaît pas la page parente : un changement de rangement s'écrit en base, comme
+  // une restauration, puis les éditeurs ouverts reçoivent la nouvelle adresse.
+  if (draftFields.parent_id !== undefined) {
+    await flushRoom(pageId);
+    const page = await db.updatePage(pageId, draftFields, opts);
+    await reloadRoom(pageId);
+    return page;
+  }
   // Avec une salle, l'écriture passe par elle : les éditeurs ouverts la voient arriver.
   try {
-    const written = await applyThroughRoom(pageId, draftFields, opts?.editorId ?? null, opts?.expectedRevision);
+    const written = await applyThroughRoom(pageId, draftFields, opts?.editorId ?? null, opts?.expectedRevision, opts?.assistant);
     if (!written) return await db.updatePage(pageId, draftFields, opts);
   } catch (err) {
     if (!(err instanceof RoomRevisionConflict)) throw err;
@@ -62,21 +74,30 @@ export async function updatePageDraft(
 export async function editPageDraft(
   pageId: string,
   edits: EditOp[],
-  opts: { editorId: string; guest: RoomGuest | null }
+  opts: { editorId: string; guest: RoomGuest | null; expectedRevision?: number }
 ): Promise<{ page: Page; applied: number; saved: boolean }> {
   const db = getServerDb();
   let applied: number | null = null;
   let saved = true;
   try {
-    const done = await editThroughRoom(pageId, edits, opts.editorId, opts.guest);
+    const done = await editThroughRoom(pageId, edits, opts.editorId, opts.guest, opts.expectedRevision);
     if (done) ({ applied, saved } = done);
   } catch (err) {
+    if (err instanceof RoomRevisionConflict) {
+      const current = await db.getPage(pageId);
+      if (!current) throw new Error('Page not found');
+      throw new RevisionConflictError(current);
+    }
     if (err instanceof RoomEditsRefused) throw error(400, m.ed_err_invalid_draft());
     throw err;
   }
   if (applied === null) {
     const current = await db.getPage(pageId);
     if (!current) throw new Error('Page not found');
+    const currentRevision = current.revision ?? 0;
+    if (opts.expectedRevision !== undefined && opts.expectedRevision !== currentRevision) {
+      throw new RevisionConflictError(current);
+    }
     let doc: RoomDoc = {
       blocks: normalizeBlocks(current.content?.blocks ?? []),
       title: current.title,
@@ -93,7 +114,7 @@ export async function editPageDraft(
     if (applied > 0) {
       if (!isSoundTree(doc.blocks) || JSON.stringify(doc.blocks).length > MAX_CONTENT_CHARS) throw error(400, m.ed_err_invalid_draft());
       // Refusé si quelqu'un a écrit entre la lecture et l'écriture : rien n'est écrasé.
-      await db.updatePage(pageId, { content: { ...current.content, blocks: doc.blocks } }, { editorId: opts.editorId, expectedRevision: current.revision ?? 0 });
+      await db.updatePage(pageId, { content: { ...current.content, blocks: doc.blocks } }, { editorId: opts.editorId, expectedRevision: currentRevision });
     }
   }
   const page = await db.getPage(pageId);

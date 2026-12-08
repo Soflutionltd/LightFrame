@@ -3,6 +3,7 @@
   Vérifie l'environnement (D1/R2/AI), crée le premier site + thème, puis ouvre l'éditeur.
 -->
 <script lang="ts">
+	import '#lib/styles/admin.css';
 	import { goto } from '$app/navigation';
 	import { Loader2, ArrowRight } from '#lib/components/icons.js';
 	import AdminChrome from '#lib/components/app/AdminChrome.svelte';

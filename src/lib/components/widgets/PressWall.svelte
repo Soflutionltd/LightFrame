@@ -38,7 +38,7 @@
 
 <section class="pw" style="{inlineStyles}; --pw-cols: {safeColumns};">
 	{#if title}
-		<h2 class="pw-title">{title}</h2>
+		<h2 class="pw-title" data-lf-text="title">{title}</h2>
 	{/if}
 
 	<ul class="pw-grid">

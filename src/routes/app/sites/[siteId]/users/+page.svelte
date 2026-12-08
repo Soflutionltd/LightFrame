@@ -1,13 +1,14 @@
 <!--
-  LIGHTFRAME - Utilisateurs du site : membres, rôles et invitations.
+  LIGHTFRAME - Utilisateurs du site : membres, rôles, invitations et transfert du super administrateur.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { AppTopbar } from '#lib/components/app/index.js';
-	import { Check, Copy, Loader2, Trash2, UserPlus } from '#lib/components/icons.js';
+	import { Check, Copy, KeyRound, Loader2, ShieldCheck, Trash2, UserPlus } from '#lib/components/icons.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { memberActivityLabel } from '#lib/utils/member-activity.js';
 	import { SITE_ROLE_DESCRIPTIONS, SITE_ROLE_LABELS, SITE_ROLES, canManageRole } from '#lib/utils/site-roles.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
@@ -16,6 +17,7 @@
 	let siteId = $derived(page.params.siteId ?? '');
 	let inviting = $state(false);
 	let copied = $state(false);
+	let resultNotice = $state<HTMLElement | null>(null);
 
 	const locale = getLocale();
 	const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
@@ -45,16 +47,40 @@
 		copied = true;
 	}
 
-	/** Administrateurs du site : les seuls à qui le propriétaire peut céder le site. */
-	let admins = $derived(data.members.filter((member) => member.role === 'admin' && member.userId !== data.currentUserId));
-	let transferTo = $state('');
+	/** Six chiffres, une espace tolérée (code recopié depuis l'e-mail). */
+	const CODE_PATTERN = '[0-9 ]{6,7}';
 	let transferConfirm = $state('');
-	let canTransfer = $derived(transferTo !== '' && transferConfirm.trim() === data.siteName.trim());
+	let transferring = $state(false);
+	let canStart = $derived(transferConfirm.trim() === data.siteName.trim());
+	/** Étape du transfert du super administrateur : lancer, saisir le code e-mail, attendre le remplaçant. */
+	let transferStep = $derived(data.transfer?.status === 'owner_code' ? 'code' : data.transfer?.status === 'successor' ? 'pending' : 'start');
+
+	const submitTransfer: SubmitFunction = () => {
+		transferring = true;
+		return async ({ update }) => {
+			await update();
+			transferring = false;
+		};
+	};
 
 	function confirmRemove(name: string) {
+		return confirmFirst(m.users_confirm_remove({ name }));
+	}
+
+	/** Demande confirmation avant d'envoyer le formulaire. */
+	function confirmFirst(question: string) {
 		return ({ cancel }: { cancel: () => void }) => {
-			if (!confirm(m.users_confirm_remove({ name }))) cancel();
-			return async ({ update }: { update: () => Promise<void> }) => update();
+			if (!confirm(question)) {
+				cancel();
+				return;
+			}
+			copied = false;
+			return async ({ update }: { update: () => Promise<void> }) => {
+				await update();
+				// Le résultat s'affiche en haut de la page : on l'amène sous les yeux.
+				const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+				resultNotice?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+			};
 		};
 	}
 </script>
@@ -67,9 +93,9 @@
 
 <div class="wrap">
 	{#if form && 'message' in form}
-		<p class="notice" role="alert">{form.message}</p>
+		<p class="notice" role="alert" bind:this={resultNotice}>{form.message}</p>
 	{:else if form && 'done' in form}
-		<p class="notice notice-success" role="status">{form.done}</p>
+		<p class="notice notice-success" role="status" bind:this={resultNotice}>{form.done}</p>
 	{/if}
 
 	{#if data.assignable.length}
@@ -129,14 +155,13 @@
 	<section class="card" aria-labelledby="members-title">
 		<h2 class="card-title" id="members-title">{m.users_members()} <span class="count">{data.members.length}</span></h2>
 		<div class="table-wrap">
-			<table>
+			<table class="members-table">
 				<thead>
 					<tr>
 						<th scope="col">{m.users_col_person()}</th>
 						<th scope="col">{m.users_role()}</th>
 						<th scope="col" class="optional">{m.users_col_joined()}</th>
 						<th scope="col" class="optional">{m.users_col_last()}</th>
-						<th scope="col"><span class="visually-hidden">{m.common_actions()}</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -144,16 +169,31 @@
 						{@const manageable = member.userId !== data.currentUserId && canManageRole(data.role, member.role)}
 						<tr>
 							<td>
-								<span class="person">
+								<div class="person">
 									<span class="avatar" aria-hidden="true">{member.name.charAt(0).toUpperCase()}</span>
-									<span class="person-text">
+									<div class="person-text">
 										<span class="person-name">
 											{member.name}
 											{#if member.userId === data.currentUserId}<span class="you">{m.users_you()}</span>{/if}
 										</span>
 										{#if member.name !== member.email}<span class="person-email">{member.email}</span>{/if}
-									</span>
-								</span>
+										{#if member.userId === data.currentUserId || manageable}
+											<div class="row-actions member-actions">
+												{#if member.userId === data.currentUserId}
+													{@const profileBase = data.monoSite ? '/admin' : `/app/sites/${siteId}`}
+													<a class="ghost" href="{profileBase}/profile#password-title"><KeyRound size={14} /><span class="button-label">{m.member_account_my_password()}</span></a>
+													<a class="ghost" href="{profileBase}/profile#twofa-title"><ShieldCheck size={14} /><span class="button-label">{m.member_account_my_2fa()}</span></a>
+												{/if}
+												{#if manageable}
+													<form method="POST" action="?/remove" use:enhance={confirmRemove(member.name)}>
+														<input type="hidden" name="userId" value={member.userId} />
+														<button type="submit" class="ghost" aria-label={m.users_remove_name({ name: member.name })}><Trash2 size={14} /><span class="button-label">{m.common_remove()}</span></button>
+													</form>
+												{/if}
+											</div>
+										{/if}
+									</div>
+								</div>
 							</td>
 							<td>
 								{#if manageable}
@@ -174,13 +214,16 @@
 								{/if}
 							</td>
 							<td class="muted optional">{formatDate(member.joinedAt)}</td>
-							<td class="muted optional">{formatDate(member.lastActiveAt, true)}</td>
-							<td class="actions">
-								{#if manageable}
-									<form method="POST" action="?/remove" use:enhance={confirmRemove(member.name)}>
-										<input type="hidden" name="userId" value={member.userId} />
-										<button type="submit" class="ghost" aria-label={m.users_remove_name({ name: member.name })}><Trash2 size={14} /><span class="button-label">{m.common_remove()}</span></button>
-									</form>
+							<td class="muted optional">
+								{#if member.lastActiveAt}
+									<div class="activity">
+										{#if member.lastActivityKind}
+											<span class="activity-kind">{memberActivityLabel(member.lastActivityKind)}</span>
+										{/if}
+										<span class="activity-date">{formatDate(member.lastActiveAt, true)}</span>
+									</div>
+								{:else}
+									{m.users_never()}
 								{/if}
 							</td>
 						</tr>
@@ -192,26 +235,77 @@
 
 	{#if data.role === 'owner'}
 		<section class="card" aria-labelledby="transfer-title">
-			<h2 class="card-title" id="transfer-title">{m.users_transfer_title()}</h2>
-			<p class="help">{m.users_transfer_text()}</p>
-			{#if admins.length === 0}
-				<p class="help">{m.users_transfer_none()}</p>
-			{:else}
-				<form class="invite" method="POST" action="?/transfer" use:enhance>
-					<label class="field grow">
-						<span class="field-label">{m.users_transfer_to()}</span>
-						<select name="userId" bind:value={transferTo} required>
-							<option value="" disabled>{m.users_transfer_pick()}</option>
-							{#each admins as admin (admin.userId)}
-								<option value={admin.userId}>{admin.name === admin.email ? admin.email : `${admin.name} (${admin.email})`}</option>
-							{/each}
-						</select>
+			<h2 class="card-title" id="transfer-title">{m.sa_title()}</h2>
+			<p class="card-text">{m.sa_text()}</p>
+
+			{#if transferStep === 'code' && data.transfer}
+				<p class="notice notice-success" role="status">
+					{form && 'saCodeSent' in form && form.saCodeSent
+						? m.sa_code_sent({ email: form.saCodeSent, minutes: form.saCodeMinutes })
+						: m.sa_pending_code({ email: data.transfer.toEmail })}
+				</p>
+				<form class="invite" method="POST" action="?/transferCode" use:enhance={submitTransfer}>
+					<label class="field">
+						<span class="field-label">{m.sa_code_label()}</span>
+						<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern={CODE_PATTERN} maxlength="7" required />
 					</label>
-					<label class="field grow">
-						<span class="field-label">{m.users_transfer_confirm_label({ name: data.siteName })}</span>
+					<button type="submit" class="primary danger" disabled={transferring}>
+						{#if transferring}<span class="spin"><Loader2 size={15} /></span>{/if}
+						{m.sa_confirm_submit()}
+					</button>
+				</form>
+			{:else if transferStep === 'pending' && data.transfer}
+				<p class="notice notice-warning" role="status">
+					{m.sa_pending({ email: data.transfer.toEmail, date: formatDate(data.transfer.expiresAt) })}
+				</p>
+				{#if form && 'saLink' in form && typeof form.saLink === 'string'}
+					{@const saLink = form.saLink}
+					<div class="notice notice-warning" role="status">
+						<p>{m.sa_link_hint({ detail: 'saLinkError' in form && typeof form.saLinkError === 'string' ? form.saLinkError : '' })}</p>
+						<div class="link-row">
+							<code>{saLink}</code>
+							<button type="button" class="secondary" onclick={() => copyLink(saLink)}>
+								{#if copied}<Check size={14} /> {m.common_copied()}{:else}<Copy size={14} /> {m.common_copy()}{/if}
+							</button>
+						</div>
+					</div>
+				{/if}
+			{:else}
+				<form class="transfer" method="POST" action="?/transferStart" use:enhance={submitTransfer}>
+					<label class="field">
+						<span class="field-label">{m.sa_to()}</span>
+						<input type="email" name="email" required autocomplete="off" placeholder={m.users_email_ph()} />
+					</label>
+					<label class="check">
+						<input type="checkbox" name="keep" checked />
+						<span>{m.sa_keep()}</span>
+					</label>
+					<label class="field">
+						<span class="field-label">{m.sa_confirm_label({ name: data.siteName })}</span>
 						<input name="confirm" type="text" autocomplete="off" spellcheck="false" bind:value={transferConfirm} required />
 					</label>
-					<button type="submit" class="primary danger" disabled={!canTransfer}>{m.users_transfer_submit()}</button>
+					<div class="pair">
+						<label class="field">
+							<span class="field-label">{m.sa_password()}</span>
+							<input name="password" type="password" autocomplete="current-password" maxlength="128" required />
+						</label>
+						<label class="field">
+							<span class="field-label">{m.sa_totp()}</span>
+							<input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern={CODE_PATTERN} maxlength="7" required />
+						</label>
+					</div>
+					<div>
+						<button type="submit" class="primary danger" disabled={!canStart || transferring}>
+							{#if transferring}<span class="spin"><Loader2 size={15} /></span>{/if}
+							{m.sa_start()}
+						</button>
+					</div>
+				</form>
+			{/if}
+
+			{#if transferStep !== 'start'}
+				<form method="POST" action="?/transferCancel" use:enhance>
+					<button type="submit" class="secondary">{m.sa_cancel()}</button>
 				</form>
 			{/if}
 		</section>
@@ -330,6 +424,35 @@
 		flex: 1 1 260px;
 	}
 
+	.transfer {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		max-width: 560px;
+	}
+
+	.pair {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		gap: 12px;
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 13px;
+		color: var(--color-text-primary);
+		cursor: pointer;
+	}
+
+	.check input {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--color-text-primary);
+	}
+
 	.field-label {
 		font-size: 12.5px;
 		font-weight: 600;
@@ -404,14 +527,59 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.activity {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.activity-kind {
+		color: var(--color-text-primary);
+		font-weight: 500;
+		font-size: 13px;
+	}
+
+	.activity-date {
+		font-size: 12.5px;
+		color: var(--color-text-secondary);
+	}
+
 	.actions {
 		text-align: right;
 		white-space: nowrap;
 	}
 
+	.row-actions {
+		display: inline-flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 4px;
+	}
+
+	a.ghost {
+		text-decoration: none;
+	}
+
+	/* Actions d'un membre : sous son nom et son adresse, alignées sur le texte. */
+	.member-actions {
+		display: flex;
+		justify-content: flex-start;
+		gap: 2px 4px;
+		margin: 6px 0 0 -8px;
+	}
+
+	.member-actions .ghost {
+		padding: 6px 8px;
+		font-size: 12.5px;
+	}
+
+	.member-actions form {
+		display: contents;
+	}
+
 	.person {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 12px;
 		min-width: 200px;
 	}
@@ -646,6 +814,42 @@
 		.optional,
 		.button-label {
 			display: none;
+		}
+
+		/* Un membre par carte : identité et actions sur toute la largeur, rôle dessous. */
+		.members-table thead {
+			display: none;
+		}
+
+		.members-table tr {
+			display: flex;
+			flex-direction: column;
+			border-bottom: 1px solid var(--color-border);
+		}
+
+		.members-table tbody tr:last-child {
+			border-bottom: none;
+		}
+
+		.members-table td {
+			border-bottom: none;
+			padding: 6px 0;
+		}
+
+		.members-table tr > td:first-child {
+			padding-top: 14px;
+		}
+
+		.members-table tr > td:nth-child(2) {
+			padding: 2px 0 14px 46px;
+		}
+
+		.member-actions {
+			flex-wrap: wrap;
+		}
+
+		.member-actions .button-label {
+			display: inline;
 		}
 
 		.person {

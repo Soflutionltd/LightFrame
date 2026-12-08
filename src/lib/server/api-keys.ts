@@ -4,6 +4,7 @@
 
 import { env } from 'cloudflare:workers';
 import type { D1Like } from '#lib/db/d1-adapter.js';
+import { APP_EVENTS_SCOPE } from '#lib/types/appstats.js';
 
 export interface ApiKeyRecord {
   id: string;
@@ -63,9 +64,16 @@ function rowToRecord(row: Record<string, unknown>): ApiKeyRecord {
 
 const SCOPE_NAMESPACES = ['sites', 'pages', 'posts', 'menus', 'media', 'collections'] as const;
 
-/** Droits qu'une clé peut porter : `*`, `<ns>:*`, `<ns>:read`, `<ns>:write`. */
+export { APP_EVENTS_SCOPE };
+
+/** Clé d'envoi : ce droit et lui seul (ni `*`, ni un droit de l'API v1 à côté). */
+export function isAppEventsKey(scopes: readonly string[]): boolean {
+  return scopes.length === 1 && scopes[0] === APP_EVENTS_SCOPE;
+}
+
+/** Droits qu'une clé peut porter : `*`, `<ns>:*`, `<ns>:read`, `<ns>:write`, ou celui d'une clé d'envoi. */
 export function isKnownScope(scope: string): boolean {
-  if (scope === '*') return true;
+  if (scope === '*' || scope === APP_EVENTS_SCOPE) return true;
   const [ns, action, ...rest] = scope.split(':');
   return (
     rest.length === 0 &&

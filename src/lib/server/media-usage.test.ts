@@ -9,7 +9,7 @@ import { MAX_USES_PER_FILE, mediaUsage } from './media-usage.js';
 function seed() {
 	const db = memoryD1(readdirSync('migrations').filter((file) => file.endsWith('.sql')).sort());
 	const run = (sql: string, ...values: Array<string | number | null>) => db.raw.prepare(sql).run(...values);
-	run(`INSERT INTO sites (id, user_id, name, slug, favicon_url) VALUES ('s1', 'u1', 'Galerie Exemple', 'galerie', '/r2/s1/logo.png')`);
+	run(`INSERT INTO sites (id, user_id, name, slug, favicon_url, extensions) VALUES ('s1', 'u1', 'Galerie Exemple', 'galerie', '/r2/s1/logo.png', '["gallery"]')`);
 	run(`INSERT INTO sites (id, user_id, name, slug) VALUES ('s2', 'u2', 'Autre', 'autre')`);
 	run(`INSERT INTO pages (id, site_id, title, slug, content, published_content) VALUES ('p1', 's1', 'Accueil', 'accueil', ?, ?)`,
 		JSON.stringify({ blocks: [{ component: 'Image', props: { src: '/r2/s1/brouillon.webp' } }] }),

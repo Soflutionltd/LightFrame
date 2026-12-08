@@ -1,7 +1,7 @@
 <!--
-  LIGHTFRAME - Vitesse : tableau de bord du site. En haut les notes de Google en moyenne, les
-  compteurs, les mesures réelles des visiteurs et deux graphiques ; en dessous, chaque page dans
-  une ligne dépliable. « Analyser tout le site » relit les pages par petits lots et fait avancer
+  LIGHTFRAME - Vitesse : tableau de bord du site. En haut les compteurs et les mesures réelles des
+  visiteurs, puis les notes LightFrame du site (avec la moyenne de Google quand il a mesuré) et
+  deux graphiques ; en dessous, chaque page dans une ligne dépliable. « Analyser tout le site » relit les pages par petits lots et fait avancer
   une vraie barre de progression.
 -->
 <script lang="ts">
@@ -12,26 +12,37 @@
 	import { VITAL_THRESHOLDS, type VitalName, type VitalSummary } from '#lib/types/analytics.js';
 	import {
 		SPEED_CATEGORIES,
+		SPEED_HTML_CATEGORIES,
 		SPEED_RULES,
 		SPEED_STRATEGIES,
 		type SpeedCategory,
+		type SpeedFieldScores,
+		type SpeedHtmlCategory,
+		type SpeedHtmlScore,
 		type SpeedRuleId,
 		type SpeedSitePage,
 		type SpeedStrategy
 	} from '#lib/types/speed.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatBytes, level } from './format';
+	import { formatBytes } from './format';
+	import SpeedOwnScores from './SpeedOwnScores.svelte';
 	import SpeedPageRow from './SpeedPageRow.svelte';
 
 	let {
 		pages,
 		vitals,
+		field,
+		days,
 		canMeasure,
 		queued,
 		batch
 	}: {
 		pages: SpeedSitePage[];
 		vitals: VitalSummary[];
+		/** Note Performance des vrais visiteurs du site, par appareil. */
+		field: SpeedFieldScores;
+		/** Période des mesures des visiteurs, en jours. */
+		days: number;
 		/** La clé Google est posée et le site est public : ses pages peuvent être mesurées. */
 		canMeasure: boolean;
 		/** Mesures Google de ce site encore en file. */
@@ -44,13 +55,6 @@
 
 	/** Appareil dont les mesures sont affichées, comme sur PageSpeed Insights. */
 	let strategy = $state<SpeedStrategy>('mobile');
-
-	const CATEGORY_LABELS: Record<SpeedCategory, () => string> = {
-		performance: m.speed_cat_performance,
-		accessibility: m.speed_cat_accessibility,
-		'best-practices': m.speed_cat_best_practices,
-		seo: m.speed_cat_seo
-	};
 
 	const RULE_TITLES: Record<SpeedRuleId, () => string> = {
 		'image-unsized': m.speed_rule_image_unsized_title,
@@ -87,6 +91,27 @@
 			})
 		) as Record<SpeedCategory, number | null>
 	);
+
+	let htmlScored = $derived(scannedPages.filter((page) => page.scan?.scores));
+
+	/** Moyenne des notes maison des pages analysées ; les contrôles en échec restent sur chaque page. */
+	let htmlAverages = $derived.by((): Record<SpeedHtmlCategory, SpeedHtmlScore> | null => {
+		if (htmlScored.length === 0) return null;
+		const averageOf = (category: SpeedHtmlCategory): SpeedHtmlScore => {
+			const scores = htmlScored.flatMap((page) => {
+				const score = page.scan?.scores?.[category].score;
+				return typeof score === 'number' ? [score] : [];
+			});
+			const first = htmlScored[0].scan?.scores?.[category];
+			return {
+				score: scores.length > 0 ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
+				checked: first?.checked ?? 0,
+				lighthouseAudits: first?.lighthouseAudits ?? 0,
+				failed: []
+			};
+		};
+		return Object.fromEntries(SPEED_HTML_CATEGORIES.map((category) => [category, averageOf(category)])) as Record<SpeedHtmlCategory, SpeedHtmlScore>;
+	});
 
 	let weighed = $derived(
 		pages
@@ -239,20 +264,6 @@
 	{/if}
 
 	{#if tab === 'summary'}
-	<div class="gauges">
-		{#each SPEED_CATEGORIES as category (category)}
-			{@const score = averages[category]}
-			<div class="gauge-card">
-				<svg class="gauge score-{level(score)}" viewBox="0 0 64 64" aria-hidden="true">
-					<circle class="gauge-track" cx="32" cy="32" r="28" />
-					<circle class="gauge-value" cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="{score ?? 0} 100" />
-				</svg>
-				<span class="gauge-score score-{level(score)}">{score ?? '-'}</span>
-				<span class="gauge-label">{CATEGORY_LABELS[category]()}</span>
-			</div>
-		{/each}
-	</div>
-
 	<ul class="tiles">
 		<li>
 			<span class="tile-label">{m.speed_dash_pages()}</span>
@@ -286,6 +297,17 @@
 	</div>
 	{/if}
 </section>
+
+{#if tab === 'summary'}
+	<SpeedOwnScores
+		field={field[strategy]}
+		html={htmlAverages}
+		htmlPages={{ count: htmlScored.length, total: pages.length }}
+		lab={measuredPages.length > 0 ? averages : null}
+		labTitle={m.speed_own_site_lab({ count: measuredPages.length, total: pages.length })}
+		{days}
+	/>
+{/if}
 
 {#if tab !== 'pages'}
 <div class="charts" class:single={tab === 'advice'}>
@@ -536,59 +558,6 @@
 		}
 	}
 
-	.gauges {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 12px;
-		margin-top: 22px;
-	}
-
-	.gauge-card {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.gauge {
-		width: 92px;
-		height: 92px;
-		transform: rotate(-90deg);
-	}
-
-	.gauge-track,
-	.gauge-value {
-		fill: none;
-		stroke-width: 5;
-	}
-
-	.gauge-track {
-		stroke: var(--color-bg-secondary);
-	}
-
-	.gauge-value {
-		stroke: currentColor;
-		stroke-linecap: round;
-		transition: stroke-dasharray 600ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	.gauge-score {
-		position: absolute;
-		top: 30px;
-		font-size: 24px;
-		font-weight: 650;
-		letter-spacing: -0.02em;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.gauge-label {
-		font-size: 12.5px;
-		font-weight: 500;
-		text-align: center;
-		color: var(--color-text-secondary);
-	}
-
 	.score-good {
 		color: var(--color-success);
 	}
@@ -763,7 +732,6 @@
 	}
 
 	@media (max-width: 768px) {
-		.gauges,
 		.tiles {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
@@ -780,8 +748,7 @@
 			animation: none;
 		}
 
-		.fill,
-		.gauge-value {
+		.fill {
 			transition: none;
 		}
 	}

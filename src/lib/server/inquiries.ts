@@ -2,8 +2,7 @@
  * LIGHTFRAME — Demandes d'intérêt (leads) du site public.
  *
  * Table `inquiries` (migration 0005), propre au store D1. Ce module reste hors
- * de `DatabaseAdapter` : le chemin Supabase historique n'a pas cette table, et
- * un adaptateur qui ne peut pas honorer l'écriture n'a pas à l'exposer.
+ * de `DatabaseAdapter`, comme les autres tables propres à un module serveur.
  *
  * Écriture appelée depuis le formulaire public (action serveur), lecture depuis
  * l'admin. Les entrées viennent d'internautes anonymes : tout est validé et

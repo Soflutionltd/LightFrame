@@ -4,12 +4,12 @@
 import { env, waitUntil } from 'cloudflare:workers';
 import { getServerD1 } from '#lib/db/server.js';
 import { runQueue, type EngineContext } from './engine.js';
-import { googleProvider, myMemoryProvider, workersAiProvider, type Provider, type ProviderId } from './providers.js';
+import { BROWSER_ENGINE, googleProvider, myMemoryProvider, workersAiAccountUsage, workersAiProvider, type EngineId, type Provider } from './providers.js';
 import { getTranslationSettings, googleKeyOf } from './settings.js';
 import { enqueue, type Owner } from './store.js';
 
 /** Moteur que le site utiliserait, et pourquoi aucun quand il n'y en a pas. */
-export async function providerChoice(siteId: string): Promise<{ id: ProviderId | null; reason?: 'off' | 'no_workers_ai' | 'no_google_key' | 'no_engine' }> {
+export async function providerChoice(siteId: string): Promise<{ id: EngineId | null; reason?: 'off' | 'no_workers_ai' | 'no_google_key' | 'no_engine' }> {
 	const db = getServerD1();
 	if (!db) return { id: null, reason: 'off' };
 	const settings = await getTranslationSettings(db, siteId);
@@ -26,7 +26,11 @@ export async function providerFor(siteId: string): Promise<Provider | null> {
 	const db = getServerD1();
 	if (!db) return null;
 	const { id } = await providerChoice(siteId);
-	if (id === 'workers-ai' && env.AI) return workersAiProvider(env.AI);
+	if (id === 'workers-ai' && env.AI) {
+		const { CF_ACCOUNT_ID: accountId, CF_AI_USAGE_TOKEN: token } = env;
+		const accountUsage = typeof accountId === 'string' && accountId && typeof token === 'string' && token ? workersAiAccountUsage(accountId, token) : undefined;
+		return workersAiProvider(env.AI, accountUsage);
+	}
 	if (id === 'google') {
 		const secret = env.BETTER_AUTH_SECRET;
 		const key = typeof secret === 'string' ? await googleKeyOf(db, siteId, secret) : null;
@@ -36,9 +40,14 @@ export async function providerFor(siteId: string): Promise<Provider | null> {
 	return null;
 }
 
+/** Vrai quand le site traduit dans le navigateur de l'administrateur : le Worker laisse alors sa file intacte. */
+export async function translatesInBrowser(siteId: string): Promise<boolean> {
+	return (await providerChoice(siteId)).id === BROWSER_ENGINE;
+}
+
 export function translationContext(): EngineContext | null {
 	const db = getServerD1();
-	return db ? { db, provider: providerFor, now: () => new Date() } : null;
+	return db ? { db, provider: providerFor, inBrowser: translatesInBrowser, now: () => new Date() } : null;
 }
 
 /** Le site a-t-il au moins une langue secondaire ? Sinon rien n'entre dans la file. */

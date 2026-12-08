@@ -59,6 +59,9 @@
     {:else if details.kind === 'page_delete'}
       {#if details.online}<p class="line">{m.apv_delete_online()}</p>{/if}
       <p class="line">{m.apv_delete_final()}</p>
+    {:else if details.kind === 'redirect_add'}
+      <p class="line">{details.temporary ? m.seo_temporary_hint() : m.seo_permanent_hint()}</p>
+      {#if details.replaces}<p class="line">{m.seo_check_replaces({ to: details.replaces })}</p>{/if}
     {:else if details.kind === 'post_publish'}
       <a class="preview" href={`${adminPath}/blog/${encodeURIComponent(details.postId)}`} target="_blank" rel="noopener">{m.apv_preview_post()} <ExternalLink size={15} aria-hidden="true" /></a>
     {:else if details.kind === 'page_settings'}

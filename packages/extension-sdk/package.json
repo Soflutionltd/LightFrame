@@ -1,0 +1,10 @@
+{
+	"name": "@lightframe/extension-sdk",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Zero-dependency SDK for building external LightFrame extensions (satellite Workers and compiled packages).",
+	"exports": {
+		".": "./src/index.ts"
+	}
+}

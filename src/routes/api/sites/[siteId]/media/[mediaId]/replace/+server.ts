@@ -8,9 +8,10 @@ import type { RequestHandler } from './$types';
 import { getServerStorage, hasR2 } from '#lib/db/server.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { m } from '#lib/paraglide/messages.js';
+import { mediaFileKeys, protectFilesBefore } from '#lib/server/backup/before-change.js';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
-  await requireSiteAccess({ locals }, params.siteId, 'author');
+  const { userId } = await requireSiteAccess({ locals }, params.siteId, 'author');
   if (!hasR2()) throw error(503, m.media_err_storage());
 
   const form = await request.formData();
@@ -21,6 +22,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
   const items = await storage.list(params.siteId);
   const existing = items.find((item) => item.id === params.mediaId);
   if (!existing) throw error(404, m.media_err_not_found());
+  // L'ancienne version du fichier et ses tailles réduites sont copiées dans un point de restauration avant d'être remplacées.
+  await protectFilesBefore(params.siteId, mediaFileKeys(params.siteId, existing), userId);
 
   const record = await storage.replace(params.mediaId, file);
   return Response.json(record);

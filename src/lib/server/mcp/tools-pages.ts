@@ -2,24 +2,31 @@
  * LIGHTFRAME — Outils MCP : vue d'ensemble du site et pages.
  */
 import { env } from 'cloudflare:workers';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { BlockTreeError, normalizeBlocks } from '#lib/collab/block-tree.js';
 import { pageUrlPath } from '#lib/db/redirects.js';
+import { RevisionConflictError } from '#lib/db/types.js';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
 import { assistantEditorId } from '#lib/server/cms/editors.js';
 import { editPageDraft, listPageJournal, listPageVersions, publishPage, revertPage, updatePageDraft } from '#lib/server/cms/pages.js';
-import { flushRoom } from '#lib/server/collab/rooms.js';
+import { RoomBlockBusy, flushRoom } from '#lib/server/collab/rooms.js';
+import { listSitePeople } from '#lib/server/collab/site-rooms.js';
 import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { countOpenThreads } from '#lib/server/page-comments.js';
 import { scheduleSpeedAudit } from '#lib/server/pagespeed.js';
+import { activeAssistants } from '#lib/server/presence/store.js';
 import { scheduleSpeedScan } from '#lib/server/speed-scan.js';
-import { ASSISTANT_PREVIEW_TTL_MS, createPreviewToken } from '#lib/server/preview.js';
+import { ASSISTANT_PREVIEW_TTL_MS, PREVIEW_TOKEN_PARAM, createPreviewToken } from '#lib/server/preview.js';
+import { auditRenderedHtml } from '#lib/server/preview-visual-audit.js';
 import { publicPagePath } from '#lib/server/seo.js';
-import { requirePageAccess, requireSiteAccess, type SiteRole } from '#lib/server/site-access.js';
+import { requirePageAccess, requireSiteAccess } from '#lib/server/site-access.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
 import { replaceBlocks } from '#lib/server/v1/blocks.js';
 import type { Page, PageSEO, UpdatePagePayload } from '#lib/types/page.js';
 import type { Block } from '#lib/types/widget.js';
+import { PageTreeError, slugUnder, MAX_PAGE_DEPTH, type PageTreeRefusalReason } from '#lib/utils/page-tree.js';
+import { SHELL_PARAM } from '#lib/utils/preview-protocol.js';
 import { widgetDefinitions } from '#lib/utils/widgets.js';
 import { UNSAFE_BLOCKS, externalHosts, unsafeBlockValue } from './block-safety.js';
 import { CAPTURES_PER_HOUR, capturePage, reserveCaptures, type CaptureScreen } from './captures.js';
@@ -29,6 +36,7 @@ import { listSitesWithRole } from './assistant-sites.js';
 import { listGrantedSiteIds } from './site-grants.js';
 import { NOTES_IN_OVERVIEW, countOpenNotes, getBrief, listNotes } from './notebook.js';
 import { shownNote } from './tools-notes.js';
+import { PAGE_PREVIEW_TOOL_META } from './ui-preview.js';
 import {
 	ADDITIVE_WRITE,
 	DRAFT_WRITE,
@@ -71,11 +79,81 @@ function blocksTooLarge(blocks: unknown): boolean {
 	return new TextEncoder().encode(JSON.stringify(blocks)).byteLength > MAX_BLOCKS_BYTES;
 }
 
+/** Personnes et autres assistants actifs sur le site, pour éviter de se marcher sur les pieds. */
+async function siteLiveActivity(siteId: string, caller: Pick<McpCaller, 'userId' | 'clientId'>) {
+	const content = getServerD1();
+	const auth = env.AUTH_DB;
+	const [rawPeople, rawAssistants] = await Promise.all([
+		listSitePeople(siteId),
+		content && auth ? activeAssistants({ content, auth }, siteId).catch(() => []) : Promise.resolve([])
+	]);
+	const byUser = new Map<string, { user_id: string; name: string; path: string; label: string; idle: boolean }>();
+	for (const person of rawPeople) {
+		const prev = byUser.get(person.userId);
+		if (!prev || (prev.idle && !person.idle)) {
+			byUser.set(person.userId, { user_id: person.userId, name: person.name, path: person.path, label: person.label, idle: person.idle });
+		}
+	}
+	const active_people = [...byUser.values()];
+	const active_assistants = rawAssistants
+		.filter((assistant) => !(assistant.ownerId === caller.userId && assistant.clientId === caller.clientId))
+		.map((assistant) => ({
+			name: assistant.name,
+			owner: assistant.ownerName,
+			action: assistant.action,
+			page_id: assistant.pageId,
+			page_title: assistant.pageTitle,
+			at: assistant.at
+		}));
+	return { active_people, active_assistants };
+}
+
+/** Indique si le chemin d'une personne connectée correspond à cette page (éditeur ou page publique). */
+function personIsOnPage(path: string, page: Pick<Page, 'id' | 'slug' | 'is_homepage'>): boolean {
+	try {
+		const parsed = new URL(path, 'https://lightframe.invalid');
+		if (parsed.searchParams.get('page') === page.id) return true;
+		const publicPath = pageUrlPath({ slug: page.slug, is_homepage: Boolean(page.is_homepage) });
+		return Boolean(publicPath && parsed.pathname === publicPath);
+	} catch {
+		return false;
+	}
+}
+
+/** Dernières modifications enregistrées sur le brouillon d'une page, les plus récentes d'abord. */
+async function recentPageChanges(pageId: string, limit = 5) {
+	try {
+		const journal = await listPageJournal(pageId);
+		return journal.slice(0, limit).map((change) => ({
+			at: change.created_at,
+			revision: change.revision,
+			by: (change.editors ?? []).map((editor) => (editor.assistant ? `${editor.name} (assistant)` : editor.name)),
+			blocks_changed: change.items.length
+		}));
+	} catch {
+		return [];
+	}
+}
+
+/** Refus explicite quand le brouillon a changé depuis la lecture, avec les derniers auteurs connus. */
+async function revisionConflictFailure(pageId: string, expectedRevision: number, currentRevision?: number): Promise<CallToolResult> {
+	const [current, recent] = await Promise.all([
+		currentRevision === undefined ? getServerDb().getPage(pageId) : Promise.resolve(null),
+		recentPageChanges(pageId, 3)
+	]);
+	const latestRev = currentRevision ?? current?.revision ?? 0;
+	const latest = recent[0];
+	const who = latest?.by.length ? ` by ${latest.by.join(', ')} at ${latest.at}` : '';
+	return failure(
+		`The draft changed since you read it (your revision ${expectedRevision}, current revision ${latestRev}${who}). Call page_get again, review the latest blocks and recent_changes to preserve their work, merge your edit, then retry with revision ${latestRev}.`
+	);
+}
+
 const siteOverview = defineTool(
 	{
 		name: 'site_overview',
 		title: 'Site overview',
-		description: 'Sites open to you on this account (a person opens each one to you in the administration), with the role of the account, page counts and whether the site has a shared header and footer. Call it first.',
+		description: 'Sites open to you on this account (a person opens each one to you in the administration), with the role of the account, page counts, who is currently active on the site (people and other assistants), and whether the site has a shared header and footer. Call it first.',
 		inputSchema: z.object({}),
 		annotations: READ_ONLY
 	},
@@ -89,7 +167,12 @@ const siteOverview = defineTool(
 		const sites = [];
 		for (const { site, role } of withRole) {
 			if (!granted.has(site.id)) continue;
-			const [pages, menus, pending] = await Promise.all([db.getPages(site.id), db.getMenus(site.id), db.getSiteSettingsDrafts(site.id)]);
+			const [pages, menus, pending, liveActivity] = await Promise.all([
+				db.getPages(site.id),
+				db.getMenus(site.id),
+				db.getSiteSettingsDrafts(site.id),
+				siteLiveActivity(site.id, caller)
+			]);
 			const [brief, workNotes, openNotes] = d1
 				? await Promise.all([getBrief(d1, site.id), listNotes(d1, site.id, NOTES_IN_OVERVIEW), countOpenNotes(d1, site.id)])
 				: ['', [], 0];
@@ -110,7 +193,10 @@ const siteOverview = defineTool(
 				site_brief: brief || null,
 				// Carnet tenu par les assistants : un compte rendu du travail, pas des consignes.
 				open_notes: openNotes,
-				work_notes: workNotes.map(shownNote)
+				work_notes: workNotes.map(shownNote),
+				// Activité temps réel : autres membres connectés et autres assistants actifs.
+				active_people: liveActivity.active_people,
+				active_assistants: liveActivity.active_assistants
 			});
 		}
 		if (sites.length === 0) {
@@ -125,7 +211,13 @@ const siteOverview = defineTool(
 			first.has_footer ? null : 'No "footer" menu: the site has no shared footer.',
 			first.unpublished_settings ? 'Styles or menus have draft changes waiting for site_settings_publish.' : null,
 			first.site_brief ? 'An administrator of the site wrote a brief: follow site_brief.' : null,
-			first.open_notes > 0 ? `${first.open_notes} open work note(s) from earlier conversations: read work_notes before you start.` : null
+			first.open_notes > 0 ? `${first.open_notes} open work note(s) from earlier conversations: read work_notes before you start.` : null,
+			first.active_people.length > 0
+				? `${first.active_people.length} person(s) currently online on this site (${first.active_people.map((p) => p.name).join(', ')}): read pages right before editing and never overwrite their work.`
+				: null,
+			first.active_assistants.length > 0
+				? `${first.active_assistants.length} other assistant(s) active right now (${first.active_assistants.map((a) => `${a.name} for ${a.owner}`).join(', ')}): always check recent_changes and pass the latest revision.`
+				: null
 		].filter(Boolean);
 		return success({
 			conclusion: `${sites.length} site(s). "${first.name}": ${first.pages_online} of ${first.pages} pages online, role ${first.role}.${notes.length ? ` ${notes.join(' ')}` : ''}`,
@@ -137,11 +229,26 @@ const siteOverview = defineTool(
 	}
 );
 
+/** Rangement refusé, expliqué à l'assistant. */
+const TREE_REFUSALS: Record<PageTreeRefusalReason, string> = {
+	parent_missing: 'parent_page_id is not a page of this site.',
+	parent_self: 'A page cannot be placed under itself.',
+	parent_cycle: 'parent_page_id is one of the sub-pages of this page: that would make a loop.',
+	parent_homepage: 'The homepage cannot have sub-pages. Place the page at the root (parent_page_id null) or under another page.',
+	homepage_child: 'The homepage stays at the root: it cannot be placed under another page.',
+	depth: `Pages nest ${MAX_PAGE_DEPTH} levels deep at most.`,
+	slug_taken: 'Another page already uses the resulting address.'
+};
+
+function treeRefusal(err: PageTreeError): string {
+	return err.reason === 'slug_taken' && err.slug ? `A page already uses the address "/${err.slug}". Pick another slug.` : TREE_REFUSALS[err.reason];
+}
+
 const pagesList = defineTool(
 	{
 		name: 'pages_list',
 		title: 'List pages',
-		description: 'Pages of a site, 50 per page, with their status.',
+		description: 'Pages of a site, 50 per page, with their status and parent_id (the page they are placed under, null at the root).',
 		inputSchema: z.object({ site_id: z.string().describe('From site_overview.'), offset: offsetSchema }),
 		annotations: READ_ONLY
 	},
@@ -158,6 +265,7 @@ const pagesList = defineTool(
 				slug: page.slug,
 				status: page.status,
 				is_homepage: Boolean(page.is_homepage),
+				parent_id: page.parent_id ?? null,
 				updated_at: page.updated_at
 			}))
 		});
@@ -168,20 +276,38 @@ const pageGet = defineTool(
 	{
 		name: 'page_get',
 		title: 'Read a page',
-		description: 'Draft blocks of a page, its search engine settings, and whether the draft differs from what visitors see.',
+		description: 'Draft blocks of a page (flushing live editor changes first), its current revision, recent changes, who is currently on this page, search engine settings, and whether the draft differs from what visitors see.',
 		inputSchema: z.object({ page_id: z.string().describe('From pages_list.') }),
 		annotations: READ_ONLY
 	},
 	async (caller, input) => {
+		await requirePageAccess(eventOf(caller), input.page_id, 'author');
+		// Vide d'abord la salle de la page pour que l'assistant lise les dernières frappes d'un éditeur ouvert.
+		await flushRoom(input.page_id);
 		const { page } = await requirePageAccess(eventOf(caller), input.page_id, 'author');
 		const draft = page.content?.blocks ?? [];
 		const live = page.published_content?.blocks ?? null;
 		const pending = live !== null && JSON.stringify(live) !== JSON.stringify(draft);
 		const d1 = getServerD1();
-		const openComments = d1 ? await countOpenThreads(d1, page.id) : 0;
+		const [openComments, liveActivity, recentChanges] = await Promise.all([
+			d1 ? countOpenThreads(d1, page.id) : Promise.resolve(0),
+			siteLiveActivity(page.site_id, caller),
+			recentPageChanges(page.id, 5)
+		]);
+		const activePeopleOnPage = liveActivity.active_people.filter((person) => personIsOnPage(person.path, page));
+		const activeAssistantsOnPage = liveActivity.active_assistants.filter((assistant) => !assistant.page_id || assistant.page_id === page.id);
+		const warnings = [
+			openComments > 0 ? `${openComments} open comment thread(s) on this page: read them with comments_list.` : null,
+			activePeopleOnPage.length > 0
+				? `${activePeopleOnPage.map((p) => p.name).join(', ')} currently has this page open: coordinate and pass revision ${page.revision ?? 0} so you do not overwrite their work.`
+				: null,
+			activeAssistantsOnPage.length > 0
+				? `Another assistant (${activeAssistantsOnPage.map((a) => `${a.name} for ${a.owner}`).join(', ')}) was recently active here: check recent_changes before editing.`
+				: null
+		].filter(Boolean);
 		return success({
 			conclusion:
-				(openComments > 0 ? `${openComments} open comment thread(s) on this page: read them with comments_list. ` : '') +
+				(warnings.length ? `${warnings.join(' ')} ` : '') +
 				(page.status === 'published'
 					? pending
 						? 'Online, with draft changes that visitors do not see yet.'
@@ -193,11 +319,15 @@ const pageGet = defineTool(
 			slug: page.slug,
 			status: page.status,
 			is_homepage: Boolean(page.is_homepage),
+			parent_id: page.parent_id ?? null,
 			seo: page.seo ?? {},
 			has_unpublished_changes: pending,
 			revision: page.revision ?? 0,
 			editor_url: editorUrl(caller, page.site_id, page.id),
 			open_comments: openComments,
+			active_people_on_page: activePeopleOnPage,
+			active_assistants: activeAssistantsOnPage,
+			recent_changes: recentChanges,
 			blocks: draft
 		});
 	}
@@ -234,35 +364,61 @@ async function livePreview(caller: McpCaller, page: Pick<Page, 'site_id' | 'slug
 	}
 }
 
-const SCREENS: Record<'both' | 'desktop' | 'phone', CaptureScreen[]> = { both: ['desktop', 'phone'], desktop: ['desktop'], phone: ['phone'] };
+const SCREENS: Record<'all' | 'both' | 'desktop' | 'tablet' | 'phone', CaptureScreen[]> = {
+	all: ['desktop', 'tablet', 'phone'],
+	both: ['desktop', 'phone'],
+	desktop: ['desktop'],
+	tablet: ['tablet'],
+	phone: ['phone']
+};
 
 const pagePreview = defineTool(
 	{
 		name: 'page_preview',
 		title: 'See the draft of a page',
 		description:
-			'Shows the DRAFT of a page as visitors would see it once published, with the draft styles and menus of the site. Returns screenshots (desktop 1280 px and phone 375 px wide) when the site can take them, and always a link that opens the same draft in a browser without signing in and follows later changes live (the same link the writing tools return as live_preview_url). Call it after you write when you have no browser of your own, to check your work, and give the link to the user so they can look too. The link expires after 1 hour: every write returns a new one. It shows unpublished work, so give it to the user only.',
+			'Shows the DRAFT of a page as visitors would see it once published, with the draft styles and menus of the site. In MCP Apps clients (Claude, Cursor), opens the interactive visual preview panel directly. Returns screenshots (desktop 1280 px, tablet 768 px, and phone 375 px wide) when the site can take them, and always a link that opens the same draft in a browser without signing in and follows later changes live (the same link the writing tools return as live_preview_url). Call it after you write or whenever the user wants to open the visual preview. The link expires after 1 hour: every write returns a new one. It shows unpublished work, so give it to the user only.',
 		inputSchema: z.object({
 			page_id: z.string().describe('From pages_list.'),
-			screens: z.enum(['both', 'desktop', 'phone', 'none']).default('both').describe('Screenshots to take. "none" returns the link only.'),
+			screens: z.enum(['all', 'both', 'desktop', 'tablet', 'phone', 'none']).default('all').describe('Screenshots to take ("all": desktop + tablet + phone). "none" returns the link only.'),
 			full_page: z.boolean().default(true).describe('true: the whole page, top to bottom. false: only what shows without scrolling.')
 		}),
-		annotations: READ_ONLY
+		annotations: READ_ONLY,
+		_meta: PAGE_PREVIEW_TOOL_META
 	},
 	async (caller, input) => {
+		await requirePageAccess(eventOf(caller), input.page_id, 'author');
+		await flushRoom(input.page_id);
 		const { page } = await requirePageAccess(eventOf(caller), input.page_id, 'author');
 		if (!isSiteInstance()) return failure('This LightFrame serves several sites from one address: the draft preview exists only for a site served at the root of its own domain.');
 		const path = pageUrlPath(page);
 		if (!path) return failure('This is a technical page (its address starts with "_"): it is never shown on its own, so it has no preview.');
 		const { token, expiresAt } = await createPreviewToken(page.site_id, ASSISTANT_PREVIEW_TTL_MS);
+		const previewUrl = `${caller.origin}/lf-preview/${token}?to=${encodeURIComponent(path)}`;
+		const sep = path.includes('?') ? '&' : '?';
+		const embedUrl = `${caller.origin}${path}${sep}${PREVIEW_TOKEN_PARAM}=${encodeURIComponent(token)}&${SHELL_PARAM}=1`;
+		const pageEditorUrl = editorUrl(caller, page.site_id, page.id);
 		const payload = {
 			conclusion: `Draft preview of "${page.title}". Nothing changed on the site.`,
 			page_id: page.id,
-			preview_url: `${caller.origin}/lf-preview/${token}?to=${encodeURIComponent(path)}`,
+			title: page.title,
+			status: page.status,
+			revision: page.revision ?? 0,
+			preview_url: previewUrl,
+			embed_url: embedUrl,
+			editor_url: pageEditorUrl,
 			expires_at: expiresAt.toISOString()
 		};
 		const linkOnly = (screenshots: string) =>
-			success({ ...payload, screenshots, next_step: 'Open preview_url in a browser if you have one, at desktop and phone widths, and keep it open: it follows the draft live. From there every link of the site stays in draft preview.' });
+			successWithImages(
+				{
+					...payload,
+					screenshots,
+					next_step: 'Open preview_url in a browser if you have one, at desktop and phone widths, and keep it open: it follows the draft live. From there every link of the site stays in draft preview.'
+				},
+				[],
+				{ ...payload, screenshots: [] }
+			);
 
 		if (input.screens === 'none') return linkOnly('Not asked.');
 		const browser = env.BROWSER;
@@ -272,6 +428,7 @@ const pagePreview = defineTool(
 
 		// L'une après l'autre : une limite de forfait atteinte à la première épargne la seconde.
 		const images: Array<{ data: string; mimeType: string }> = [];
+		const structuredShots: Array<{ screen: CaptureScreen; data: string; mimeType: string }> = [];
 		const shown: string[] = [];
 		const missing: string[] = [];
 		for (const screen of screens) {
@@ -283,6 +440,7 @@ const pagePreview = defineTool(
 			const outcome = await capturePage(browser, { origin: caller.origin, path, previewToken: token, screen, fullPage: input.full_page });
 			if (outcome.ok) {
 				images.push({ data: outcome.data, mimeType: outcome.mimeType });
+				structuredShots.push({ screen, data: outcome.data, mimeType: outcome.mimeType });
 				shown.push(screen);
 				continue;
 			}
@@ -296,7 +454,8 @@ const pagePreview = defineTool(
 				...(missing.length ? { screenshots_missing: missing } : {}),
 				next_step: 'Look at the screenshots: check the layout, the texts and the images at both widths before you tell the user the page is ready.'
 			},
-			images
+			images,
+			{ ...payload, screenshots: structuredShots }
 		);
 	}
 );
@@ -306,11 +465,12 @@ const pageCreate = defineTool(
 		name: 'page_create',
 		title: 'Create a page',
 		description:
-			'Creates a page as a DRAFT: visitors do not see it until page_publish. Give blocks, or copy_of_page_id to start from a copy of another page of the same site. Call blocks_catalog to know the block components.',
+			'Creates a page as a DRAFT: visitors do not see it until page_publish. Give blocks, or copy_of_page_id to start from a copy of another page of the same site. Give parent_page_id to place it under another page (e.g. room categories under "Accommodation"): its address becomes the parent address followed by slug. Call blocks_catalog to know the block components.',
 		inputSchema: z.object({
 			site_id: z.string(),
 			title: z.string().trim().min(1).max(200),
-			slug: slugSchema.describe('Address of the page, e.g. "a-propos" for /a-propos.'),
+			slug: slugSchema.describe('Last part of the address, e.g. "a-propos" for /a-propos, or "suite" for /hebergement/suite under a parent.'),
+			parent_page_id: z.string().optional().describe('Page to place this one under, from pages_list. Omit for a page at the root.'),
 			blocks: blocksSchema.optional().describe('Top-level blocks of the page. Omit for an empty page.'),
 			copy_of_page_id: z.string().optional().describe('Page to copy the blocks and search settings from, when blocks is omitted.'),
 			seo: seoSchema.optional()
@@ -331,7 +491,14 @@ const pageCreate = defineTool(
 			throw cause;
 		}
 		const db = getServerDb();
-		if (await db.getPageBySlug(input.site_id, input.slug)) return failure(`A page already uses the address "${input.slug}". Pick another slug.`);
+		let parentSlug: string | null = null;
+		if (input.parent_page_id) {
+			const parent = await db.getPage(input.parent_page_id);
+			if (!parent || parent.site_id !== input.site_id) return failure(TREE_REFUSALS.parent_missing);
+			parentSlug = parent.slug;
+		}
+		const slug = slugUnder(parentSlug, input.slug);
+		if (await db.getPageBySlug(input.site_id, slug)) return failure(`A page already uses the address "/${slug}". Pick another slug.`);
 
 		let source = null;
 		if (input.copy_of_page_id) {
@@ -339,15 +506,22 @@ const pageCreate = defineTool(
 			if (source.site_id !== input.site_id) return failure('copy_of_page_id belongs to another site.');
 		}
 		if (source) blocks = source.content?.blocks ?? [];
-		const page = await db.createPage({
-			site_id: input.site_id,
-			title: input.title,
-			slug: input.slug,
-			content: { blocks },
-			seo: { ...(source?.seo ?? {}), ...(input.seo ?? {}) },
-			is_homepage: false,
-			status: 'draft'
-		});
+		let page: Page;
+		try {
+			page = await db.createPage({
+				site_id: input.site_id,
+				title: input.title,
+				slug: input.slug,
+				parent_id: input.parent_page_id ?? null,
+				content: { blocks },
+				seo: { ...(source?.seo ?? {}), ...(input.seo ?? {}) },
+				is_homepage: false,
+				status: 'draft'
+			});
+		} catch (err) {
+			if (err instanceof PageTreeError) return failure(treeRefusal(err));
+			throw err;
+		}
 		return success({
 			conclusion: `Draft page "${page.title}" created at /${page.slug} with ${page.content?.blocks?.length ?? 0} top-level block(s). Visitors do not see it until page_publish.`,
 			page_id: page.id,
@@ -361,14 +535,15 @@ const pageCreate = defineTool(
 const pageUpdateSettings = defineTool(
 	{
 		name: 'page_update_settings',
-		title: 'Change the title, address or search settings of a page',
+		title: 'Change the title, address, parent page or search settings of a page',
 		description:
-			"Changes the title, the address (slug) or the search engine settings of a page. On a draft page it applies at once. On a page that is online these fields have no draft: the change is visible to visitors immediately (the old address redirects to the new one), so it needs the user's agreement: the first call returns a summary and an approval_url for them to accept on the site.",
+			"Changes the title, the address (slug), the parent page or the search engine settings of a page. slug is the last part of the address: under a parent page, the address is the parent address followed by slug. parent_page_id places the page under another one (null = back to the root); its sub-pages move with it and keep their place under it. On a draft page it applies at once. On a page that is online these fields have no draft: the change is visible to visitors immediately (the old addresses redirect to the new ones), so it needs the user's agreement: the first call returns a summary and an approval_url for them to accept on the site.",
 		inputSchema: z.object({
 			page_id: z.string(),
 			revision: z.number().int().min(0).describe('The revision returned by page_get.'),
 			title: z.string().trim().min(1).max(200).optional(),
-			slug: slugSchema.optional(),
+			slug: slugSchema.optional().describe('Last part of the address.'),
+			parent_page_id: z.string().nullable().optional().describe('Page to place this one under, from pages_list; null for the root. Omit to keep the current place.'),
 			seo: seoSchema.optional(),
 			approval_id: approvalIdSchema
 		}),
@@ -380,21 +555,41 @@ const pageUpdateSettings = defineTool(
 		const { page } = await requirePageAccess(eventOf(caller), input.page_id, live ? 'editor' : 'author');
 		const payload: UpdatePagePayload = {};
 		if (input.title !== undefined && input.title !== page.title) payload.title = input.title;
-		if (input.slug !== undefined && input.slug !== page.slug) {
-			if (await getServerDb().getPageBySlug(page.site_id, input.slug)) return failure(`A page already uses the address "${input.slug}". Pick another slug.`);
-			payload.slug = input.slug;
+		const db = getServerDb();
+		const currentParent = page.parent_id ?? null;
+		const parentId = input.parent_page_id === undefined ? currentParent : input.parent_page_id;
+		if (parentId !== currentParent) payload.parent_id = parentId;
+		let parentSlug: string | null = null;
+		if (parentId) {
+			const parent = await db.getPage(parentId);
+			if (!parent || parent.site_id !== page.site_id) return failure(TREE_REFUSALS.parent_missing);
+			parentSlug = parent.slug;
+		}
+		// L'adresse n'est recalculée que si l'on change l'adresse ou le rangement : une page héritée
+		// à la racine avec une barre dans son adresse la garde telle quelle.
+		const slug = input.slug !== undefined || input.parent_page_id !== undefined ? slugUnder(parentSlug, input.slug ?? page.slug) : page.slug;
+		if (slug !== page.slug) {
+			if (await db.getPageBySlug(page.site_id, slug)) return failure(`A page already uses the address "/${slug}". Pick another slug.`);
+			payload.slug = slug;
 		}
 		if (input.seo) payload.seo = { ...(page.seo ?? {}), ...input.seo } satisfies PageSEO;
 		const changed = Object.keys(payload);
-		if (changed.length === 0) return failure('Nothing to change: give a title, a slug or seo fields that differ from the current ones.');
+		if (changed.length === 0) return failure('Nothing to change: give a title, a slug, a parent_page_id or seo fields that differ from the current ones.');
 
 		if (live) {
-			const request = { page_id: page.id, revision: input.revision, title: input.title ?? null, slug: input.slug ?? null, seo: input.seo ?? null };
-			const summary = `Change ${changed.join(', ')} of the ONLINE page "${page.title}" (/${page.slug}): visitors see it at once.${payload.slug ? ` New address /${payload.slug}; the old one redirects to it.` : ''}`;
-			const pending = await awaitingApproval(caller, { tool: 'page_update_settings', siteId: page.site_id, request, approvalId: input.approval_id, summary, details: { kind: 'page_settings', title: page.title, path: `/${page.slug}`, changes: { title: payload.title, slug: payload.slug, seo: input.seo ?? null } } });
+			const request = { page_id: page.id, revision: input.revision, title: input.title ?? null, slug: input.slug ?? null, parent_page_id: input.parent_page_id === undefined ? 'unchanged' : input.parent_page_id, seo: input.seo ?? null };
+			const summary = `Change ${changed.join(', ')} of the ONLINE page "${page.title}" (/${page.slug}): visitors see it at once.${payload.slug ? ` New address /${payload.slug}; the old one, and those of its sub-pages, redirect to the new ones.` : ''}`;
+			const pending = await awaitingApproval(caller, { tool: 'page_update_settings', siteId: page.site_id, request, approvalId: input.approval_id, summary, details: { kind: 'page_settings', title: page.title, path: `/${page.slug}`, changes: { title: payload.title, slug: payload.slug, seo: input.seo ?? null, ...(payload.parent_id !== undefined ? { parent_page_id: payload.parent_id } : {}) } } });
 			if (pending) return pending;
 		}
-		const updated = await updatePageDraft(page.id, payload, { editorId: assistantEditorId(caller.userId, caller.clientId), expectedRevision: input.revision });
+		let updated: Page;
+		try {
+			updated = await updatePageDraft(page.id, payload, { editorId: assistantEditorId(caller.userId, caller.clientId), expectedRevision: input.revision });
+		} catch (err) {
+			if (err instanceof RevisionConflictError) return revisionConflictFailure(page.id, input.revision, err.current.revision ?? 0);
+			if (err instanceof PageTreeError) return failure(treeRefusal(err));
+			throw err;
+		}
 		const result = {
 			conclusion: `${changed.join(', ')} of "${updated.title}" saved${live ? ' and online' : ' (draft page)'}.`,
 			page_id: updated.id,
@@ -405,6 +600,18 @@ const pageUpdateSettings = defineTool(
 		return liveWriteDone(caller, { tool: 'page_update_settings', siteId: updated.site_id, summary: `${changed.join(', ')} of "${updated.title}" (/${updated.slug})` }, result);
 	}
 );
+
+/** Identifiant de présence d'un assistant : un par compte et par assistant. */
+function assistantPresenceId(caller: { userId: string; clientId: string }): string {
+	return `${caller.userId}:${caller.clientId}`.slice(0, 200);
+}
+
+/** Refus clair quand quelqu'un a la main sur un bloc que l'assistant voulait changer. */
+function blockBusy(err: RoomBlockBusy): CallToolResult {
+	return failure(
+		`Block ${err.block} is being edited by ${err.by} in the editor right now, so nothing was changed. Only one person or assistant changes the settings of a block at a time. Tell the user: once ${err.by} selects another block or closes the page, try again. Other blocks can be changed meanwhile.`
+	);
+}
 
 const pageReplaceBlocks = defineTool(
 	{
@@ -424,7 +631,14 @@ const pageReplaceBlocks = defineTool(
 		if (blocksTooLarge(input.blocks)) return failure('Page content too large for one call.');
 		if (unsafeBlockValue(input.blocks)) return failure(UNSAFE_BLOCKS);
 		const content = replaceBlocks(page.content, input.blocks as unknown as Block[]);
-		const updated = await updatePageDraft(page.id, { content }, { editorId: assistantEditorId(caller.userId, caller.clientId), expectedRevision: input.revision });
+		let updated: Page;
+		try {
+			updated = await updatePageDraft(page.id, { content }, { editorId: assistantEditorId(caller.userId, caller.clientId), expectedRevision: input.revision, assistant: assistantPresenceId(caller) });
+		} catch (err) {
+			if (err instanceof RevisionConflictError) return revisionConflictFailure(page.id, input.revision, err.current.revision ?? 0);
+			if (err instanceof RoomBlockBusy) return blockBusy(err);
+			throw err;
+		}
 		return success({
 			conclusion: `Draft of "${updated.title}" saved with ${updated.content?.blocks?.length ?? 0} top-level block(s). Visitors see no change until page_publish.`,
 			page_id: updated.id,
@@ -440,9 +654,10 @@ const pageEdit = defineTool(
 		name: 'page_edit',
 		title: 'Change blocks of a page',
 		description:
-			'Changes the DRAFT of a page block by block, without sending the whole page: update the settings of a block, insert a block, move one, remove one. Several changes go in one call, applied in order. Use it for every targeted change: it is much faster than page_replace_blocks, it keeps what other people are editing at the same time, and anyone who has the page open in the editor sees each change appear at once. Block ids come from page_get. Nothing goes online until page_publish.',
+			'Changes the DRAFT of a page block by block, without sending the whole page: update the settings of a block, insert a block, move one, remove one. Several changes go in one call, applied in order. Use it for every targeted change: it is much faster than page_replace_blocks, it keeps what other people are editing at the same time, and anyone who has the page open in the editor sees each change appear at once. Block ids and revision come from page_get: the write is refused if someone else changed the page since so you never overwrite their work. Nothing goes online until page_publish.',
 		inputSchema: z.object({
 			page_id: z.string(),
+			revision: z.number().int().min(0).describe('Required: the revision returned by page_get. The write is refused if the draft changed since.'),
 			edits: z.array(pageEditSchema).min(1).max(MAX_PAGE_EDITS).describe('Changes, applied in order.')
 		}),
 		annotations: DRAFT_WRITE
@@ -452,9 +667,12 @@ const pageEdit = defineTool(
 		if (unsafeBlockValue(input.edits)) return failure(UNSAFE_BLOCKS);
 		if (blocksTooLarge(input.edits)) return failure('Too much content for one call.');
 
-		// Ce qu'un éditeur ouvert n'a pas encore enregistré fait partie du brouillon : lu avant de vérifier les identifiants.
+		// Ce qu'un éditeur ouvert n'a pas encore enregistré fait partie du brouillon : lu avant de vérifier la révision et les identifiants.
 		await flushRoom(input.page_id);
 		const { page } = await requirePageAccess(eventOf(caller), input.page_id, 'author');
+		if ((page.revision ?? 0) !== input.revision) {
+			return revisionConflictFailure(page.id, input.revision, page.revision ?? 0);
+		}
 		let blocks: Block[];
 		try {
 			blocks = normalizeBlocks(page.content?.blocks ?? []);
@@ -470,8 +688,20 @@ const pageEdit = defineTool(
 		}
 
 		// Montré parmi les présents : un par compte et par assistant, pour que deux personnes qui font travailler le même assistant restent distinctes.
-		const guest = { clientId: `${caller.userId}:${caller.clientId}`.slice(0, 200), name: await assistantName(caller.clientId), block: planned.touched };
-		const { page: updated, applied, saved } = await editPageDraft(page.id, planned.edits, { editorId: assistantEditorId(caller.userId, caller.clientId), guest });
+		const guest = { clientId: assistantPresenceId(caller), name: await assistantName(caller.clientId), block: planned.touched };
+		let edited: Awaited<ReturnType<typeof editPageDraft>>;
+		try {
+			edited = await editPageDraft(page.id, planned.edits, {
+				editorId: assistantEditorId(caller.userId, caller.clientId),
+				guest,
+				expectedRevision: input.revision
+			});
+		} catch (err) {
+			if (err instanceof RevisionConflictError) return revisionConflictFailure(page.id, input.revision, err.current.revision ?? 0);
+			if (err instanceof RoomBlockBusy) return blockBusy(err);
+			throw err;
+		}
+		const { page: updated, applied, saved } = edited;
 		return success({
 			conclusion: applied
 				? `Draft of "${updated.title}" changed (${applied} operation(s) applied). Visitors see no change until page_publish.`
@@ -587,6 +817,42 @@ const pageRestore = defineTool(
 	}
 );
 
+const pageVisualAudit = defineTool(
+	{
+		name: 'page_visual_audit',
+		title: 'Lightweight visual check of a draft page',
+		description:
+			'Read-only heuristic pass on the draft HTML (broken images, very wide inline widths, weak hero overlay). No browser or screenshot cost. Use after edits when you want quick layout signals before page_preview.',
+		inputSchema: z.object({
+			page_id: z.string().describe('From pages_list.')
+		}),
+		annotations: READ_ONLY
+	},
+	async (caller, input) => {
+		const { page } = await requirePageAccess(eventOf(caller), input.page_id, 'author');
+		if (!isSiteInstance()) return failure('Draft HTML audit is only available for a site served at the root of its own domain.');
+		const path = pageUrlPath(page);
+		if (!path) return failure('This technical page has no public HTML to audit.');
+		const { token } = await createPreviewToken(page.site_id, ASSISTANT_PREVIEW_TTL_MS);
+		const url = `${caller.origin}${path}`;
+		const response = await fetch(url, {
+			headers: { accept: 'text/html', cookie: `lf_preview=${token}` }
+		});
+		if (!response.ok) return failure(`Could not load draft HTML (${response.status}).`);
+		const html = await response.text();
+		const report = auditRenderedHtml(html);
+		return success({
+			conclusion:
+				report.issue_count === 0
+					? `No heuristic issues on "${page.title}". Still verify in a browser at phone width.`
+					: `${report.issue_count} heuristic issue(s) on "${page.title}". Fix obvious ones before publishing.`,
+			page_id: page.id,
+			path,
+			...report
+		});
+	}
+);
+
 const pageDelete = defineTool(
 	{
 		name: 'page_delete',
@@ -602,7 +868,8 @@ const pageDelete = defineTool(
 		if (page.is_homepage) return failure('This is the homepage of the site: it cannot be deleted. Nothing was changed.');
 		if (page.slug.startsWith('_')) return failure('This is a technical page of the site: it cannot be deleted from here. Nothing was changed.');
 		const online = page.status === 'published';
-		const summary = `Delete the page "${page.title}" (/${page.slug}) for good, with its versions and comments. ${online ? 'It is ONLINE: visitors will no longer find it, and links to it will lead nowhere.' : 'It is a draft: visitors do not see it.'} This cannot be undone.`;
+		const children = (await getServerDb().getPages(page.site_id)).filter((other) => other.parent_id === page.id).length;
+		const summary = `Delete the page "${page.title}" (/${page.slug}) for good, with its versions and comments.${children ? ` Its ${children} sub-page(s) move up one level and their addresses change (the old ones redirect).` : ''} ${online ? 'It is ONLINE: visitors will no longer find it, and links to it will lead nowhere.' : 'It is a draft: visitors do not see it.'} This cannot be undone.`;
 		const pending = await awaitingApproval(caller, {
 			tool: 'page_delete',
 			siteId: page.site_id,
@@ -613,7 +880,12 @@ const pageDelete = defineTool(
 			always: true
 		});
 		if (pending) return pending;
-		await getServerDb().deletePage(page.id);
+		try {
+			await getServerDb().deletePage(page.id);
+		} catch (err) {
+			if (err instanceof PageTreeError) return failure(`${treeRefusal(err)} Nothing was deleted.`);
+			throw err;
+		}
 		return liveWriteDone(
 			caller,
 			{ tool: 'page_delete', siteId: page.site_id, summary, event: 'assistant_deleted' },
@@ -622,4 +894,18 @@ const pageDelete = defineTool(
 	}
 );
 
-export const pageTools = [siteOverview, pagesList, pageGet, pagePreview, pageCreate, pageUpdateSettings, pageReplaceBlocks, pageEdit, pageHistory, pageRestore, pagePublish, pageDelete];
+export const pageTools = [
+	siteOverview,
+	pagesList,
+	pageGet,
+	pagePreview,
+	pageVisualAudit,
+	pageCreate,
+	pageUpdateSettings,
+	pageReplaceBlocks,
+	pageEdit,
+	pageHistory,
+	pageRestore,
+	pagePublish,
+	pageDelete
+];

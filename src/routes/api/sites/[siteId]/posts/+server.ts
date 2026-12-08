@@ -7,7 +7,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import type { CreatePostPayload } from '#lib/supabase/posts.js';
+import type { CreatePostPayload } from '#lib/types/content.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { publicPostPath } from '#lib/db/redirects.js';
@@ -18,7 +18,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   await requireSiteAccess({ locals }, params.siteId, 'author');
   const db = getServerDb();
   const posts = await db.getPosts(params.siteId);
-  return Response.json({ posts, source: hasD1() ? 'd1' : 'supabase' });
+  return Response.json({ posts, source: 'd1' });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals, url }) => {

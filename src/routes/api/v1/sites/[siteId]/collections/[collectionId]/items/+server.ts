@@ -13,7 +13,12 @@ export const POST: RequestHandler = async ({ params, request }) => {
   const collection = await db.getCollection(params.collectionId);
   if (!collection || collection.site_id !== params.siteId) throw error(404, 'Collection not found');
 
-  const body = z.object({ data: z.record(z.string(), z.unknown()).default({}) }).parse(await request.json());
-  const item = await db.createCollectionItem(params.collectionId, body.data);
+  const body = z
+    .object({
+      data: z.record(z.string(), z.unknown()).default({}),
+      status: z.enum(['draft', 'published']).default('published')
+    })
+    .parse(await request.json());
+  const item = await db.createCollectionItem(params.collectionId, body.data, body.status);
   return Response.json({ item }, { status: 201 });
 };

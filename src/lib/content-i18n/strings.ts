@@ -10,7 +10,9 @@
  *     si l'original n'a pas changé (un élément déplacé ne reçoit pas le texte d'un autre).
  */
 import type { Block } from '#lib/types/widget.js';
+import { cleanRichDoc, isRichDocEmpty, richDocToPlain, type RichDoc } from '#lib/utils/rich-text.js';
 import { LIST_TEXT, STRICT_PROPS, TEXT_PROPS, widgetIdOf } from './fields.js';
+import { richSegments, translateRich } from './rich.js';
 
 export interface Segment {
 	key: string;
@@ -92,10 +94,29 @@ function visitRecord(
 	}
 }
 
-function visitBlocks(blocks: Block[], visit: Visit) {
+/**
+ * Paragraphe mis en forme sur place (`contentDoc` du widget Text) : il se traduit paragraphe par
+ * paragraphe, mise en forme gardée, sous les clés `b:<bloc>.contentDoc/d:…` ; son texte brut
+ * (`content`) en est alors déduit et ne se traduit pas à part.
+ */
+function textDocOf(block: Block): RichDoc | null {
+	if (block.component !== 'Text' || !block.props.contentDoc || block.bindings?.content) return null;
+	try {
+		const doc = cleanRichDoc(block.props.contentDoc);
+		return isRichDocEmpty(doc) ? null : doc;
+	} catch {
+		return null;
+	}
+}
+
+const textDocPrefix = (block: Block) => `b:${block.id}.contentDoc/`;
+
+function visitBlocks(blocks: Block[], visit: Visit, onDoc?: (block: Block, doc: RichDoc) => void) {
 	for (const block of blocks) {
 		const id = widgetIdOf(block.component);
-		const names = TEXT_PROPS[id] ?? [];
+		const doc = textDocOf(block);
+		if (doc) onDoc?.(block, doc);
+		const names = (TEXT_PROPS[id] ?? []).filter((name) => !(doc && name === 'content'));
 		const lists = LIST_TEXT[id] ?? {};
 		const bound = new Set(Object.keys(block.bindings ?? {}));
 		// Une propriété liée à une donnée (titre de l'article affiché) n'a pas de texte propre à traduire.
@@ -106,24 +127,36 @@ function visitBlocks(blocks: Block[], visit: Visit) {
 			const variant = block.responsive?.[device]?.props;
 			if (variant) visitRecord(`b:${block.id}@${device}`, variant, free, lists, visit, strict);
 		}
-		if (block.children) visitBlocks(block.children, visit);
+		if (block.children) visitBlocks(block.children, visit, onDoc);
 	}
 }
 
 /** Textes traduisibles d'un arbre de blocs. */
 export function blockSegments(blocks: Block[]): Segment[] {
 	const found: Segment[] = [];
-	visitBlocks(structuredClone(blocks), (key, text, strict) => found.push({ key, text, format: 'plain', strict }));
+	visitBlocks(
+		structuredClone(blocks),
+		(key, text, strict) => found.push({ key, text, format: 'plain', strict }),
+		(block, doc) => found.push(...richSegments(doc, textDocPrefix(block)))
+	);
 	return found;
 }
 
 /** Copie de l'arbre de blocs avec les textes de la langue demandée ; l'original n'est pas modifié. */
 export function translateBlocks(blocks: Block[], lookup: TranslationLookup): Block[] {
 	const copy = structuredClone(blocks);
-	visitBlocks(copy, (key, text, strict, write) => {
-		const value = pick({ key, text, strict }, lookup);
-		if (value !== undefined) write(value);
-	});
+	visitBlocks(
+		copy,
+		(key, text, strict, write) => {
+			const value = pick({ key, text, strict }, lookup);
+			if (value !== undefined) write(value);
+		},
+		(block, doc) => {
+			const translated = translateRich(doc, lookup, textDocPrefix(block));
+			block.props.contentDoc = translated;
+			block.props.content = richDocToPlain(translated);
+		}
+	);
 	return copy;
 }
 

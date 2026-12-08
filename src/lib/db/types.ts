@@ -1,6 +1,6 @@
 /**
  * LIGHTFRAME - Database Adapter Interfaces
- * Abstract layer so the same code works with Supabase, D1, or PostgreSQL
+ * Contrats des adaptateurs : base D1 (`d1-adapter.ts`) et stockage R2 (`r2-adapter.ts`).
  */
 
 import type { Site, CreateSitePayload, UpdateSitePayload } from '#lib/types/site.js';
@@ -14,10 +14,17 @@ import type {
   PageVersionKind
 } from '#lib/types/page.js';
 import type { Profile } from '#lib/types/user.js';
-import type { Post, CreatePostPayload } from '#lib/supabase/posts.js';
-import type { Collection, CollectionField, CollectionItem } from '#lib/supabase/collections.js';
-import type { Menu, MenuItem } from '#lib/supabase/menus.js';
-import type { Artwork, CreateArtworkPayload } from '#lib/supabase/artworks.js';
+import type {
+  Post,
+  CreatePostPayload,
+  Collection,
+  CollectionField,
+  CollectionItem,
+  Menu,
+  MenuItem,
+  Artwork,
+  CreateArtworkPayload
+} from '#lib/types/content.js';
 
 // Re-export for convenience
 export type {
@@ -198,12 +205,13 @@ export interface DatabaseAdapter {
   // -- Collections --
   getCollections(siteId: string): Promise<Collection[]>;
   getCollection(id: string): Promise<Collection | null>;
-  createCollection(siteId: string, name: string, slug: string, fields?: CollectionField[]): Promise<Collection>;
-  updateCollection(id: string, updates: Partial<Pick<Collection, 'name' | 'slug' | 'description' | 'fields'>>): Promise<void>;
+  getCollectionBySlug(siteId: string, slug: string): Promise<Collection | null>;
+  createCollection(siteId: string, name: string, slug: string, fields?: CollectionField[], options?: { description?: string; in_sidebar?: boolean }): Promise<Collection>;
+  updateCollection(id: string, updates: Partial<Pick<Collection, 'name' | 'slug' | 'description' | 'fields' | 'in_sidebar'>>): Promise<void>;
   deleteCollection(id: string): Promise<void>;
   getCollectionItems(collectionId: string): Promise<CollectionItem[]>;
-  createCollectionItem(collectionId: string, data: Record<string, unknown>): Promise<CollectionItem>;
-  updateCollectionItem(id: string, data: Record<string, unknown>): Promise<void>;
+  createCollectionItem(collectionId: string, data: Record<string, unknown>, status?: CollectionItem['status']): Promise<CollectionItem>;
+  updateCollectionItem(id: string, data: Record<string, unknown>, status?: CollectionItem['status']): Promise<void>;
   deleteCollectionItem(id: string): Promise<void>;
 
   // -- Menus --
@@ -219,23 +227,6 @@ export interface DatabaseAdapter {
   getSiteSettingsDrafts(siteId: string): Promise<SiteSettingsDrafts>;
   /** Met en ligne les brouillons de styles et de tous les menus du site. */
   publishSiteSettings(siteId: string): Promise<void>;
-}
-
-// ============================================
-// AUTH ADAPTER
-// ============================================
-
-export interface AuthAdapter {
-  readonly name: string;
-
-  signUp(email: string, password: string, fullName?: string): Promise<any>;
-  signIn(email: string, password: string): Promise<any>;
-  signOut(): Promise<void>;
-  getSession(): Promise<any>;
-  getUser(): Promise<any>;
-  getProfile(userId: string): Promise<Profile | null>;
-  onAuthStateChange(callback: (event: string, session: any) => void): { data: { subscription: { unsubscribe: () => void } } };
-  resetPassword(email: string): Promise<void>;
 }
 
 // ============================================
@@ -260,15 +251,4 @@ export interface StorageAdapter {
    */
   setVariants(siteId: string, id: string, input: MediaVariantsInput): Promise<MediaItemRecord | null>;
   getPublicUrl(filename: string): string;
-}
-
-// ============================================
-// COMBINED ADAPTER
-// ============================================
-
-export interface LightframeAdapter {
-  db: DatabaseAdapter;
-  auth: AuthAdapter;
-  storage: StorageAdapter;
-  isConfigured: boolean;
 }

@@ -2,19 +2,17 @@
  * LIGHTFRAME - Résolveur d'adapter côté serveur
  *
  * Server-only (import dans `+page.server.ts`, `+layout.server.ts`, actions, `/api`).
- * Choisit la source de données selon l'environnement Cloudflare :
- *   1. D1 présent (binding)  → store primaire self-host (lecture + écriture)
- *   2. sinon Supabase configuré → mode SaaS / dev
+ * Seule source de données : la base D1 (liaison CONTENT_DB, sinon AUTH_DB) et le
+ * stockage R2 (MEDIA_BUCKET).
  *
- * Le binding D1 n'existe que sous Workers / `wrangler pages dev` / déploiement,
- * pas en simple `vite dev`.
+ * Le binding D1 n'existe que sous Workers / `wrangler dev` / déploiement, pas en
+ * simple `vite dev` : les appelants le vérifient avec `hasD1()` avant de lire.
  */
 
 import { env } from 'cloudflare:workers';
 import type { DatabaseAdapter, StorageAdapter } from './types';
 import { createD1DatabaseAdapter, type D1Like } from './d1-adapter';
 import { R2StorageAdapter } from './r2-adapter';
-import { createSupabaseAdapter } from './supabase-adapter';
 import { withPublicCachePurge } from '../server/public-cache';
 import { withTiming } from '../server/timing';
 
@@ -31,10 +29,7 @@ export function hasD1(): boolean {
   return resolveD1() !== null;
 }
 
-/**
- * Binding D1 brut, pour les modules serveur qui gèrent des tables absentes du
- * chemin Supabase historique (ex. `inquiries`). Renvoie `null` hors D1.
- */
+/** Binding D1 brut, pour les modules serveur qui gèrent leurs propres tables (ex. `inquiries`). `null` hors D1. */
 export function getServerD1(): D1Like | null {
   return resolveD1();
 }
@@ -44,24 +39,19 @@ export function hasR2(): boolean {
   return Boolean(env.MEDIA_BUCKET) && hasD1();
 }
 
-/** Nom de la source de données active (debug/diagnostic). */
-export function activeSource(): 'd1' | 'supabase' {
-  return hasD1() ? 'd1' : 'supabase';
-}
+const NO_D1 = 'Aucune base D1 : liaison CONTENT_DB ou AUTH_DB absente de la configuration du Worker.';
 
-/** Adapter base de données côté serveur (D1 prioritaire, repli Supabase). */
+/** Adapter base de données côté serveur. */
 export function getServerDb(): DatabaseAdapter {
   const d1 = resolveD1();
-  if (d1) return createD1DatabaseAdapter(d1);
-  return createSupabaseAdapter().db;
+  if (!d1) throw new Error(NO_D1);
+  return createD1DatabaseAdapter(d1);
 }
 
-/** Adapter stockage côté serveur (R2 prioritaire, repli Supabase Storage). */
+/** Adapter stockage côté serveur (médias dans R2, fiches dans D1). */
 export function getServerStorage(): StorageAdapter {
   const d1 = resolveD1();
-  if (env.MEDIA_BUCKET && d1) {
-    const publicUrl = env.MEDIA_PUBLIC_URL || '';
-    return new R2StorageAdapter(env.MEDIA_BUCKET, d1, publicUrl);
-  }
-  return createSupabaseAdapter().storage;
+  if (!d1) throw new Error(NO_D1);
+  if (!env.MEDIA_BUCKET) throw new Error('Aucun stockage R2 : liaison MEDIA_BUCKET absente de la configuration du Worker.');
+  return new R2StorageAdapter(env.MEDIA_BUCKET, d1, env.MEDIA_PUBLIC_URL || '');
 }

@@ -4,7 +4,9 @@
  * Deux modes, choisis à l'ouverture de la page :
  *  - `room` : la page a une salle (Durable Object). Chaque changement part en opération,
  *    ceux des autres arrivent en direct, la saisie continue hors ligne et repart à la
- *    reconnexion. La salle enregistre le brouillon pour tout le monde.
+ *    reconnexion. La salle enregistre le brouillon pour tout le monde. Un onglet oublié
+ *    (voir `dormancy.ts`) ferme sa connexion une fois son travail enregistré, et la rouvre
+ *    au premier geste.
  *  - `http` : pas de salle sur cette instance (ou WebSocket impossible). Le brouillon est
  *    enregistré automatiquement, et refusé s'il a changé ailleurs entre-temps.
  *
@@ -14,7 +16,8 @@
 import { editor } from '#lib/stores/editor.svelte.js';
 import { history } from '#lib/stores/history.svelte.js';
 import type { Block, Page } from '#lib/types/index.js';
-import { applyEdits, compactEdits, diffDocs, reuseBlocks, allBlockIds, type EditOp, type RoomDoc } from './ops';
+import { Dormancy } from './dormancy';
+import { applyEdits, blockLineage, compactEdits, diffDocs, reuseBlocks, allBlockIds, type EditOp, type RoomDoc } from './ops';
 import {
 	CLOSE_FLOODED,
 	CLOSE_FORBIDDEN,
@@ -39,7 +42,9 @@ export type SyncNotice =
 	| { kind: 'rejected'; reason: 'too_large' | 'invalid' }
 	| { kind: 'published'; by: string }
 	| { kind: 'stopped'; reason: RoomStop }
-	| { kind: 'save_failed' };
+	| { kind: 'save_failed' }
+	/** Un changement visait un bloc dont `by` a la main : il n'a pas été appliqué. */
+	| { kind: 'locked'; by: string };
 
 interface Batch {
 	seq: number;
@@ -60,6 +65,10 @@ const FLOODED_WAIT_MS = 5_000;
 /** Sans aucune connexion réussie après ces essais, l'éditeur passe à l'enregistrement classique. */
 const ROOM_ATTEMPTS_BEFORE_HTTP = 3;
 const SETTLE_TIMEOUT_MS = 15_000;
+/** Avant de s'endormir : rythme de la vérification que tout est confirmé et enregistré. */
+const SLEEP_RETRY_MS = 1_000;
+/** Enregistrement en base qui tarde (la salle réessaie seule) : on s'endort quand même. */
+const SLEEP_SAVE_WAIT_MS = 20_000;
 /** La salle refuse un message plus long (1 000 000) : un lot trop gros n'est pas envoyé du tout. */
 const MAX_BATCH_CHARS = 900_000;
 /** Réponses qui ne changeront pas en réessayant : session finie, accès retiré, page supprimée. */
@@ -139,6 +148,11 @@ class PageSync {
 	private offlineTimer: ReturnType<typeof setTimeout> | null = null;
 	private pingTimer: ReturnType<typeof setInterval> | null = null;
 	private pongTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Onglet endormi, connexion fermée volontairement. */
+	private dormant = $state(false);
+	private dormancy: Dormancy | null = null;
+	private sleepTimer: ReturnType<typeof setTimeout> | null = null;
+	private sleepSince: number | null = null;
 
 	// -- mode http --
 	private dirty = $state(false);
@@ -152,6 +166,7 @@ class PageSync {
 		if (this.conflict) return 'conflict';
 		if (this.stopped) return 'error';
 		if (this.mode === 'room') {
+			if (this.dormant) return this.unsettled > 0 || this.unsaved ? 'saving' : 'saved';
 			if (!this.connected) return this.disconnectedLong ? 'offline' : 'saving';
 			return this.unsettled > 0 || this.unsaved ? 'saving' : 'saved';
 		}
@@ -180,7 +195,11 @@ class PageSync {
 		this.active = true;
 		window.addEventListener('online', this.onOnline);
 		window.addEventListener('pagehide', this.onPageHide);
-		if (this.mode === 'room') this.connect();
+		if (this.mode === 'room') {
+			this.dormancy = new Dormancy({ sleep: () => this.sleep(), wake: () => this.wake() });
+			this.dormancy.start();
+			this.connect();
+		}
 	}
 
 	stop(): void {
@@ -188,11 +207,15 @@ class PageSync {
 		this.active = false;
 		window.removeEventListener('online', this.onOnline);
 		window.removeEventListener('pagehide', this.onPageHide);
-		for (const timer of [this.sendTimer, this.reconnectTimer, this.offlineTimer, this.pongTimer, this.autosaveTimer]) {
+		this.dormancy?.stop();
+		this.dormancy = null;
+		for (const timer of [this.sendTimer, this.reconnectTimer, this.offlineTimer, this.pongTimer, this.autosaveTimer, this.sleepTimer]) {
 			if (timer) clearTimeout(timer);
 		}
 		if (this.pingTimer) clearInterval(this.pingTimer);
-		this.sendTimer = this.reconnectTimer = this.offlineTimer = this.pongTimer = this.autosaveTimer = null;
+		this.sendTimer = this.reconnectTimer = this.offlineTimer = this.pongTimer = this.autosaveTimer = this.sleepTimer = null;
+		this.dormant = false;
+		this.sleepSince = null;
 		this.pingTimer = null;
 		const socket = this.socket;
 		this.socket = null;
@@ -220,7 +243,7 @@ class PageSync {
 
 	private onOnline = () => {
 		if (this.mode === 'room') {
-			if (!this.connected && !this.stopped) this.connect();
+			if (!this.connected && !this.stopped && !this.dormant) this.connect();
 		} else if (this.dirty) {
 			this.scheduleAutosave(0);
 		}
@@ -261,6 +284,8 @@ class PageSync {
 		const edits = diffDocs(this.view, next);
 		this.view = next;
 		if (edits.length === 0) return;
+		// Un changement fait dans la page : quelqu'un est là, la connexion se rouvre.
+		this.dormancy?.touch();
 		this.buffer.push(...edits);
 		this.unsettled = this.pending.length + 1;
 		this.sendTimer ??= setTimeout(() => this.flushBuffer(), SEND_DELAY_MS);
@@ -271,6 +296,22 @@ class PageSync {
 		if (this.selection === blockId) return;
 		this.selection = blockId;
 		if (this.mode === 'room' && this.connected) this.send({ type: 'presence', block: blockId });
+	}
+
+	/** Qui, parmi les autres, a la main sur ce bloc : ses réglages ne sont pas modifiables ici. */
+	holderOf(blockId: string | null): Peer | null {
+		if (!blockId || this.mode !== 'room') return null;
+		return blockHolder(this.peers, blockId);
+	}
+
+	/**
+	 * Prend la main sur un bloc. La salle vérifie que celui qui l'avait est toujours celui affiché
+	 * ici ; sinon rien ne change et la liste des présents se met à jour.
+	 */
+	takeOver(blockId: string): void {
+		if (this.mode !== 'room' || !this.connected) return;
+		this.selection = blockId;
+		this.send({ type: 'take', block: blockId, expected: this.holderOf(blockId)?.clientId ?? null });
 	}
 
 	/** Le serveur vient de rendre cette page (restauration) : elle devient la référence. */
@@ -336,7 +377,7 @@ class PageSync {
 	private connect(): void {
 		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 		this.reconnectTimer = null;
-		if (!this.active || this.stopped || this.socket || this.mode !== 'room') return;
+		if (!this.active || this.stopped || this.dormant || this.socket || this.mode !== 'room') return;
 		const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		const socket = new WebSocket(`${scheme}//${location.host}/api/pages/${this.pageId}/room?client=${this.clientId}`);
 		this.socket = socket;
@@ -357,7 +398,7 @@ class PageSync {
 		if (this.pingTimer) clearInterval(this.pingTimer);
 		if (this.pongTimer) clearTimeout(this.pongTimer);
 		this.pingTimer = this.pongTimer = null;
-		if (!this.active) return;
+		if (!this.active || this.dormant) return;
 
 		const reason: RoomStop | null =
 			code === CLOSE_UNAUTHORIZED ? 'session' : code === CLOSE_FORBIDDEN ? 'forbidden' : code === CLOSE_GONE ? 'gone' : null;
@@ -383,6 +424,45 @@ class PageSync {
 		const backoff = Math.min(RECONNECT_MAX_MS, 500 * 2 ** Math.min(this.attempts, 5));
 		const wait = code === CLOSE_FLOODED ? Math.max(FLOODED_WAIT_MS, backoff) : backoff;
 		this.reconnectTimer = setTimeout(() => this.connect(), wait);
+	}
+
+	/** L'onglet s'endort : la connexion se ferme dès que la salle a tout confirmé et enregistré. */
+	private sleep(): void {
+		this.sleepSince ??= Date.now();
+		if (this.sleepTimer) clearTimeout(this.sleepTimer);
+		this.sleepTimer = null;
+		if (this.mode !== 'room' || this.dormant || this.stopped) return;
+		this.flushBuffer();
+		const confirming = this.pending.length > 0 || this.buffer.length > 0;
+		const saving = this.unsaved && Date.now() - this.sleepSince < SLEEP_SAVE_WAIT_MS;
+		// Hors ligne avec du travail en attente : les essais de reconnexion continuent.
+		if (confirming || (this.connected && saving)) {
+			this.sleepTimer = setTimeout(() => this.sleep(), SLEEP_RETRY_MS);
+			return;
+		}
+		this.dormant = true;
+		this.sleepSince = null;
+		for (const timer of [this.reconnectTimer, this.offlineTimer]) if (timer) clearTimeout(timer);
+		this.reconnectTimer = this.offlineTimer = null;
+		this.disconnectedLong = false;
+		const socket = this.socket;
+		if (socket) {
+			// Fermée ici même : `onClose` ne verra pas cette socket, il faut faire son travail.
+			this.socket = null;
+			this.onClose(1000);
+			socket.close(1000, 'asleep');
+		}
+	}
+
+	/** L'onglet revient : la connexion se rouvre, la salle renvoie l'état de la page. */
+	private wake(): void {
+		if (this.sleepTimer) clearTimeout(this.sleepTimer);
+		this.sleepTimer = null;
+		this.sleepSince = null;
+		if (!this.dormant) return;
+		this.dormant = false;
+		this.attempts = 0;
+		this.connect();
 	}
 
 	private fallBackToHttp(): void {
@@ -417,6 +497,10 @@ class PageSync {
 				break;
 			case 'presence':
 				this.peers = message.peers.filter((peer) => peer.clientId !== this.clientId);
+				this.me = message.peers.find((peer) => peer.clientId === this.clientId) ?? this.me;
+				break;
+			case 'locked':
+				this.notice = { kind: 'locked', by: message.by };
 				break;
 			case 'saved':
 				this.epoch = message.epoch;
@@ -682,10 +766,16 @@ class PageSync {
 			if (this.dirty || this.saving) await this.put();
 			return;
 		}
+		if (this.dormant) {
+			// Passer par le sommeil de l'onglet le garde d'accord avec la connexion.
+			this.dormancy?.touch();
+			if (this.dormant) this.wake();
+		}
 		this.flushBuffer();
 		const deadline = Date.now() + SETTLE_TIMEOUT_MS;
 		while (this.pending.length > 0 || this.buffer.length > 0) {
-			if (this.stopped || !this.connected || Date.now() > deadline) throw new SyncOffline();
+			// Une connexion en cours d'ouverture (réveil) a le temps d'arriver.
+			if (this.stopped || (!this.connected && !this.socket) || Date.now() > deadline) throw new SyncOffline();
 			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
 	}
@@ -710,6 +800,17 @@ class PageSync {
 }
 
 export const sync = new PageSync();
+
+/** La personne (ou l'assistant) qui a la main sur ce bloc, parmi `peers`. */
+export function blockHolder(peers: Peer[], blockId: string): Peer | null {
+	// Une salle d'avant la prise de main n'envoie pas `holds` (mise à jour progressive).
+	return peers.find((peer) => peer.holds?.includes(blockId)) ?? null;
+}
+
+/** Quelqu'un parmi `peers` a-t-il la main sur ce bloc ou sur un bloc qu'il contient ? Sa suppression serait refusée. */
+export function holdsWithin(peers: Peer[], blocks: Block[], blockId: string): Peer | null {
+	return peers.find((peer) => peer.holds?.some((held) => blockLineage(blocks, held).includes(blockId))) ?? null;
+}
 
 /** Blocs sélectionnés par les autres personnes : un bloc, une personne affichée. */
 export function peersByBlock(peers: Peer[], blocks: Block[]): Map<string, Peer> {

@@ -1,0 +1,11 @@
+# LIGHTFRAME — Configuration lue par l'adaptateur Cloudflare pendant `npm run build:pages`, pour
+# savoir où écrire la sortie « pages » (Worker public léger). Ne sert pas à déployer : chaque site a
+# sa propre configuration dans instances/<slug>/.
+name = "lightframe-pages-build"
+main = "../../.svelte-kit-pages/cloudflare/_worker.js"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "../../.svelte-kit-pages/cloudflare"
+binding = "ASSETS"

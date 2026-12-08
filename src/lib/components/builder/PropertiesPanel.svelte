@@ -7,6 +7,7 @@
   import { optionLabel, propLabel, widgetName } from '#lib/utils/widget-labels.js';
   import type { Block, PropSchema } from '#lib/types/index.js';
   import { getWidgetDefinition } from '#lib/utils/widgets.js';
+  import { cleanRichDoc, plainToRichDoc, richDocHasFormatting } from '#lib/utils/rich-text.js';
   import { Copy, Trash2, Type, Palette, Settings } from '#lib/components/icons.js';
 
   let {
@@ -14,13 +15,21 @@
     onupdateProps,
     onupdateStyles,
     ondelete,
-    onduplicate
+    onduplicate,
+    lockedBy = null,
+    deleteLocked = false,
+    ontakeover
   }: {
     block: Block;
     onupdateProps?: (props: Record<string, unknown>) => void;
     onupdateStyles?: (styles: Record<string, string>) => void;
     ondelete?: () => void;
     onduplicate?: () => void;
+    /** Quelqu'un d'autre a la main sur ce bloc : réglages en lecture seule, avec de quoi la prendre. */
+    lockedBy?: string | null;
+    /** Quelqu'un a la main sur ce bloc ou sur un bloc qu'il contient : pas de suppression. */
+    deleteLocked?: boolean;
+    ontakeover?: () => void;
   } = $props();
 
   let activeTab = $state<'content' | 'style'>('content');
@@ -54,8 +63,32 @@
     { label: m.pp_right, value: 'right' }
   ];
 
+  /**
+   * Paragraphe mis en forme sur place (gras, liens, listes) : son texte brut ne peut plus être
+   * réécrit ici sans perdre la mise en forme, il se modifie dans la page.
+   */
+  let richParagraph = $derived.by(() => {
+    if (block.component !== 'Text' || !block.props.contentDoc) return false;
+    try {
+      return richDocHasFormatting(cleanRichDoc(block.props.contentDoc));
+    } catch {
+      return false;
+    }
+  });
+
   function handlePropChange(key: string, value: unknown) {
+    // Paragraphe sans mise en forme mais déjà en document : les deux formes restent d'accord.
+    if (block.component === 'Text' && key === 'content' && block.props.contentDoc && typeof value === 'string') {
+      onupdateProps?.({ content: value, contentDoc: value.trim() ? plainToRichDoc(value) : null });
+      return;
+    }
     onupdateProps?.({ [key]: value });
+  }
+
+  /** Retire la mise en forme : le paragraphe redevient un texte simple, modifiable ici. */
+  function dropFormatting() {
+    const content = typeof block.props.content === 'string' ? block.props.content : '';
+    onupdateProps?.({ content, contentDoc: null });
   }
 
   function handleStyleChange(key: string, value: string) {
@@ -71,11 +104,21 @@
       <button class="action-btn" onclick={onduplicate} title={m.common_duplicate()}>
         <Copy size={16} />
       </button>
-      <button class="action-btn delete" onclick={ondelete} title={m.common_delete()}>
+      <button class="action-btn delete" onclick={ondelete} title={m.common_delete()} disabled={Boolean(lockedBy) || deleteLocked}>
         <Trash2 size={16} />
       </button>
     </div>
   </div>
+
+  {#if lockedBy}
+    <div class="lock-banner" role="status">
+      <div class="lock-text">
+        <strong>{m.collab_lock_held_by({ name: lockedBy })}</strong>
+        <span>{m.collab_lock_hint()}</span>
+      </div>
+      <button type="button" class="lock-take" onclick={ontakeover}>{m.collab_lock_take()}</button>
+    </div>
+  {/if}
 
   <!-- Tabs -->
   <div class="tabs">
@@ -98,7 +141,7 @@
   </div>
 
   <!-- Content -->
-  <div class="panel-content">
+  <div class="panel-content" inert={Boolean(lockedBy)} class:locked={Boolean(lockedBy)}>
     {#if activeTab === 'content'}
       {#if widgetDef?.propsSchema && widgetDef.propsSchema.length > 0}
         <div class="fields">
@@ -114,6 +157,13 @@
                   oninput={(e) => handlePropChange(schema.key, e.currentTarget.value)}
                   placeholder={schema.placeholder}
                 />
+              {:else if schema.type === 'textarea' && schema.key === 'content' && richParagraph}
+                <div class="rich-note" id={schema.key}>
+                  <p>{m.pp_text_rich_note()}</p>
+                  <button type="button" class="rich-note-action" onclick={dropFormatting}>
+                    {m.pp_text_rich_plain()}
+                  </button>
+                </div>
               {:else if schema.type === 'textarea'}
                 <textarea
                   id={schema.key}
@@ -404,6 +454,59 @@
     color: var(--color-error);
   }
 
+  .action-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .lock-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 16px 0;
+    padding: 10px 12px;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .lock-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+
+  .lock-text strong {
+    font-size: 13px;
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .lock-take {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .lock-take:hover {
+    background: var(--color-bg-tertiary);
+  }
+
+  .panel-content.locked {
+    opacity: 0.55;
+  }
+
   .tabs {
     display: flex;
     padding: 0 16px;
@@ -483,6 +586,37 @@
   .field-input::placeholder,
   .field-textarea::placeholder {
     color: var(--color-text-muted);
+  }
+
+  .rich-note {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-secondary, transparent);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .rich-note p {
+    margin: 0;
+  }
+
+  .rich-note-action {
+    justify-self: start;
+    padding: 6px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .rich-note-action:hover {
+    border-color: var(--color-border-hover);
   }
 
   .field-textarea {

@@ -39,6 +39,7 @@
     href={renderableHref(link)}
     class="btn btn-{variant} btn-{size}"
     style={inlineStyles}
+    data-lf-text="text"
   >
     {text}
   </a>

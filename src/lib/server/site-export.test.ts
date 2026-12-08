@@ -11,11 +11,18 @@ function seed() {
 		'0013_site_extensions.sql',
 		'0017_site_settings.sql',
 		'0039_media_variants.sql',
-		'0042_media_folders.sql'
+		'0042_media_folders.sql',
+		'0044_linked_screens.sql',
+		'0045_extension_sidebar.sql'
 	]);
 	const run = (sql: string, ...values: (string | number | null)[]) => db.raw.prepare(sql).run(...values);
 	run(`INSERT INTO sites (id, user_id, name, slug, settings) VALUES ('s1', 'u1', 'Galerie Exemple', 'galerie-exemple', '{"language":"fr"}')`);
 	run(`INSERT INTO sites (id, user_id, name, slug) VALUES ('s2', 'u2', 'Autre', 'autre')`);
+	run(
+		`UPDATE sites SET extensions = '["gallery","shop"]', sidebar_hidden_extensions = '["shop"]',
+			linked_screens = '[{"label":"Catalogue","path":"/admin/catalogue"},{"label":"Stocks","path":"/admin/stocks","sidebar":false}]'
+		WHERE id = 's1'`
+	);
 	run(`INSERT INTO pages (id, site_id, title, slug, content, is_homepage, status) VALUES ('pg1', 's1', 'Accueil', 'accueil', '{"blocks":[{"type":"Hero"}]}', 1, 'published')`);
 	run(`INSERT INTO pages (id, site_id, title, slug) VALUES ('pg2', 's2', 'Autre', 'autre')`);
 	run(`INSERT INTO posts (id, site_id, title, slug, tags, status) VALUES ('p1', 's1', 'Vernissage', 'vernissage', '["peinture"]', 'published')`);
@@ -32,6 +39,11 @@ describe('export du site', () => {
 		const exported = await buildSiteExport(seed(), 's1', new Date('2026-10-30T12:00:00Z'));
 		expect(exported.format).toBe('lightframe-site');
 		expect(exported.site).toMatchObject({ name: 'Galerie Exemple', settings: { language: 'fr' }, is_published: false });
+		expect(exported.site.linked_screens).toEqual([
+			{ label: 'Catalogue', path: '/admin/catalogue' },
+			{ label: 'Stocks', path: '/admin/stocks', sidebar: false }
+		]);
+		expect(exported.site.sidebar_hidden_extensions).toEqual(['shop']);
 		expect(exported.pages).toHaveLength(1);
 		expect(exported.pages[0]).toMatchObject({ content: { blocks: [{ type: 'Hero' }] }, is_homepage: true });
 		expect(exported.posts[0]).toMatchObject({ slug: 'vernissage', tags: ['peinture'] });

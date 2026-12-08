@@ -3,16 +3,57 @@
  */
 import type { RequestEvent } from '@sveltejs/kit';
 import { waitUntil } from 'cloudflare:workers';
-import { getServerD1 } from '#lib/db/server.js';
+import { getServerD1, getServerDb } from '#lib/db/server.js';
+import type { D1Like } from '#lib/db/d1-adapter.js';
 import {
 	findRedirect,
 	isReserved,
 	normalizePath,
+	pageUrlPath,
+	publicArtworkPath,
+	publicPostPath,
 	recordNotFound,
 	recordRedirectHit,
 	shouldLogNotFound
 } from '#lib/db/redirects.js';
+import { LIVE_POST } from '#lib/server/blog.js';
+import { sitePublishedArtworks } from '#lib/server/extensions.js';
 import { resolvePrimarySite } from '#lib/server/site-loader.js';
+import type { Site } from '#lib/types/index.js';
+import type { SitePage } from '#lib/utils/redirect-issues.js';
+
+/**
+ * Adresses en ligne du site (pages publiées, articles visibles, œuvres), avec leur titre :
+ * destinations proposées pour une redirection, et pages qu'une redirection ne peut pas masquer.
+ */
+export async function siteLivePages(d1: D1Like, site: Pick<Site, 'id' | 'extensions'>): Promise<SitePage[]> {
+	const db = getServerDb();
+	const [pages, artworks, posts] = await Promise.all([
+		db.getPages(site.id),
+		sitePublishedArtworks(db, site),
+		d1
+			.prepare(`SELECT slug, title, status FROM posts WHERE site_id = ? AND ${LIVE_POST}`)
+			.bind(site.id)
+			.all<{ slug: string; title: string; status: string }>()
+			.then(({ results }) => results ?? [])
+	]);
+	const live = new Map<string, string>();
+	for (const page of pages) {
+		const path = page.status === 'published' ? pageUrlPath(page) : null;
+		if (path && !live.has(path)) live.set(path, page.title);
+	}
+	for (const post of posts) {
+		const path = publicPostPath(post);
+		if (path && !live.has(path)) live.set(path, post.title);
+	}
+	for (const artwork of artworks) {
+		const path = publicArtworkPath(artwork);
+		if (path && !live.has(path)) live.set(path, artwork.title);
+	}
+	return [...live]
+		.map(([path, label]) => ({ path, label }))
+		.sort((a, b) => (a.path === '/' ? -1 : b.path === '/' ? 1 : a.path.localeCompare(b.path)));
+}
 
 /** Page du site d'où vient le lien cassé, ou seulement le domaine pour un site tiers. */
 function referrerLabel(event: RequestEvent): string | null {

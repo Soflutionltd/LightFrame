@@ -107,7 +107,7 @@
 <section class="aw-grid" class:is-masonry={isMasonry} style="{inlineStyles}; --aw-cols: {safeColumns};">
   {#if title}
     <div class="aw-head">
-      <h2 class="aw-title">{title}</h2>
+      <h2 class="aw-title" data-lf-text="title">{title}</h2>
     </div>
   {/if}
 
@@ -153,7 +153,7 @@
   {#if moreText && moreLink}
     <div class="aw-more-row">
       <a class="aw-more" href={renderableHref(moreLink)}>
-        <span>{moreText}</span>
+        <span data-lf-text="moreText">{moreText}</span>
         <span class="aw-more-arrow" aria-hidden="true">→</span>
       </a>
     </div>

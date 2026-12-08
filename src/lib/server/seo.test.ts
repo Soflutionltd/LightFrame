@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gallerySitemapEntries } from '#lib/extensions/gallery/server.js';
 import { buildRobotsTxt, buildSitemapXml, publicPagePath, siteSitemapEntries } from './seo';
 import { serializeJsonLd } from '#lib/utils/json-ld.js';
 import type { Page } from '#lib/types/index.js';
@@ -23,6 +24,9 @@ describe('robots.txt', () => {
 		const txt = buildRobotsTxt({ seo_defaults: {} }, 'https://ex.com');
 		expect(txt).toContain('User-agent: *\nAllow: /');
 		expect(txt).toContain('Disallow: /admin');
+		// Les liens à jeton (aperçu, comparaison de vitesse partagée) ne sont pas à explorer.
+		expect(txt).toContain('Disallow: /lf-preview/');
+		expect(txt).toContain('Disallow: /lf-speed/');
 		expect(txt).toContain('Sitemap: https://ex.com/sitemap.xml');
 		expect(txt).not.toContain('Content-Signal');
 		expect(txt).not.toContain('GPTBot');
@@ -56,7 +60,7 @@ describe('sitemap', () => {
 	it('liste pages et œuvres, sans doublon, XML échappé', () => {
 		const entries = siteSitemapEntries(
 			[page({ is_homepage: true, slug: '' }), page({}), page({ id: 'q', slug: 'a-propos' })],
-			[{ title: 'X', artist: '', year: '', medium: '', image: '', status: 'published', slug: 'nu & bleu' }]
+			gallerySitemapEntries([{ title: 'X', artist: '', year: '', medium: '', image: '', status: 'published', slug: 'nu & bleu' }])
 		);
 		expect(entries.map((e) => e.path)).toEqual(['/', '/a-propos', '/oeuvres/nu%20%26%20bleu']);
 		const xml = buildSitemapXml('https://ex.com', [{ path: '/a?b=1&c=2' }]);

@@ -89,3 +89,41 @@ export interface SiteDomain {
 	checkedAt: string | null;
 	createdAt: string;
 }
+
+/** Contrôles en direct d'une instance hors flotte (domain-health.ts). */
+export type HealthLevel = 'ok' | 'warning' | 'error';
+
+type Check<Kind extends string, Code extends string, Params = Record<string, never>> = {
+	kind: Kind;
+	code: Code;
+	level: HealthLevel;
+	params: Params;
+};
+
+type Expiry = { date: string; days: number; registrar: string | null };
+
+export type DomainHealthCheck =
+	| Check<'dns', 'dns_ok', { addresses: string[]; alias: string | null }>
+	| Check<'dns', 'dns_none'>
+	| Check<'dns', 'dns_unknown'>
+	| Check<'https', 'https_ok', { status: number; ms: number }>
+	| Check<'https', 'https_status', { status: number }>
+	| Check<'https', 'https_timeout'>
+	| Check<'https', 'https_down'>
+	| Check<'www', 'www_redirect', { from: string; to: string }>
+	| Check<'www', 'www_missing', { companion: string }>
+	| Check<'www', 'www_duplicate', { companion: string }>
+	| Check<'www', 'www_elsewhere', { companion: string; target: string }>
+	| Check<'www', 'www_down', { companion: string }>
+	| Check<'www', 'www_unknown', { companion: string }>
+	| Check<'expiry', 'expiry_ok', Expiry>
+	| Check<'expiry', 'expiry_soon', Expiry>
+	| Check<'expiry', 'expiry_past', Expiry>
+	| Check<'expiry', 'expiry_unknown', { issue: DomainIssue | null }>
+	| Check<'expiry', 'expiry_platform'>;
+
+export interface DomainHealth {
+	hostname: string;
+	checkedAt: string;
+	checks: DomainHealthCheck[];
+}

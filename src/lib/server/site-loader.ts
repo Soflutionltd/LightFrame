@@ -7,10 +7,9 @@
 import { env } from 'cloudflare:workers';
 import { error, redirect } from '@sveltejs/kit';
 import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 import type { Page, Site } from '#lib/types/index.js';
 import type { PublicArtwork } from '#lib/db/types.js';
-import type { Menu, MenuItem } from '#lib/supabase/menus.js';
+import type { Menu, MenuItem } from '#lib/types/content.js';
 import type { JsonLdNode } from '#lib/utils/json-ld.js';
 import { pageStructuredData } from './structured-data';
 import { sitePublishedArtworks } from './extensions';
@@ -21,6 +20,8 @@ import { resolveSiteSettings } from '#lib/utils/site-settings.js';
 import { publicPageContent } from '#lib/utils/page-content.js';
 import { blogListCount, type BlogPaging, type PublicPost } from '#lib/utils/blog.js';
 import { listPublishedPosts } from './blog';
+import { loadPageCollections } from './collections.js';
+import type { PublicCollectionData } from '#lib/utils/collections.js';
 import { isSiteMember } from './site-access';
 import {
 	alternatesOf,
@@ -43,6 +44,8 @@ export type { PublicArtwork };
 export interface SiteMenus {
 	primary: MenuItem[];
 	footer: MenuItem[];
+	/** Liens de la barre du bas du pied de page (mentions, confidentialité…). */
+	legal?: MenuItem[];
 }
 
 export interface SitePageData {
@@ -53,6 +56,8 @@ export interface SitePageData {
 	structuredData: JsonLdNode[];
 	/** Articles des blocs BlogList de la page (vide s'il n'y en a pas). */
 	posts: PublicPost[];
+	/** Collections référencées par les blocs CollectionGrid de la page (vide s'il n'y en a pas). */
+	collections: Record<string, PublicCollectionData>;
 	/** Pagination de la liste, seulement sur `/blog`. */
 	blogPaging: BlogPaging | null;
 	editable: boolean;
@@ -100,7 +105,7 @@ export async function resolvePrimarySite(): Promise<Site | null> {
 	const envSlug = env.SITE_SLUG?.trim();
 	const siteMode = isTruthy(env.SITE_MODE);
 	if (!envSlug && !siteMode) return null;
-	if (!hasD1() && !isSupabaseConfigured) return null;
+	if (!hasD1()) return null;
 	const db = getServerDb();
 	if (envSlug) return db.getSiteBySlug(envSlug, true);
 	return db.getPrimarySite();
@@ -115,25 +120,26 @@ export async function resolveAdminPrimarySite(
 	const envSlug = env.SITE_SLUG?.trim();
 	const siteMode = isTruthy(env.SITE_MODE);
 	if (!envSlug && !siteMode) return null;
-	if (!hasD1() && !isSupabaseConfigured) return null;
+	if (!hasD1()) return null;
 	const db = getServerDb();
 	if (envSlug) return db.getSiteBySlug(envSlug, false);
 	return db.getPrimarySite();
 }
 
-/** Menus `primary` (en-tête) et `footer` (pied de page) du site. */
+/** Menus `primary` (en-tête), `footer` (pied de page) et `legal` (barre du bas) du site. */
 export async function loadSiteMenus(
 	siteId: string,
 	preview = false
 ): Promise<SiteMenus> {
 	const db = getServerDb();
-	const [primary, footer] = await Promise.all([
+	const [primary, footer, legal] = await Promise.all([
 		db.getMenuBySlug(siteId, 'primary'),
-		db.getMenuBySlug(siteId, 'footer')
+		db.getMenuBySlug(siteId, 'footer'),
+		db.getMenuBySlug(siteId, 'legal')
 	]);
 	const itemsOf = (menu: Menu | null) =>
 		menu ? (preview ? menu.items : (menu.published_items ?? menu.items)) : [];
-	return { primary: itemsOf(primary), footer: itemsOf(footer) };
+	return { primary: itemsOf(primary), footer: itemsOf(footer), legal: itemsOf(legal) };
 }
 
 /** Textes alternatifs saisis dans la médiathèque du site, ou `null` s'il n'y en a aucun. */
@@ -258,12 +264,14 @@ export async function loadSitePage(
 	const pl: PublicLang = requestLang(site, locals);
 	locals.siteLang = pl.lang;
 	const linkers = options.linkers ?? (d1 && pl.languages.length > 1 ? await loadLinkers(d1, site.id, pl) : new Map<string, Linker>());
-	const [artworks, menus, structuredData, altLookup, blog] = await Promise.all([
+	const pageBlocks = (preview ? pageRow.content : publicPageContent(pageRow)).blocks ?? [];
+	const [artworks, menus, structuredData, altLookup, blog, collections] = await Promise.all([
 		sitePublishedArtworks(db, site),
 		loadSiteMenus(site.id, preview),
 		options.structuredData ?? pageStructuredData(db, site, pageRow, origin),
 		loadMediaAlt(site.id),
-		loadPagePosts(site, pageRow, preview, options.blogPage)
+		loadPagePosts(site, pageRow, preview, options.blogPage),
+		loadPageCollections(db, site.id, pageBlocks, preview)
 	]);
 
 	// Le brouillon ne quitte le serveur qu'en aperçu ou pour un membre du site (édition directe).
@@ -281,7 +289,7 @@ export async function loadSitePage(
 			localizePosts(d1, site.id, blog.posts, pl.lang, linker)
 		]);
 	}
-	const images = await siteImages(site.id, { site: shownSite, page: shownPage, artworks, posts: shownPosts });
+	const images = await siteImages(site.id, { site: shownSite, page: shownPage, artworks, posts: shownPosts, collections });
 	return {
 		site: shownSite,
 		page: shownPage,
@@ -289,6 +297,7 @@ export async function loadSitePage(
 		menus: shownMenus,
 		structuredData,
 		posts: shownPosts,
+		collections,
 		blogPaging: blog.blogPaging,
 		images,
 		// L'édition directe sur la page ne vaut que pour la langue principale et pour un membre du site.

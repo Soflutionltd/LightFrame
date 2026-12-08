@@ -53,7 +53,8 @@ binding = "BROWSER"
 [ai]
 binding = "AI"
 
-# Toutes les 5 minutes : publications programmées ; une fois par heure (passage de :15) : sécurité, sauvegardes, traductions.
+# Toutes les 5 minutes, seulement s'il y a du travail : publications programmées, analyses de vitesse ;
+# une fois par heure (passage de :15) : mises à jour (hors flotte), sécurité, sauvegardes, traductions.
 [triggers]
 crons = ["*/5 * * * *"]
 

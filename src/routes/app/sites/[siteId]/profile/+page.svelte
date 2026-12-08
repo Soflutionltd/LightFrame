@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { AppTopbar } from '#lib/components/app/index.js';
 	import LanguageForm from '#lib/components/app/LanguageForm.svelte';
+	import PasswordForm from '#lib/components/app/PasswordForm.svelte';
+	import TwoFactorSection from '#lib/components/app/TwoFactorSection.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { SITE_ROLE_LABELS } from '#lib/utils/site-roles.js';
 	import type { ActionData, PageData } from './$types';
@@ -45,6 +47,18 @@
 
 	<section class="panel lf-glass">
 		<LanguageForm error={form?.localeError ?? null} />
+	</section>
+
+	<section class="panel lf-glass">
+		<PasswordForm
+			email={data.email}
+			error={form && 'passwordError' in form ? form.passwordError : null}
+			changed={Boolean(form && 'passwordChanged' in form && form.passwordChanged)}
+		/>
+	</section>
+
+	<section class="panel lf-glass">
+		<TwoFactorSection email={data.email} emailConfigured={data.emailConfigured} authenticators={data.authenticators} />
 	</section>
 </div>
 

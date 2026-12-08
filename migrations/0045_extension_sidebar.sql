@@ -1,0 +1,12 @@
+-- ============================================
+-- LIGHTFRAME — Extensions masquées de la barre latérale
+--
+-- Une extension active garde ses écrans, ses commandes et ses raccourcis, mais son sous-menu peut
+-- être retiré de la barre latérale : on l'ouvre alors depuis la page Extensions.
+-- La colonne liste les identifiants masqués, ex. `["shop"]`. Vide par défaut : tout site existant
+-- garde son menu actuel. Un écran relié porte le même réglage dans `sites.linked_screens`
+-- (`"sidebar": false`), sans changement de schéma.
+-- Logique : src/lib/extensions/sidebar.ts.
+-- Migration additive.
+-- ============================================
+ALTER TABLE sites ADD COLUMN sidebar_hidden_extensions TEXT NOT NULL DEFAULT '[]';

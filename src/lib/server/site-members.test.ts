@@ -7,18 +7,17 @@ import {
 	inviteMember,
 	listPendingInvitations,
 	listSiteMembers,
-	removeMember,
-	transferOwnership
+	removeMember
 } from './site-members';
 import { assignableRoles, canManageRole } from '#lib/utils/site-roles.js';
 import { memoryD1 } from '../../test/memory-d1';
 
-const SITE = { id: 's1', user_id: 'u-owner' };
+const SITE = { id: 's1', user_id: 'u-owner', created_at: '2026-09-01 10:00:00' };
 const OWNER = { userId: 'u-owner', role: 'owner' as const };
 const ADMIN = { userId: 'u-admin', role: 'admin' as const };
 
 function seed() {
-	const db = memoryD1(['0000_auth.sql', '0001_init.sql', '0009_site_members.sql', '0018_site_invitations.sql', '0033_mcp_autonomy.sql', '0036_assistant_site_grants.sql']);
+	const db = memoryD1(['0000_auth.sql', '0001_init.sql', '0002_two_factor.sql', '0009_site_members.sql', '0015_security.sql', '0018_site_invitations.sql', '0033_mcp_autonomy.sql', '0036_assistant_site_grants.sql', '0048_super_admin_transfers.sql', '0059_user_last_active.sql']);
 	const user = db.raw.prepare('INSERT INTO user (id, name, email) VALUES (?, ?, ?)');
 	user.run('u-owner', 'Propriétaire', 'owner@exemple.fr');
 	user.run('u-admin', 'Admin', 'admin@exemple.fr');
@@ -55,7 +54,48 @@ describe('membres du site', () => {
 			['u-author', 'author']
 		]);
 		expect(members[2].lastActiveAt).toBe('2026-10-29 08:00:00');
+		expect(members[2].lastActivityKind).toBe('session');
 		expect(members[0].lastActiveAt).toBeNull();
+		expect(members[0].lastActivityKind).toBeNull();
+		expect(members.every((member) => member.twoFactor === false)).toBe(true);
+		// Le propriétaire n'a pas de ligne de membre : il l'est depuis la création du site.
+		expect(members[0].joinedAt).toBe('2026-09-01 10:00:00');
+	});
+
+	it('conserve la dernière activité après déconnexion (sans session en cours)', async () => {
+		const { db, dbs } = seed();
+		// Propriétaire déconnecté : aucune session, mais une activité enregistrée sur le compte.
+		db.raw
+			.prepare("UPDATE user SET last_active_at = '2026-12-08T17:35:00.000Z', last_activity_kind = 'logout' WHERE id = 'u-owner'")
+			.run();
+		// Admin déconnecté sans colonne durable renseignée : reprise depuis le journal de sécurité.
+		db.raw
+			.prepare(
+				"INSERT INTO security_events (id, user_id, email, kind, severity, created_at) VALUES ('ev1', 'u-admin', 'admin@exemple.fr', 'login_success', 'info', '2026-12-08T17:34:00.000Z')"
+			)
+			.run();
+		const members = await listSiteMembers(dbs, SITE);
+		expect(members[0]).toMatchObject({
+			userId: 'u-owner',
+			lastActiveAt: '2026-12-08T17:35:00.000Z',
+			lastActivityKind: 'logout'
+		});
+		expect(members[1]).toMatchObject({
+			userId: 'u-admin',
+			lastActiveAt: '2026-12-08T17:34:00.000Z',
+			lastActivityKind: 'login'
+		});
+	});
+
+	it('date le propriétaire du dernier transfert de propriété abouti', async () => {
+		const { db, dbs } = seed();
+		const transfer = db.raw.prepare(
+			"INSERT INTO super_admin_transfers (id, site_id, from_user_id, to_email, status, created_at, expires_at, closed_at) VALUES (?, 's1', 'u-admin', 'owner@exemple.fr', ?, '2026-12-01', '2026-12-08', ?)"
+		);
+		transfer.run('t1', 'done', '2026-12-03 21:00:00');
+		transfer.run('t2', 'cancelled', '2026-12-04 08:00:00');
+		const members = await listSiteMembers(dbs, SITE);
+		expect(members[0].joinedAt).toBe('2026-12-03 21:00:00');
 	});
 
 	it('protège le propriétaire, ses pairs et soi-même', async () => {
@@ -143,59 +183,3 @@ describe('invitations', () => {
 	});
 });
 
-describe('transfert de propriété', () => {
-	const NAMED = { ...SITE, name: 'La Galerie' };
-
-	function seedSite() {
-		const seeded = seed();
-		seeded.db.raw.prepare("INSERT INTO sites (id, user_id, name, slug) VALUES ('s1', 'u-owner', 'La Galerie', 'galerie')").run();
-		const grant = seeded.db.raw.prepare("INSERT INTO assistant_site_grants (site_id, user_id, client_id, granted_at, granted_by) VALUES ('s1', ?, 'claude', '2026-11-20', ?)");
-		grant.run('u-owner', 'u-owner');
-		grant.run('u-admin', 'u-admin');
-		seeded.db.raw.prepare("INSERT INTO mcp_autonomy (user_id, site_id, until, updated_at) VALUES ('u-owner', 's1', NULL, '2026-11-20')").run();
-		return seeded;
-	}
-
-	const ownerOf = (db: ReturnType<typeof seed>['db']) => (db.raw.prepare("SELECT user_id FROM sites WHERE id = 's1'").get() as { user_id: string }).user_id;
-	const grantsOf = (db: ReturnType<typeof seed>['db']) =>
-		(db.raw.prepare("SELECT user_id FROM assistant_site_grants WHERE site_id = 's1' ORDER BY user_id").all() as Array<{ user_id: string }>).map((row) => row.user_id);
-
-	it('cède le site à un administrateur ; l’ancien propriétaire perd tout accès, ses assistants aussi', async () => {
-		const { db } = seedSite();
-		await transferOwnership(db, NAMED, OWNER, 'u-admin', ' La Galerie ');
-		expect(ownerOf(db)).toBe('u-admin');
-		expect(roleOf(db, 'u-admin')).toBeUndefined();
-		expect(roleOf(db, 'u-owner')).toBeUndefined();
-		expect(roleOf(db, 'u-author')).toBe('author');
-		expect(grantsOf(db)).toEqual(['u-admin']);
-		expect(db.raw.prepare("SELECT COUNT(*) AS n FROM mcp_autonomy WHERE user_id = 'u-owner'").get()).toEqual({ n: 0 });
-	});
-
-	it('refuse tout autre que le propriétaire', async () => {
-		const { db } = seedSite();
-		await expect(transferOwnership(db, NAMED, ADMIN, 'u-author', 'La Galerie')).rejects.toThrow('Votre rôle');
-		expect(ownerOf(db)).toBe('u-owner');
-	});
-
-	it('ne cède qu’à un administrateur du site', async () => {
-		const { db } = seedSite();
-		await expect(transferOwnership(db, NAMED, OWNER, 'u-author', 'La Galerie')).rejects.toThrow('administrateur');
-		await expect(transferOwnership(db, NAMED, OWNER, 'u-outside', 'La Galerie')).rejects.toThrow('administrateur');
-		expect(ownerOf(db)).toBe('u-owner');
-	});
-
-	it('exige le nom du site retapé', async () => {
-		const { db } = seedSite();
-		await expect(transferOwnership(db, NAMED, OWNER, 'u-admin', 'galerie')).rejects.toThrow('nom du site');
-		expect(ownerOf(db)).toBe('u-owner');
-	});
-
-	it('ne touche à rien si le site a changé de mains entre-temps', async () => {
-		const { db } = seedSite();
-		db.raw.prepare("UPDATE sites SET user_id = 'u-other' WHERE id = 's1'").run();
-		await expect(transferOwnership(db, NAMED, OWNER, 'u-admin', 'La Galerie')).rejects.toThrow();
-		expect(ownerOf(db)).toBe('u-other');
-		expect(roleOf(db, 'u-admin')).toBe('admin');
-		expect(grantsOf(db)).toEqual(['u-admin', 'u-owner']);
-	});
-});

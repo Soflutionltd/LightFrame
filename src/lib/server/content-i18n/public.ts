@@ -10,7 +10,7 @@ import type { D1Like } from '#lib/db/d1-adapter.js';
 import { isLocalizablePath } from '#lib/content-i18n/lang.js';
 import { translateRich } from '#lib/content-i18n/rich.js';
 import { translateBlocks, translateField, translateMenu, type TranslationLookup } from '#lib/content-i18n/strings.js';
-import type { MenuItem } from '#lib/supabase/menus.js';
+import type { MenuItem } from '#lib/types/content.js';
 import type { Block, Page, Site } from '#lib/types/index.js';
 import type { PublicPost, PublicPostDetail } from '#lib/utils/blog.js';
 import { BLOG_PATH } from '#lib/utils/blog.js';
@@ -194,20 +194,27 @@ export async function localizeSite(db: D1Like, site: Site, lang: string): Promis
 }
 
 /** Menus d'en-tête et de pied de page dans la langue servie, liens compris. */
-export async function localizeMenus(db: D1Like, siteId: string, menus: { primary: MenuItem[]; footer: MenuItem[] }, lang: string, linker: Linker) {
+export async function localizeMenus(
+	db: D1Like,
+	siteId: string,
+	menus: { primary: MenuItem[]; footer: MenuItem[]; legal?: MenuItem[] },
+	lang: string,
+	linker: Linker
+) {
 	const { results } = await db
-		.prepare("SELECT id, slug FROM menus WHERE site_id = ?1 AND slug IN ('primary', 'footer')")
+		.prepare("SELECT id, slug FROM menus WHERE site_id = ?1 AND slug IN ('primary', 'footer', 'legal')")
 		.bind(siteId)
-		.all<{ id: string; slug: 'primary' | 'footer' }>();
+		.all<{ id: string; slug: 'primary' | 'footer' | 'legal' }>();
 	const ids = new Map((results ?? []).map((row) => [row.slug, row.id]));
 	const found = await readManyTranslations(db, siteId, 'menu', [...ids.values()], lang);
 	const relink = (items: MenuItem[]): MenuItem[] =>
 		items.map((item) => ({ ...item, url: linker.href(item.url), children: item.children ? relink(item.children) : item.children }));
-	const one = (slug: 'primary' | 'footer') => {
+	const one = (slug: 'primary' | 'footer' | 'legal') => {
+		const items = menus[slug] ?? [];
 		const id = ids.get(slug);
-		return relink(id ? translateMenu(menus[slug], lookupOf(found.get(id))) : menus[slug]);
+		return relink(id ? translateMenu(items, lookupOf(found.get(id))) : items);
 	};
-	return { primary: one('primary'), footer: one('footer') };
+	return { primary: one('primary'), footer: one('footer'), legal: one('legal') };
 }
 
 /** Articles d'une liste dans la langue servie : titre, résumé, adresse. */

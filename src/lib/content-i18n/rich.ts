@@ -74,7 +74,7 @@ function decode(translated: string, source: Encoded): RichNode[] | null {
 	return breaks(translated) === breaks(source.text) ? nodes : null;
 }
 
-type Visit = (key: string, text: string, write: (value: string) => boolean) => void;
+type Visit = (key: string, text: string, format: Segment['format'], write: (value: string) => boolean) => void;
 
 function visit(nodes: RichNode[], path: string, each: Visit) {
 	nodes.forEach((node, index) => {
@@ -83,7 +83,7 @@ function visit(nodes: RichNode[], path: string, each: Visit) {
 			for (const name of ['alt', 'title'] as const) {
 				const value = node.attrs?.[name];
 				if (isTranslatable(value)) {
-					each(`d:${at}@${name}`, value, (next) => {
+					each(`d:${at}@${name}`, value, 'plain', (next) => {
 						node.attrs = { ...node.attrs, [name]: next };
 						return true;
 					});
@@ -92,7 +92,7 @@ function visit(nodes: RichNode[], path: string, each: Visit) {
 		} else if (TEXT_HOLDERS.has(node.type) && node.content) {
 			const encoded = encode(node.content);
 			if (isTranslatable(encoded.text.replace(/<[^>]+>/g, ''))) {
-				each(`d:${at}`, encoded.text, (next) => {
+				each(`d:${at}`, encoded.text, 'marked', (next) => {
 					const rebuilt = decode(next, encoded);
 					if (!rebuilt) return false;
 					node.content = rebuilt;
@@ -105,18 +105,21 @@ function visit(nodes: RichNode[], path: string, each: Visit) {
 	});
 }
 
-/** Textes traduisibles du corps d'un article. */
-export function richSegments(doc: RichDoc): Segment[] {
+/**
+ * Textes traduisibles d'un document mis en forme : corps d'un article, ou paragraphe d'une page
+ * (`prefix` place alors ses clés sous celle du bloc).
+ */
+export function richSegments(doc: RichDoc, prefix = ''): Segment[] {
 	const found: Segment[] = [];
-	visit(structuredClone(doc.content), '', (key, text) => found.push({ key, text, format: key.includes('@') ? 'plain' : 'marked', strict: true }));
+	visit(structuredClone(doc.content), '', (key, text, format) => found.push({ key: prefix + key, text, format, strict: true }));
 	return found;
 }
 
-/** Corps de l'article dans la langue demandée ; un paragraphe sans traduction valide garde son texte d'origine. */
-export function translateRich(doc: RichDoc, lookup: TranslationLookup): RichDoc {
+/** Document dans la langue demandée ; un paragraphe sans traduction valide garde son texte d'origine. */
+export function translateRich(doc: RichDoc, lookup: TranslationLookup, prefix = ''): RichDoc {
 	const copy = structuredClone(doc);
-	visit(copy.content, '', (key, text, write) => {
-		const value = pick({ key, text, strict: true }, lookup);
+	visit(copy.content, '', (key, text, _format, write) => {
+		const value = pick({ key: prefix + key, text, strict: true }, lookup);
 		if (value !== undefined) write(value);
 	});
 	return copy;

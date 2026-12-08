@@ -8,7 +8,7 @@
 	import RichTextEditor from '#lib/components/app/RichTextEditor.svelte';
 	import { ArrowLeft, Check, Loader2, TriangleAlert } from '#lib/components/icons.js';
 	import { plainToRichDoc, richDocToPlain, type RichDoc } from '#lib/utils/rich-text.js';
-	import { getPost, updatePost, isSupabaseConfigured, type Post } from '#lib/supabase/index.js';
+	import type { Post } from '#lib/types/content.js';
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/i18n.js';
@@ -254,68 +254,37 @@
 				return;
 			}
 
-			if (!isSupabaseConfigured) {
-				const list = readDemoList(sid);
-				let row = list.find((p) => p.id === pid);
-				if (!row) {
-					const now = new Date().toISOString();
-					row = {
-						id: pid,
-						site_id: sid,
-						title: m.common_untitled(),
-						slug: `untitled-${Date.now()}`,
-						content: '',
-						excerpt: '',
-						featured_image: '',
-						category: '',
-						tags: [],
-						status: 'draft',
-						created_at: now,
-						updated_at: now
-					};
-					upsertDemoPost(sid, row);
-				}
-				title = row.title;
-				slug = row.slug;
-				contentDoc = row.content_doc ?? plainToRichDoc(row.content ?? '');
-				category = row.category ?? '';
-				tagsInput = tagsToInput(row.tags ?? []);
-				featuredImage = row.featured_image ?? '';
-				status = row.status;
-				publishedAtInput = toLocalInput(row.published_at);
-				dateTouched = false;
-				slugManual =
-					!isPlaceholderSlug(row.slug) && row.slug !== slugify(row.title);
-				await tick();
-				loadReady = true;
-				return;
+			const list = readDemoList(sid);
+			let row = list.find((p) => p.id === pid);
+			if (!row) {
+				const now = new Date().toISOString();
+				row = {
+					id: pid,
+					site_id: sid,
+					title: m.common_untitled(),
+					slug: `untitled-${Date.now()}`,
+					content: '',
+					excerpt: '',
+					featured_image: '',
+					category: '',
+					tags: [],
+					status: 'draft',
+					created_at: now,
+					updated_at: now
+				};
+				upsertDemoPost(sid, row);
 			}
-
-			const row = await getPost(pid);
-			if (row) {
-				title = row.title;
-				slug = row.slug;
-				contentDoc = row.content_doc ?? plainToRichDoc(row.content ?? '');
-				category = row.category ?? '';
-				tagsInput = tagsToInput(row.tags ?? []);
-				featuredImage = row.featured_image ?? '';
-				status = row.status;
-				publishedAtInput = toLocalInput(row.published_at);
-				dateTouched = false;
-				slugManual =
-					!isPlaceholderSlug(row.slug) && row.slug !== slugify(row.title);
-			} else {
-				title = '';
-				slug = '';
-				contentDoc = { type: 'doc', content: [] };
-				category = '';
-				tagsInput = '';
-				featuredImage = '';
-				status = 'draft';
-				publishedAtInput = '';
-				dateTouched = false;
-				slugManual = false;
-			}
+			title = row.title;
+			slug = row.slug;
+			contentDoc = row.content_doc ?? plainToRichDoc(row.content ?? '');
+			category = row.category ?? '';
+			tagsInput = tagsToInput(row.tags ?? []);
+			featuredImage = row.featured_image ?? '';
+			status = row.status;
+			publishedAtInput = toLocalInput(row.published_at);
+			dateTouched = false;
+			slugManual =
+				!isPlaceholderSlug(row.slug) && row.slug !== slugify(row.title);
 			await tick();
 			loadReady = true;
 		})();
@@ -352,43 +321,29 @@
 				return;
 			}
 
-			if (!isSupabaseConfigured) {
-				const list = readDemoList(sid);
-				const existing = list.find((p) => p.id === pid);
-				const now = new Date().toISOString();
-				const merged: Post = {
-					id: pid,
-					site_id: sid,
-					title: payload.title ?? existing?.title ?? m.common_untitled(),
-					slug: payload.slug ?? existing?.slug ?? 'untitled',
-					content: payload.content ?? existing?.content ?? '',
-					content_doc: payload.content_doc ?? existing?.content_doc ?? null,
-					excerpt: payload.excerpt ?? existing?.excerpt ?? '',
-					featured_image: payload.featured_image ?? '',
-					category: payload.category ?? '',
-					tags: payload.tags ?? [],
-					status: payload.status ?? 'draft',
-					published_at:
-						payload.status === 'published'
-							? existing?.published_at ?? now
-							: existing?.published_at,
-					created_at: existing?.created_at ?? now,
-					updated_at: now
-				};
-				upsertDemoPost(sid, merged);
-				return;
-			}
-
-			void updatePost(pid, {
-				title: payload.title,
-				slug: payload.slug,
-				content: payload.content,
-				content_doc: payload.content_doc,
-				category: payload.category,
-				tags: payload.tags,
-				featured_image: payload.featured_image,
-				status: payload.status
-			});
+			const list = readDemoList(sid);
+			const existing = list.find((p) => p.id === pid);
+			const now = new Date().toISOString();
+			const merged: Post = {
+				id: pid,
+				site_id: sid,
+				title: payload.title ?? existing?.title ?? m.common_untitled(),
+				slug: payload.slug ?? existing?.slug ?? 'untitled',
+				content: payload.content ?? existing?.content ?? '',
+				content_doc: payload.content_doc ?? existing?.content_doc ?? null,
+				excerpt: payload.excerpt ?? existing?.excerpt ?? '',
+				featured_image: payload.featured_image ?? '',
+				category: payload.category ?? '',
+				tags: payload.tags ?? [],
+				status: payload.status ?? 'draft',
+				published_at:
+					payload.status === 'published'
+						? existing?.published_at ?? now
+						: existing?.published_at,
+				created_at: existing?.created_at ?? now,
+				updated_at: now
+			};
+			upsertDemoPost(sid, merged);
 		}, 2000);
 
 		return () => {
@@ -441,31 +396,26 @@
 			return;
 		}
 
-		if (!isSupabaseConfigured) {
-			const list = readDemoList(sid);
-			const existing = list.find((p) => p.id === pid);
-			const now = new Date().toISOString();
-			const merged: Post = {
-				id: pid,
-				site_id: sid,
-				title: payload.title ?? existing?.title ?? m.common_untitled(),
-				slug: payload.slug ?? existing?.slug ?? 'untitled',
-				content: payload.content ?? existing?.content ?? '',
-				content_doc: payload.content_doc ?? existing?.content_doc ?? null,
-				excerpt: existing?.excerpt ?? '',
-				featured_image: payload.featured_image ?? '',
-				category: payload.category ?? '',
-				tags: payload.tags ?? [],
-				status: 'published',
-				published_at: now,
-				created_at: existing?.created_at ?? now,
-				updated_at: now
-			};
-			upsertDemoPost(sid, merged);
-			return;
-		}
-
-		await updatePost(pid, payload);
+		const list = readDemoList(sid);
+		const existing = list.find((p) => p.id === pid);
+		const now = new Date().toISOString();
+		const merged: Post = {
+			id: pid,
+			site_id: sid,
+			title: payload.title ?? existing?.title ?? m.common_untitled(),
+			slug: payload.slug ?? existing?.slug ?? 'untitled',
+			content: payload.content ?? existing?.content ?? '',
+			content_doc: payload.content_doc ?? existing?.content_doc ?? null,
+			excerpt: existing?.excerpt ?? '',
+			featured_image: payload.featured_image ?? '',
+			category: payload.category ?? '',
+			tags: payload.tags ?? [],
+			status: 'published',
+			published_at: now,
+			created_at: existing?.created_at ?? now,
+			updated_at: now
+		};
+		upsertDemoPost(sid, merged);
 	}
 
 	function onSlugInput() {

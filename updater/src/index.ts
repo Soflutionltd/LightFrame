@@ -7,7 +7,7 @@
  *   POST /update           { site, version } → lance le déploiement de ce site
  *   GET  /catalog          bibliothèque des extensions (voir catalog.ts)
  *   GET  /runs?site=<slug> dernières mises à jour de ce site
- *   GET  /domains/capabilities, POST /domains/<action>  domaines des sites (voir domains.ts)
+ *   GET  /domains/capabilities, POST /domains/<action>  domaines des sites et DNS d’envoi des e-mails (voir domains.ts)
  *
  * Il ne déploie rien lui-même : il déclenche le workflow « fleet » de GitHub
  * Actions, qui construit, déploie, vérifie et remet en arrière si besoin.
@@ -20,11 +20,13 @@ import {
   connect,
   disconnect,
   importRecords,
+  mailRecords,
   probe,
   refresh,
   switchToSite,
   type DomainEnv,
-  type FleetDomains
+  type FleetEntry,
+  type FleetLookup
 } from './domains';
 
 interface Env extends DomainEnv {
@@ -72,9 +74,9 @@ const CACHE_MS = 5 * 60 * 1000;
 
 let latestCache: { value: LatestRelease; at: number } | null = null;
 /** Sites de la flotte et domaines déjà sur le compte qui leur sont attribués. */
-let fleetCache: { value: Map<string, string[]>; at: number } | null = null;
+let fleetCache: { value: Map<string, FleetEntry>; at: number } | null = null;
 
-const DOMAIN_ACTIONS = { connect, refresh, import: importRecords, switch: switchToSite, disconnect, probe } as const;
+const DOMAIN_ACTIONS = { connect, refresh, import: importRecords, switch: switchToSite, disconnect, probe, mailrecords: mailRecords } as const;
 
 async function github(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}${path}`, {
@@ -175,20 +177,21 @@ async function latestRelease(env: Env): Promise<LatestRelease> {
   return value;
 }
 
-async function fleetSites(env: Env): Promise<Map<string, string[]>> {
+async function fleetSites(env: Env): Promise<Map<string, FleetEntry>> {
   if (fleetCache && Date.now() - fleetCache.at < CACHE_MS) return fleetCache.value;
 
   const res = await github(env, '/contents/instances/fleet.json?ref=main', {
     headers: { accept: 'application/vnd.github.raw+json' }
   });
-  const fleet = (await res.json()) as { sites: Array<{ slug: string; domains?: string[] }> };
-  const value = new Map(fleet.sites.map((site) => [site.slug, site.domains ?? []]));
+  const fleet = (await res.json()) as { sites: Array<{ slug: string; domains?: string[]; split?: boolean }> };
+  const value = new Map(fleet.sites.map((site) => [site.slug, { domains: site.domains ?? [], split: site.split === true }]));
   fleetCache = { value, at: Date.now() };
   return value;
 }
 
 async function requireFleetSite(env: Env, site: unknown): Promise<string> {
-  if (typeof site !== 'string' || !SLUG_RE.test(site)) throw new HttpError(400, 'Site invalide.');
+  // `-web` et `-pages` désignent les Workers d'un site découpé, jamais un site (voir new-site.mjs).
+  if (typeof site !== 'string' || !SLUG_RE.test(site) || /-(?:web|pages)$/.test(site)) throw new HttpError(400, 'Site invalide.');
   if (!(await fleetSites(env)).has(site)) throw new HttpError(404, `Site inconnu de la flotte : ${site}.`);
   return site;
 }
@@ -196,8 +199,12 @@ async function requireFleetSite(env: Env, site: unknown): Promise<string> {
 async function domainRequest(env: Env, action: keyof typeof DOMAIN_ACTIONS, request: Request): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const site = await requireFleetSite(env, body.site);
-  const fleetDomains: FleetDomains = async (slug) => (await fleetSites(env)).get(slug) ?? [];
-  return Response.json(await DOMAIN_ACTIONS[action](env, site, body, fleetDomains));
+  const fleet: FleetLookup = async (slug) => {
+    const entry = (await fleetSites(env)).get(slug);
+    if (!entry) throw new HttpError(404, `Site inconnu de la flotte : ${slug}.`);
+    return entry;
+  };
+  return Response.json(await DOMAIN_ACTIONS[action](env, site, body, fleet));
 }
 
 /** Le titre des exécutions ciblées reprend les sites demandés (voir run-name de fleet.yml). */

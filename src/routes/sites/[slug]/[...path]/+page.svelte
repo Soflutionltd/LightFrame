@@ -2,11 +2,15 @@
   LIGHTFRAME — Published site renderer (public)
 -->
 <script lang="ts">
-	import { components } from '#lib/utils/widgets.js';
+	import { resolveWidgetComponent } from '#lib/utils/widget-registry.js';
+	import { buildWidgetComponentsSync } from '#lib/utils/widget-registry-ssr.js';
+	import { parseExtensions } from '#lib/extensions/index.js';
+	import { extensionWidgetContextProps } from '#lib/extensions/widgets.js';
 	import Section from '#lib/components/widgets/Section.svelte';
 	import Container from '#lib/components/widgets/Container.svelte';
 	import Grid from '#lib/components/widgets/Grid.svelte';
-	import ArtworkGrid from '#lib/components/widgets/ArtworkGrid.svelte';
+	import CollectionGrid from '#lib/components/widgets/CollectionGrid.svelte';
+	import { normalizeCollectionSlug } from '#lib/utils/collections.js';
 	import { PenSquare } from '#lib/components/icons.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Block } from '#lib/types/index.js';
@@ -29,9 +33,11 @@
 		data.page.seo?.image ?? data.site.seo_defaults?.image ?? ''
 	);
 
+	let siteExtensions = $derived(parseExtensions(data.site.extensions ?? []));
+	let widgetComponents = $derived(buildWidgetComponentsSync(siteExtensions));
+
 	function resolveWidget(name: string) {
-		const key = Object.keys(components).find((k) => k.toLowerCase() === name.toLowerCase());
-		return key ? components[key] : null;
+		return resolveWidgetComponent(name, widgetComponents) ?? null;
 	}
 
 	/** Per-site theme: turn global_styles into CSS variables consumed by widgets. */
@@ -95,8 +101,12 @@
 							{@render renderBlocks(block.children ?? [])}
 						{/snippet}
 					</Grid>
-				{:else if Cmp === ArtworkGrid}
-					<ArtworkGrid {...block.props} styles={block.styles} artworks={data.artworks} />
+				{:else if extensionWidgetContextProps(block.component, { artworks: data.artworks })}
+					{@const extProps = extensionWidgetContextProps(block.component, { artworks: data.artworks })}
+					<Cmp {...block.props} styles={block.styles} {...extProps} />
+				{:else if Cmp === CollectionGrid}
+					{@const colSlug = normalizeCollectionSlug(block.props?.collectionSlug)}
+					<CollectionGrid {...block.props} styles={block.styles} collectionData={colSlug ? (data.collections?.[colSlug] ?? null) : null} />
 				{:else}
 					<Cmp {...block.props} styles={block.styles} />
 				{/if}

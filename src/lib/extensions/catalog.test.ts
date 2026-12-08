@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCatalog } from './catalog';
+import { builtInCatalog, mergeCatalogWithBuiltIns, parseCatalog } from './catalog';
 import { locales } from '#lib/i18n.js';
 import { CATALOG, CATALOG_LOCALES } from '../../../updater/src/catalog';
 
@@ -38,5 +38,20 @@ describe('bibliothèque des extensions', () => {
 		expect(() => parseCatalog({ extensions: [{ ...entry, featured: 'oui' }] }, 'fr')).toThrow();
 		expect(() => parseCatalog({ extensions: [{ ...entry, name: { fr: 'Galerie' } }] }, 'de')).toThrow();
 		expect(() => parseCatalog({ extensions: [entry, entry] }, 'fr')).toThrow();
+	});
+
+	it('construit un catalogue local pour les instances auto-hébergées et le fusionne sans doublon', () => {
+		const local = builtInCatalog([
+			{ id: 'gallery', name: 'Galerie d’art', description: 'Œuvres.' },
+			{ id: 'appstats', name: 'Statistiques d’application', description: 'Usage mobile.' }
+		]);
+		expect(local).toHaveLength(2);
+		expect(local[0]).toMatchObject({ id: 'gallery', author: 'Lightframe', featured: true, recommended: true });
+
+		const remote = parseCatalog({ extensions: [entry] }, 'fr');
+		const merged = mergeCatalogWithBuiltIns(remote, local);
+		expect(merged.map((item) => item.id)).toEqual(['gallery', 'appstats']);
+		// L'entrée distante prime quand l'identifiant est déjà présent.
+		expect(merged[0].recommended).toBe(false);
 	});
 });

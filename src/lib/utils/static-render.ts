@@ -9,13 +9,14 @@
  * HTML, mêmes comportements (`initSite`), donc ce que l'on édite est ce que voit le visiteur.
  */
 import type { Block } from '#lib/types/index.js';
+import { EXTENSION_STATIC_SAFE_COMPONENTS } from '#lib/extensions/widgets.js';
 
 /**
  * Blocs dont le rendu serveur suffit : aucun état, et des comportements pris en charge par
  * `site-runtime`. Un bloc absent de cette liste (bloc d'extension, bloc inconnu) garde la page
  * hydratée.
  */
-export const STATIC_SAFE_COMPONENTS: ReadonlySet<string> = new Set([
+const CORE_STATIC_SAFE_COMPONENTS = [
 	'Hero',
 	'Text',
 	'Heading',
@@ -30,19 +31,20 @@ export const STATIC_SAFE_COMPONENTS: ReadonlySet<string> = new Set([
 	'CollectionGrid',
 	'Grid',
 	'Gallery',
-	'ArtworkGrid',
 	'HeroPremium',
-	'CatalogueArtist',
-	'CatalogueArtwork',
 	'Marquee',
 	'PressWall',
 	'Figures',
 	'SplitFeature',
-	'ArtistIndex',
-	'ExhibitionTimeline',
 	'SiteSearch',
 	// Formulaire : envoi natif du navigateur, contrôle anti-robot posé par le script du site.
 	'InquiryForm'
+] as const;
+
+/** Core widgets plus extension blocks declared via the extension widget registry. */
+export const STATIC_SAFE_COMPONENTS: ReadonlySet<string> = new Set([
+	...CORE_STATIC_SAFE_COMPONENTS,
+	...EXTENSION_STATIC_SAFE_COMPONENTS
 ]);
 
 /** Vrai si tous les blocs, enfants compris, se passent d'hydratation. */

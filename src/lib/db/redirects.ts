@@ -32,7 +32,7 @@ export interface NotFoundPath {
 }
 
 /** Préfixes qui ne sont jamais des pages du site (administration, API, fichiers). */
-const RESERVED_PREFIXES = ['/app', '/admin', '/api', '/_app', '/r2', '/lf-preview', '/lf-product', '/setup', '/updates'];
+const RESERVED_PREFIXES = ['/app', '/admin', '/api', '/_app', '/r2', '/lf-preview', '/lf-product', '/lf-speed', '/setup', '/updates'];
 const RESERVED_PATHS = ['/', '/sitemap.xml', '/robots.txt'];
 const NOT_FOUND_CAP = 1000;
 const NOT_FOUND_RETENTION_DAYS = 90;
@@ -181,8 +181,46 @@ export async function listRedirects(db: D1Like, siteId: string): Promise<Redirec
 	return results ?? [];
 }
 
-export async function deleteRedirect(db: D1Like, siteId: string, id: string): Promise<void> {
+export async function getRedirect(db: D1Like, siteId: string, id: string): Promise<Redirect | null> {
+	return db.prepare('SELECT * FROM redirects WHERE site_id = ? AND id = ?').bind(siteId, id).first<Redirect>();
+}
+
+/** Supprime une redirection et la rend, pour pouvoir l'annuler ; `null` si elle n'existait plus. */
+export async function deleteRedirect(db: D1Like, siteId: string, id: string): Promise<Redirect | null> {
+	const existing = await getRedirect(db, siteId, id);
+	if (!existing) return null;
 	await db.prepare('DELETE FROM redirects WHERE site_id = ? AND id = ?').bind(siteId, id).run();
+	return existing;
+}
+
+/**
+ * Annulation d'une suppression : la redirection revient telle quelle (visites et date comprises),
+ * sauf si une autre occupe déjà son ancienne adresse entre-temps.
+ */
+export async function restoreRedirect(
+	db: D1Like,
+	siteId: string,
+	redirect: Pick<Redirect, 'id' | 'from_path' | 'to_path' | 'status_code' | 'source' | 'hits' | 'last_hit_at' | 'created_at'>
+): Promise<boolean> {
+	const { from, to } = validateRedirect(redirect.from_path, redirect.to_path);
+	const inserted = await db
+		.prepare(
+			`INSERT OR IGNORE INTO redirects (id, site_id, from_path, to_path, status_code, source, hits, last_hit_at, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+		)
+		.bind(
+			redirect.id,
+			siteId,
+			from,
+			to,
+			redirect.status_code === 302 ? 302 : 301,
+			redirect.source === 'auto' ? 'auto' : 'manual',
+			Math.max(0, Math.trunc(redirect.hits) || 0),
+			redirect.last_hit_at,
+			redirect.created_at
+		)
+		.first<{ id: string }>();
+	return inserted !== null;
 }
 
 /** Les robots qui sondent des failles PHP et les fichiers statiques ne méritent pas d'être listés. */

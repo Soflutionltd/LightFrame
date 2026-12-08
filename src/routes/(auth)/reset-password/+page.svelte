@@ -9,7 +9,9 @@
   import type { Attachment } from 'svelte/attachments';
   import { Mail, Lock, Loader2, Eye, EyeOff } from '#lib/components/icons.js';
   import { loadTurnstile } from '#lib/utils/turnstile-client.js';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import { m } from '#lib/paraglide/messages.js';
+  import { MAX_PASSWORD, MIN_PASSWORD } from '#lib/utils/password-limits.js';
   import type { ActionData, PageData, SubmitFunction } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -19,6 +21,8 @@
 
   let submitting = $state(false);
   let showPassword = $state(false);
+  let password = $state('');
+  let confirm = $state('');
   let turnstileFailed = $state(false);
   let widgetId: string | undefined;
 
@@ -99,8 +103,10 @@
           type={showPassword ? 'text' : 'password'}
           autocomplete="new-password"
           class="input"
-          minlength="8"
-          maxlength="128"
+          minlength={MIN_PASSWORD}
+          maxlength={MAX_PASSWORD}
+          aria-describedby="reset-rules"
+          bind:value={password}
           required
           disabled={submitting}
         />
@@ -108,6 +114,8 @@
           type="button"
           class="toggle-pw"
           onclick={() => (showPassword = !showPassword)}
+          aria-controls="reset-password reset-confirm"
+          aria-pressed={showPassword}
           aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
         >
           {#if showPassword}<EyeOff size={18} />{:else}<Eye size={18} />{/if}
@@ -125,13 +133,17 @@
           type={showPassword ? 'text' : 'password'}
           autocomplete="new-password"
           class="input"
-          minlength="8"
-          maxlength="128"
+          minlength={MIN_PASSWORD}
+          maxlength={MAX_PASSWORD}
+          aria-describedby="reset-rules"
+          bind:value={confirm}
           required
           disabled={submitting}
         />
       </div>
     </div>
+
+    <PasswordRules id="reset-rules" {password} {confirm} />
 
     <button type="submit" class="btn-primary" disabled={submitting}>
       {#if submitting}

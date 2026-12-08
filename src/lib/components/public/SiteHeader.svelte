@@ -8,13 +8,13 @@
 <script lang="ts">
 	import { renderableHref } from '#lib/utils/safe-href.js';
 	import { page } from '$app/state';
-	import type { MenuItem } from '#lib/supabase/menus.js';
+	import type { MenuItem } from '#lib/types/content.js';
 	import LanguageSwitcher from './LanguageSwitcher.svelte';
 	import { localHref, publicText, siteLocale } from '#lib/content-i18n/public-text.js';
 
 	const locale = siteLocale();
 
-	let { siteName, items }: { siteName: string; items: MenuItem[] } = $props();
+	let { siteName, items, logo = '' }: { siteName: string; items: MenuItem[]; logo?: string } = $props();
 
 	let pathname = $derived(page.url.pathname);
 
@@ -31,7 +31,13 @@
 
 <header class="lf-header" data-lf-header>
 	<div class="lf-header-inner">
-		<a href={localHref(locale(), '/')} class="lf-wordmark">{siteName}</a>
+		<a href={localHref(locale(), '/')} class="lf-wordmark" class:has-logo={Boolean(logo)}>
+			{#if logo}
+				<img src={logo} alt={siteName} class="lf-logo" draggable="false" />
+			{:else}
+				{siteName}
+			{/if}
+		</a>
 
 		<nav class="lf-nav" aria-label={publicText(locale().lang, 'mainNav')}>
 			<ul>
@@ -155,6 +161,20 @@
 
 	.lf-wordmark:hover {
 		color: var(--site-accent, #ff5a1f);
+	}
+
+	.lf-wordmark.has-logo {
+		display: inline-flex;
+		align-items: center;
+		overflow: visible;
+	}
+
+	.lf-logo {
+		display: block;
+		height: var(--lf-header-logo-height, 40px);
+		width: auto;
+		max-width: 60vw;
+		user-select: none;
 	}
 
 	.lf-nav {

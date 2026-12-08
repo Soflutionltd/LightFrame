@@ -4,10 +4,13 @@
 <script lang="ts">
   import { refreshAll } from '$app/navigation';
   import type { ApiKeyRecord } from '#lib/server/api-keys.js';
+  import { APP_EVENTS_SCOPE } from '#lib/types/appstats.js';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/i18n.js';
 
   const SLOT = '\u0000';
+  /** Clé complète (API v1, assistants) ou clé d'envoi des statistiques d'application, à embarquer dans une application. */
+  type KeyKind = 'full' | 'app';
 
   let { data } = $props();
 
@@ -16,6 +19,7 @@
   let keys = $state<ApiKeyRecord[]>([]);
   let keyName = $state(m.keys_default_name());
   let keySiteId = $state('');
+  let keyKind = $state<KeyKind>('full');
   let creating = $state(false);
   let freshSecret = $state<string | null>(null);
   let errorMsg = $state('');
@@ -26,9 +30,14 @@
 
   async function createKey() {
     if (!data.writable || creating) return;
-    creating = true;
     errorMsg = '';
     freshSecret = null;
+    // Une clé d'envoi désigne toujours un site : c'est lui qui reçoit les événements.
+    if (keyKind === 'app' && !keySiteId) {
+      errorMsg = m.keys_app_needs_site();
+      return;
+    }
+    creating = true;
     try {
       const res = await fetch('/api/settings/api-keys', {
         method: 'POST',
@@ -36,7 +45,7 @@
         body: JSON.stringify({
           name: keyName.trim() || m.keys_fallback_name(),
           siteId: keySiteId || null,
-          scopes: ['*']
+          scopes: keyKind === 'app' ? [APP_EVENTS_SCOPE] : ['*']
         })
       });
       if (!res.ok) throw new Error(m.keys_create_failed());
@@ -90,9 +99,16 @@
           <input class="input" type="text" bind:value={keyName} />
         </label>
         <label class="field grow">
-          <span class="label">{m.keys_site()}</span>
+          <span class="label">{m.keys_kind()}</span>
+          <select class="input" bind:value={keyKind} aria-describedby={keyKind === 'app' ? 'key-kind-hint' : undefined}>
+            <option value="full">{m.keys_kind_full()}</option>
+            <option value="app">{m.keys_kind_app()}</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span class="label">{keyKind === 'app' ? m.keys_site_required() : m.keys_site()}</span>
           <select class="input" bind:value={keySiteId}>
-            <option value="">{m.nav_all_sites()}</option>
+            <option value="">{keyKind === 'app' ? m.keys_site_choose() : m.nav_all_sites()}</option>
             {#each data.sites as site (site.id)}
               <option value={site.id}>{site.name}</option>
             {/each}
@@ -103,6 +119,10 @@
         </button>
       </div>
 
+      {#if keyKind === 'app'}
+        <p id="key-kind-hint" class="kind-hint">{m.keys_kind_app_hint()}</p>
+      {/if}
+
       {#if freshSecret}
         <div class="secret-box" role="status">
           <p class="secret-label">{m.keys_copy_now()}</p>
@@ -111,7 +131,7 @@
       {/if}
 
       {#if errorMsg}
-        <p class="warn">{errorMsg}</p>
+        <p class="warn" role="alert">{errorMsg}</p>
       {/if}
 
       <ul class="key-list">
@@ -120,7 +140,9 @@
             <div>
               <strong>{k.name}</strong>
               <span class="meta">{k.key_prefix}…</span>
-              <span class="meta">{m.keys_scopes({ scopes: k.scopes.join(', ') })}</span>
+              <span class="meta">
+                {m.keys_scopes({ scopes: k.scopes.length === 1 && k.scopes[0] === APP_EVENTS_SCOPE ? m.keys_kind_app() : k.scopes.join(', ') })}
+              </span>
               <span class="meta">{m.keys_created({ date: formatDate(k.created_at) })}</span>
               <span class="meta">{m.keys_last_used({ date: formatDate(k.last_used_at) })}</span>
               {#if k.revoked_at}
@@ -219,6 +241,14 @@
     gap: 12px;
     align-items: flex-end;
     margin-bottom: 20px;
+  }
+
+  .kind-hint {
+    margin: -8px 0 20px;
+    max-width: 60ch;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--color-text-secondary);
   }
 
   .btn-primary {

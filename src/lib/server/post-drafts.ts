@@ -6,7 +6,7 @@
  * écriture partie d'une révision périmée est refusée (409), personne n'écrase l'autre.
  */
 import { createD1DatabaseAdapter, type D1Like } from '#lib/db/d1-adapter.js';
-import type { Post } from '#lib/supabase/posts.js';
+import type { Post } from '#lib/types/content.js';
 import { draftDiffers, pickDraft, withDraft, type PostDraft } from '#lib/utils/post-draft.js';
 
 /** Versions gardées par article ; les plus anciennes partent. */

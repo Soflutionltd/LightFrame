@@ -4,6 +4,7 @@
  * Les codes posés par nos propres règles serveur portent déjà un message traduit.
  */
 import { m } from '#lib/paraglide/messages.js';
+import { MAX_PASSWORD, MIN_PASSWORD, WEAK_PASSWORD_CODE } from '#lib/utils/password-limits.js';
 
 export interface AuthErrorLike {
 	code?: string;
@@ -11,7 +12,12 @@ export interface AuthErrorLike {
 	status?: number;
 }
 
-const SERVER_TRANSLATED_CODES = new Set(['LOGIN_LOCKED', 'REGISTRATION_CLOSED']);
+const SERVER_TRANSLATED_CODES = new Set([
+	'LOGIN_LOCKED',
+	'REGISTRATION_CLOSED',
+	'EMAIL_NOT_CONFIGURED',
+	'EMAIL_SEND_FAILED'
+]);
 
 export function authErrorText(error: AuthErrorLike | null | undefined): string {
 	const code = error?.code;
@@ -27,8 +33,10 @@ export function authErrorText(error: AuthErrorLike | null | undefined): string {
 		case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
 			return m.auth_err_account_exists();
 		case 'PASSWORD_TOO_SHORT':
+		case WEAK_PASSWORD_CODE:
+			return m.auth_err_password_rules({ min: MIN_PASSWORD });
 		case 'PASSWORD_TOO_LONG':
-			return m.auth_err_password_length({ min: 8, max: 128 });
+			return m.auth_err_password_length({ min: MIN_PASSWORD, max: MAX_PASSWORD });
 		case 'INVALID_CODE':
 		case 'INVALID_BACKUP_CODE':
 			return m.auth_err_code_invalid();

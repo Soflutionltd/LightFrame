@@ -1,0 +1,60 @@
+{
+	"version": "1.9.0",
+	"date": "2026-12-08",
+	"items": [
+		{
+			"title": {
+				"fr": "Connexion IA rapide et détection locale automatique",
+				"en": "Fast AI setup and automatic local server detection",
+				"de": "Schnelle KI-Verbindung und automatische lokale Erkennung",
+				"it": "Connessione IA rapida e rilevamento locale automatico",
+				"es": "Conexión de IA rápida y detección local automática",
+				"pt": "Ligação de IA rápida e deteção local automática"
+			},
+			"text": {
+				"fr": "Connectez OpenRouter en un clic, utilisez Anthropic, OpenAI, Google Gemini ou Workers AI avec clés indépendantes et chargement en direct des modèles, ou détectez instantanément oMLX, Ollama, LM Studio, llama-server et Jan sur votre ordinateur.",
+				"en": "Connect OpenRouter in one click, use Anthropic, OpenAI, Google Gemini or Workers AI with per-provider keys and live model loading, or automatically detect oMLX, Ollama, LM Studio, llama-server and Jan on your computer.",
+				"de": "Verbinden Sie OpenRouter mit einem Klick, nutzen Sie Anthropic, OpenAI, Google Gemini oder Workers AI mit eigenen Schlüsseln und Live-Modellliste oder erkennen Sie oMLX, Ollama, LM Studio, llama-server und Jan automatisch auf Ihrem Computer.",
+				"it": "Collega OpenRouter in un clic, usa Anthropic, OpenAI, Google Gemini o Workers AI con chiavi separate e modelli caricati in tempo reale, oppure rileva automaticamente oMLX, Ollama, LM Studio, llama-server e Jan sul tuo computer.",
+				"es": "Conecta OpenRouter en un clic, usa Anthropic, OpenAI, Google Gemini o Workers AI con claves independientes y modelos en directo, o detecta al instante oMLX, Ollama, LM Studio, llama-server y Jan en tu equipo.",
+				"pt": "Ligue o OpenRouter num clique, use Anthropic, OpenAI, Google Gemini ou Workers AI com chaves independentes e modelos em tempo real, ou detete automaticamente oMLX, Ollama, LM Studio, llama-server e Jan no seu computador."
+			}
+		},
+		{
+			"title": {
+				"fr": "Barre IA universelle et gestion unifiée des extensions",
+				"en": "Universal AI bar and unified extension management",
+				"de": "Universelle KI-Leiste und einheitliche Erweiterungsverwaltung",
+				"it": "Barra IA universale e gestione unificata delle estensioni",
+				"es": "Barra de IA universal y gestión unificada de extensiones",
+				"pt": "Barra de IA universal e gestão unificada de extensões"
+			},
+			"text": {
+				"fr": "Retrouvez la barre IA flottante en bas des extensions intégrées et des écrans reliés directement dans l'interface LightFrame, avec confirmation avant les modifications en masse, ainsi que les actions Désactiver, Activer et Supprimer pour les administrateurs.",
+				"en": "Use the floating AI bar at the bottom of built-in extensions and linked screens inside LightFrame with bulk-edit confirmation, plus WordPress-style Deactivate, Activate and Delete actions for site administrators.",
+				"de": "Nutzen Sie die schwebende KI-Leiste am unteren Rand integrierter Erweiterungen und verknüpfter Ansichten direkt in LightFrame mit Bestätigung bei Massenänderungen sowie Deaktivieren, Aktivieren und Löschen für Administratoren.",
+				"it": "Usa la barra IA flottante in basso nelle estensioni integrate e nelle schermate collegate direttamente dentro LightFrame con conferma per le modifiche di massa, oltre alle azioni Disattiva, Attiva ed Elimina per gli amministratori.",
+				"es": "Usa la barra de IA flotante al pie de las extensiones integradas y pantallas vinculadas dentro de LightFrame con confirmación para cambios masivos, además de Desactivar, Activar y Eliminar para administradores.",
+				"pt": "Use a barra de IA flutuante na base das extensões integradas e ecrãs ligados dentro do LightFrame com confirmação para alterações em massa, além das ações Desativar, Ativar e Eliminar para administradores."
+			}
+		},
+		{
+			"title": {
+				"fr": "Présence en direct, sécurité 2FA et suivi de version",
+				"en": "Live presence, 2FA security and version tracking",
+				"de": "Live-Präsenz, 2FA-Sicherheit und Versionsverlauf",
+				"it": "Presenza in tempo reale, sicurezza 2FA e tracciamento versione",
+				"es": "Presencia en directo, seguridad 2FA y seguimiento de versión",
+				"pt": "Presença em direto, segurança 2FA e seguimento de versão"
+			},
+			"text": {
+				"fr": "Voyez les membres et assistants IA actifs en temps réel, profitez de la double authentification sans case pré-cochée, et consultez la date d'installation de votre version LightFrame sur le tableau de bord, les Nouveautés et la page Extensions.",
+				"en": "See active team members and AI assistants in real time, sign in with safer two-factor defaults, and view your LightFrame version installation date across the dashboard, What's new and Extensions.",
+				"de": "Sehen Sie aktive Teammitglieder und KI-Assistenten in Echtzeit, profitieren Sie von sichereren 2FA-Standardeinstellungen und sehen Sie das Installationsdatum Ihrer LightFrame-Version im Dashboard, unter Neuigkeiten und Erweiterungen.",
+				"it": "Vedi in tempo reale i membri e gli assistenti IA attivi, accedi con impostazioni 2FA più sicure e consulta la data di installazione di LightFrame nella bacheca, in Novità e nelle Estensioni.",
+				"es": "Ve a los miembros y asistentes de IA activos en tiempo real, inicia sesión con valores 2FA más seguros y consulta la fecha de instalación de LightFrame en el panel, Novedades y Extensiones.",
+				"pt": "Veja membros e assistentes de IA ativos em tempo real, inicie sessão com predefinições 2FA mais seguras e consulte a data de instalação do LightFrame no painel, Novidades e Extensões."
+			}
+		}
+	]
+}

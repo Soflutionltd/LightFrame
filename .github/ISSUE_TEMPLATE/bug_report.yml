@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible bug in LightFrame
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps, route, or block configuration needed to trigger the issue.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LightFrame version & hosting
+      placeholder: e.g. v1.8.1, Cloudflare Workers (self-hosted) or local dev
+    validations:
+      required: true

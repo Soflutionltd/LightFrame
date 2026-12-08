@@ -10,6 +10,7 @@ import { getServerD1, getServerDb } from '#lib/db/server.js';
 import { resolvePrimarySite } from '#lib/server/site-loader.js';
 import { buildSitemapXml, siteSitemapEntries, type SitemapEntry } from '#lib/server/seo.js';
 import { sitePublishedArtworks } from '#lib/server/extensions.js';
+import { extensionSitemapEntries } from '#lib/extensions/server.js';
 import { publishedPostEntries } from '#lib/server/blog.js';
 import { loadLinkers } from '#lib/server/content-i18n/public.js';
 import { resolveSiteSettings, siteLanguages } from '#lib/utils/site-settings.js';
@@ -29,7 +30,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			sitePublishedArtworks(db, site),
 			d1 ? publishedPostEntries(d1, site.id) : Promise.resolve([])
 		]);
-		const main = siteSitemapEntries(pages, artworks, posts);
+		const main = siteSitemapEntries(pages, extensionSitemapEntries(site.extensions, artworks), posts);
 		const settings = resolveSiteSettings(site.settings);
 		if (d1 && settings.languages.length > 0) {
 			// Chaque adresse existe dans chaque langue : une entrée par langue, liées entre elles.

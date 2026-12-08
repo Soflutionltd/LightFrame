@@ -5,13 +5,14 @@
  */
 
 import type { RequestHandler } from './$types';
-import { getAutoUpdate, installedVersion, instanceSlug } from '#lib/server/updates.js';
+import { getAutoUpdate, installedAt, installedVersion, instanceSlug } from '#lib/server/updates.js';
 
 export const GET: RequestHandler = async () => {
   return Response.json(
     {
       product: 'lightframe',
       version: installedVersion(),
+      installedAt: await installedAt(),
       instance: instanceSlug(),
       autoUpdate: await getAutoUpdate()
     },

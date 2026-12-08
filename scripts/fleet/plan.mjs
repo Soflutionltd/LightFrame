@@ -109,7 +109,7 @@ async function main() {
     const decision = decide(site, status, target, requested, lastOpenWave);
     rows.push({ site, status, decision });
     if (decision.deploy) {
-      include.push({ slug: site.slug, config: site.config, url: site.url, check: site.check });
+      include.push({ slug: site.slug, config: site.config, url: site.url, check: site.check, split: site.split === true });
     }
   }
 

@@ -14,7 +14,6 @@
     Filter, Plus, Sparkles, Loader2, Info,
     Folder, FolderPlus, ChevronRight, Edit, Check, X
   } from '#lib/components/icons.js';
-  import { isSupabaseConfigured, getSiteMedia, uploadFile, deleteMedia as deleteMediaApi } from '#lib/supabase/index.js';
   import { ui } from '#lib/stores/ui.svelte.js';
   import type { MediaItemRecord } from '#lib/db/types.js';
   import { fileSize, relativeTime } from '#lib/i18n.js';
@@ -35,7 +34,7 @@
 
   const ACCEPTED_FORMATS = 'JPEG, PNG, GIF, WebP, AVIF, SVG, MP4, MOV, WebM, PDF';
 
-  let { data }: { data: { siteId: string; siteSlug: string; monoSite: boolean; source: 'r2' | 'supabase'; items: MediaItemRecord[]; folders?: MediaFolderView[]; preferences?: { optimizeImages: boolean } } } = $props();
+  let { data }: { data: { siteId: string; siteSlug: string; monoSite: boolean; source: 'r2' | 'demo'; items: MediaItemRecord[]; folders?: MediaFolderView[]; preferences?: { optimizeImages: boolean } } } = $props();
 
   /** Préférence du compte : photos converties en AVIF ou WebP et réduites à l'envoi. */
   let optimize = $state(untrack(() => data.preferences?.optimizeImages ?? true));
@@ -404,25 +403,8 @@
     return () => document.removeEventListener('visibilitychange', onVisible);
   });
 
-  onMount(async () => {
+  onMount(() => {
     if (isR2) void loadUsage();
-    if (!isR2 && isSupabaseConfigured && browser) {
-      try {
-        const items = await getSiteMedia(siteId);
-        if (items.length > 0) {
-          mediaItems = items.map((item) => ({
-            id: item.id,
-            name: item.original_name,
-            type: item.type,
-            size: fileSize(item.size),
-            dimensions: item.dimensions ? `${item.dimensions.width}×${item.dimensions.height}` : '—',
-            url: item.url,
-            uploadedAt: relativeTime(item.created_at),
-            filename: item.filename
-          }));
-        }
-      } catch { /* keep demo data */ }
-    }
   });
 
   async function copyUrl(url: string) {
@@ -487,18 +469,6 @@
           }
           const item = (await res.json()) as MediaItemRecord;
           mediaItems = [mapRecord(item), ...mediaItems];
-        } else if (isSupabaseConfigured) {
-          const item = await uploadFile(siteId, file);
-          mediaItems = [{
-            id: item.id,
-            name: item.original_name,
-            type: item.type,
-            size: fileSize(item.size),
-            dimensions: item.dimensions ? `${item.dimensions.width}×${item.dimensions.height}` : '—',
-            url: item.url,
-            uploadedAt: relativeTime(new Date().toISOString()),
-            filename: item.filename
-          }, ...mediaItems];
         } else {
           // Demo mode: preview the dropped file locally so it appears instantly.
           const url = browser ? URL.createObjectURL(file) : '';
@@ -541,13 +511,6 @@
           body: JSON.stringify({ filename })
         });
         if (!res.ok) throw new Error('delete');
-      } catch {
-        ui.error(m.common_delete_failed());
-        return;
-      }
-    } else if (isSupabaseConfigured) {
-      try {
-        await deleteMediaApi(id, filename);
       } catch {
         ui.error(m.common_delete_failed());
         return;

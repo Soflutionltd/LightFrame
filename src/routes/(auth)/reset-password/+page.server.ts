@@ -15,9 +15,7 @@ import { checkTurnstile } from '#lib/server/turnstile.js';
 import { normalizeEmail, resetRequestsExceeded, resetTokenEmail } from '#lib/server/password-reset.js';
 import { recordSecurityEvent, requestContext, securityDb } from '#lib/server/security/events.js';
 import { m } from '#lib/paraglide/messages.js';
-
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 128;
+import { newPasswordError } from '#lib/utils/password-limits.js';
 
 export const load: PageServerLoad = async ({ url }) => {
   const db = getServerD1();
@@ -70,9 +68,8 @@ export const actions: Actions = {
     const password = String(form.get('password') ?? '');
     const confirm = String(form.get('confirm') ?? '');
     if (!token) return fail(400, { message: '', invalidToken: true });
-    if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-      return fail(400, { message: m.auth_err_password_length({ min: MIN_PASSWORD, max: MAX_PASSWORD }), invalidToken: false });
-    }
+    const weak = newPasswordError(password);
+    if (weak) return fail(400, { message: weak, invalidToken: false });
     if (password !== confirm) {
       return fail(400, { message: m.auth_passwords_mismatch(), invalidToken: false });
     }

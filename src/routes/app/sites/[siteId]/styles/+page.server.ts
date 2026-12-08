@@ -7,8 +7,8 @@ import type { PageServerLoad } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
 
 export const load: PageServerLoad = async ({ params }) => {
-	const writable = hasD1();
-	const db = getServerDb();
-	const site = await db.getSite(params.siteId).catch(() => null);
-	return { siteId: params.siteId, site, writable };
+	// Sans D1 (vite dev seul) : styles par défaut, rien n'est enregistré.
+	if (!hasD1()) return { siteId: params.siteId, site: null, writable: false };
+	const site = await getServerDb().getSite(params.siteId).catch(() => null);
+	return { siteId: params.siteId, site, writable: true };
 };

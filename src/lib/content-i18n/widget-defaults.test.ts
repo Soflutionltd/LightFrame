@@ -1,40 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { widgetDefinitions } from '#lib/utils/widgets.js';
 import { LOCALIZED_DEFAULT_PATHS, localizedDefaults } from './widget-defaults';
 
-/**
- * Le catalogue importe les composants Svelte, que cette suite ne compile pas : il est lu comme
- * texte, et les propriétés par défaut de chaque widget (littéraux simples) en sont tirées.
- */
 function readDefaults(): Map<string, Record<string, unknown>> {
-	const source = readFileSync(new URL('../utils/widgets.ts', import.meta.url), 'utf8');
-	const list = source.slice(source.indexOf('export const widgetDefinitions'), source.indexOf('export function getWidgetDefinition'));
 	const found = new Map<string, Record<string, unknown>>();
-	for (const chunk of list.split(/\n {2}\{\n {4}id: '/).slice(1)) {
-		const id = chunk.slice(0, chunk.indexOf("'"));
-		found.set(id, new Function(`return (${objectLiteral(chunk, chunk.indexOf('defaultProps: {') + 'defaultProps: '.length)});`)() as Record<string, unknown>);
+	for (const widget of widgetDefinitions) {
+		found.set(widget.id, structuredClone(widget.defaultProps));
 	}
 	return found;
-}
-
-/** Littéral `{ … }` qui commence à `start`, accolades comptées hors des chaînes ; commentaires retirés. */
-function objectLiteral(source: string, start: number): string {
-	let depth = 0;
-	let quote: string | null = null;
-	for (let index = start; index < source.length; index += 1) {
-		const char = source[index];
-		if (quote) {
-			if (char === '\\') index += 1;
-			else if (char === quote) quote = null;
-		} else if (char === "'" || char === '"' || char === '`') {
-			quote = char;
-		} else if (char === '{') {
-			depth += 1;
-		} else if (char === '}' && --depth === 0) {
-			return source.slice(start, index + 1).replace(/^\s*\/\/.*$/gm, '');
-		}
-	}
-	throw new Error(`littéral non fermé à ${start}`);
 }
 
 function read(target: unknown, path: string): unknown {

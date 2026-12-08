@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
 import { requestTranslation } from '#lib/server/content-i18n/context.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
-import type { MenuItem } from '#lib/supabase/menus.js';
+import type { MenuItem } from '#lib/types/content.js';
 import type { GlobalStyles } from '#lib/types/site.js';
 import { FONT_OPTIONS } from '#lib/utils/fonts.js';
 import { safeLinkHref } from '#lib/utils/rich-text.js';
@@ -20,6 +20,7 @@ import {
 	defineTool,
 	eventOf,
 	failure,
+	settingsVersion,
 	success
 } from './shared.js';
 
@@ -98,6 +99,7 @@ const menusList = defineTool(
 				menu_id: menu.id,
 				name: menu.name,
 				slug: menu.slug,
+				version: settingsVersion(menu.items),
 				items: menu.items,
 				// Présent seulement quand un brouillon attend : c'est alors ce que voient encore les visiteurs.
 				online_items: menu.published_items ?? null
@@ -111,7 +113,7 @@ const menuSave = defineTool(
 		name: 'menu_save',
 		title: 'Create or edit a menu',
 		description:
-			'Saves the links of a menu, found by its slug, as a DRAFT: visitors see no change until site_settings_publish. A menu that does not exist yet is created as a draft too, so a new "primary" menu shows no header online before it is published.',
+			'Saves the links of a menu, found by its slug, as a DRAFT: visitors see no change until site_settings_publish. A menu that does not exist yet is created as a draft too, so a new "primary" menu shows no header online before it is published. When updating an existing menu, pass the version returned by menus_list so you never overwrite someone else\'s changes.',
 		inputSchema: z.object({
 			site_id: z.string(),
 			slug: z
@@ -120,6 +122,7 @@ const menuSave = defineTool(
 				.regex(/^[a-z][a-z0-9-]{0,39}$/)
 				.describe('"primary" for the header, "footer" for the footer.'),
 			name: z.string().trim().max(80).optional().describe('Name shown in the admin when the menu is created.'),
+			version: z.string().trim().min(1).max(64).optional().describe('Required when updating an existing menu: the version returned by menus_list. Omit only when creating a new menu.'),
 			items: z.array(menuItemSchema).min(1).max(MAX_MENU_ITEMS).describe('Links, in display order. The whole menu is replaced: send every link you want to keep, with its children.')
 		}),
 		annotations: DRAFT_WRITE
@@ -132,17 +135,30 @@ const menuSave = defineTool(
 		const links = countLinks(items);
 
 		if (existing) {
+			const currentVersion = settingsVersion(existing.items);
+			if (!input.version) {
+				return failure(
+					`Menu "${existing.slug}" already exists: call menus_list first and pass its version (${currentVersion}) so you do not overwrite someone else's links.`
+				);
+			}
+			if (input.version !== currentVersion) {
+				return failure(
+					`Menu "${existing.slug}" changed since you read it (expected ${input.version}, current ${currentVersion}). Call menus_list again, merge your changes with the latest links, then retry with the new version.`
+				);
+			}
 			await db.updateMenu(existing.id, items);
 			return success({
 				conclusion: `Draft of menu "${existing.slug}" saved with ${links} link(s). Visitors keep the previous links until site_settings_publish.`,
-				menu_id: existing.id
+				menu_id: existing.id,
+				version: settingsVersion(items)
 			});
 		}
 		const menu = await db.createMenu(input.site_id, input.name?.trim() || input.slug, input.slug, items);
 		return success({
 			conclusion: `Menu "${menu.slug}" created as a draft with ${links} link(s). It is not online: visitors see it after site_settings_publish.`,
 			next_step: 'The user can check the result in the editor, then call site_settings_publish once they agree.',
-			menu_id: menu.id
+			menu_id: menu.id,
+			version: settingsVersion(items)
 		});
 	}
 );
@@ -161,6 +177,7 @@ const stylesGet = defineTool(
 		const pending = (await getServerDb().getSiteSettingsDrafts(input.site_id)).styles;
 		return success({
 			conclusion: pending ? 'The styles have draft changes that visitors do not see yet.' : 'The styles shown are the ones online.',
+			version: settingsVersion(styles),
 			has_unpublished_changes: pending,
 			colors: styles.colors ?? {},
 			fonts: { heading: fontLabel(styles.fonts?.heading), body: fontLabel(styles.fonts?.body) },
@@ -176,9 +193,10 @@ const stylesUpdate = defineTool(
 		name: 'styles_update',
 		title: 'Change the look of the site',
 		description:
-			'Changes colours, fonts, corner radius or scroll animations of the whole site, as a DRAFT: visitors see nothing until site_settings_publish. Only the fields given are changed. Needs the admin role.',
+			'Changes colours, fonts, corner radius or scroll animations of the whole site, as a DRAFT: visitors see nothing until site_settings_publish. Only the fields given are changed. Pass the version returned by styles_get so you never overwrite someone else\'s edits. Needs the admin role.',
 		inputSchema: z.object({
 			site_id: z.string(),
+			version: z.string().trim().min(1).max(64).describe('Required: the version returned by styles_get. The write is refused if styles changed since.'),
 			colors: z
 				.object({
 					primary: colorSchema.optional(),
@@ -205,6 +223,12 @@ const stylesUpdate = defineTool(
 		// Même rôle que l'écran Apparence de l'administration.
 		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'admin');
 		const current = site.global_styles ?? {};
+		const currentVersion = settingsVersion(current);
+		if (input.version !== currentVersion) {
+			return failure(
+				`Site styles changed since you read them (expected ${input.version}, current ${currentVersion}). Call styles_get again, merge your changes with the latest styles, then retry with the new version.`
+			);
+		}
 		const next: GlobalStyles = { ...current };
 		if (input.colors) next.colors = { ...current.colors, ...input.colors };
 		if (input.fonts) {
@@ -218,6 +242,7 @@ const stylesUpdate = defineTool(
 		await getServerDb().updateSite(input.site_id, { global_styles: next });
 		return success({
 			conclusion: 'Draft of the site styles saved. Visitors see no change until site_settings_publish.',
+			version: settingsVersion(next),
 			next_step: 'The user can check the result in the editor preview, then call site_settings_publish once they agree.'
 		});
 	}

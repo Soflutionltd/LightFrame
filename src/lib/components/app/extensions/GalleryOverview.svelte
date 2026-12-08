@@ -2,7 +2,7 @@
   LIGHTFRAME — Extension Galerie d'art : chiffres du catalogue, en tête de la page Œuvres.
 -->
 <script lang="ts">
-  import type { Artwork } from '#lib/supabase/artworks.js';
+  import type { Artwork } from '#lib/types/content.js';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/i18n.js';
 

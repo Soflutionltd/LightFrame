@@ -5,8 +5,7 @@
  *                                        facultatives : `width`, `height`, `variant_<largeur>` ;
  *                                        dossier de rangement facultatif : `folder_id`)
  *
- * Stockage = R2 requis (server-only). En mode Supabase, l'upload passe
- * historiquement par le client.
+ * Stockage = R2 requis (server-only).
  */
 
 import { error } from '@sveltejs/kit';

@@ -5,7 +5,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import type { MenuItem } from '#lib/supabase/menus.js';
+import type { MenuItem } from '#lib/types/content.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { firstRefusedMenuUrl, menuUrls } from '#lib/utils/menu-links.js';
 import { m } from '#lib/paraglide/messages.js';

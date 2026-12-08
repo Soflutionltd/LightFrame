@@ -6,8 +6,11 @@
 import { env } from 'cloudflare:workers';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { isAiChatProvider, isValidModelId } from '#lib/ai/models.js';
 import { mcpResourceUrl } from '#lib/auth.js';
 import { getServerD1 } from '#lib/db/server.js';
+import { getSiteAiSettings, saveSiteAiSettings, type SiteAiSettings } from '#lib/server/ai-chat/settings.js';
+import { getMonthlyAiUsage, type MonthlyAiUsage } from '#lib/server/ai-chat/store.js';
 import { getAutonomy, isAutonomyChoice, listPendingApprovals, setAutonomy, type Autonomy } from '#lib/server/mcp/approvals.js';
 import { MAX_BRIEF_LENGTH, deleteNotes, getBrief, listNotes, normalizeBrief, setBrief, type AssistantNote } from '#lib/server/mcp/notebook.js';
 import { grantSite, listSiteGrants, revokeAllSites, revokeSite, type SiteGrant } from '#lib/server/mcp/site-grants.js';
@@ -34,15 +37,41 @@ export interface SiteAssistantAccess {
 	assistantName: string | null;
 	email: string | null;
 	grantedAt: string;
+	/** Dernière action de l'assistant sur ce site, ou null. */
+	lastUsedAt: string | null;
 	mine: boolean;
 }
 
 export const load: PageServerLoad = async (event) => {
 	const { userId, role } = await requireSiteAccess(event, event.params.siteId, 'author');
 	const db = env.AUTH_DB;
+	const cms = getServerD1();
+	const defaultAiSettings: SiteAiSettings = {
+		provider: 'workers-ai',
+		model: '',
+		hasApiKey: false,
+		keyHint: '',
+		updatedAt: null,
+		keys: {
+			openrouter: { hasKey: false, keyHint: '', updatedAt: null },
+			anthropic: { hasKey: false, keyHint: '', updatedAt: null },
+			openai: { hasKey: false, keyHint: '', updatedAt: null },
+			gemini: { hasKey: false, keyHint: '', updatedAt: null }
+		}
+	};
+	const defaultAiUsage: MonthlyAiUsage = { calls: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 };
+	const [aiSettings, aiUsage] = cms
+		? await Promise.all([getSiteAiSettings(cms, event.params.siteId), getMonthlyAiUsage(cms, event.params.siteId)])
+		: [defaultAiSettings, defaultAiUsage];
+	const aiChatBlock = {
+		aiSettings,
+		aiUsage,
+		canEditAiSettings: Boolean(cms) && roleAtLeast(role, 'admin'),
+		hasWorkersAi: Boolean((env as unknown as Record<string, unknown>).AI)
+	};
 	const memory = { brief: '', briefMax: MAX_BRIEF_LENGTH, canEditBrief: false, canEraseNotes: false, notes: [] as AssistantNote[] };
 	if (!db) {
-		return { available: false as const, serverUrl: '', connections: [] as AiConnection[], siteAccess: [] as SiteAssistantAccess[], approvals: [], autonomy: { mode: 'ask' } as Autonomy, previewsRevokedAt: null as number | null, canRevokePreviews: false, ...memory };
+		return { available: false as const, serverUrl: '', connections: [] as AiConnection[], siteAccess: [] as SiteAssistantAccess[], approvals: [], autonomy: { mode: 'ask' } as Autonomy, previewsRevokedAt: null as number | null, canRevokePreviews: false, ...memory, ...aiChatBlock };
 	}
 
 	const { results } = await db
@@ -54,7 +83,6 @@ export const load: PageServerLoad = async (event) => {
 		.bind(userId)
 		.all<{ clientId: string; name: string | null; connectedAt: string | number }>();
 
-	const cms = getServerD1();
 	const siteGrants = cms ? await listSiteGrants(cms, event.params.siteId) : [];
 	const myOpenClients = new Set(siteGrants.filter((grant) => grant.userId === userId).map((grant) => grant.clientId));
 	// Un administrateur du site voit et coupe les assistants de tous les comptes ; les autres, les leurs.
@@ -65,6 +93,7 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		available: true as const,
+		...aiChatBlock,
 		// Consignes du site et carnet de travail : ce qu'une nouvelle conversation d'assistant reçoit d'entrée.
 		brief: cms ? await getBrief(cms, event.params.siteId) : '',
 		briefMax: MAX_BRIEF_LENGTH,
@@ -110,6 +139,7 @@ async function describeGrants(db: NonNullable<typeof env.AUTH_DB>, grants: SiteG
 		assistantName: names.get(grant.clientId) ?? null,
 		email: emails.get(grant.userId) ?? null,
 		grantedAt: grant.grantedAt,
+		lastUsedAt: grant.lastUsedAt,
 		mine: grant.userId === me
 	}));
 }
@@ -202,6 +232,42 @@ export const actions: Actions = {
 		await revokeAssistantPreviewLinks(cms, [site.id]);
 		await journalAccess(event, 'assistant_site_revoked', site.id, userId, { clientId, owner, by: 'admin' });
 		return { siteRevoked: true };
+	},
+	/** Réglages du chat IA intégré au constructeur (fournisseur, modèle libre ou preset, clé API chiffrée). */
+	saveAiSettings: async (event) => {
+		await requireSiteAccess(event, event.params.siteId, 'admin');
+		const cms = getServerD1();
+		if (!cms) return fail(400, { aiSettingsError: m.common_invalid_request() });
+		const formData = await event.request.formData();
+		const providerRaw = formData.get('provider');
+		if (!isAiChatProvider(providerRaw)) {
+			return fail(400, { aiSettingsError: m.common_invalid_request() });
+		}
+		const customModel = String(formData.get('customModel') ?? '').trim();
+		const presetModel = String(formData.get('model') ?? '').trim();
+		const chosenModel = customModel || presetModel;
+		if (chosenModel && !isValidModelId(chosenModel)) {
+			return fail(400, { aiSettingsError: m.common_invalid_request() });
+		}
+		const apiKeyRaw = String(formData.get('apiKey') ?? '').trim();
+		const removeApiKey = formData.get('clearApiKey') === 'on';
+		const instanceSecret = (env as unknown as Record<string, unknown>).BETTER_AUTH_SECRET;
+		try {
+			await saveSiteAiSettings(
+				cms,
+				event.params.siteId,
+				{
+					provider: providerRaw,
+					model: chosenModel,
+					apiKey: apiKeyRaw,
+					removeApiKey
+				},
+				typeof instanceSecret === 'string' ? instanceSecret : ''
+			);
+		} catch (err) {
+			return fail(400, { aiSettingsError: err instanceof Error ? err.message : m.common_invalid_request() });
+		}
+		return { aiSettingsSaved: true };
 	},
 	disconnect: async (event) => {
 		const { userId } = await requireSiteAccess(event, event.params.siteId, 'author');

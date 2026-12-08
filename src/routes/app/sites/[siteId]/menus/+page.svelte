@@ -4,15 +4,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { AppTopbar, SettingsPublishBar } from '#lib/components/app/index.js';
-  import { isSupabaseConfigured } from '#lib/supabase/index.js';
-  import {
-    getSiteMenus,
-    createMenu,
-    updateMenu,
-    deleteMenu,
-    type Menu,
-    type MenuItem
-  } from '#lib/supabase/menus.js';
+  import type { Menu, MenuItem } from '#lib/types/content.js';
   import { Plus, Trash2, ChevronUp, ChevronDown, Loader2, Menu as MenuIcon } from '#lib/components/icons.js';
   import { m } from '#lib/paraglide/messages.js';
 
@@ -100,14 +92,7 @@
           ...menu,
           itemCount: menu.items?.length ?? 0
         }));
-        return;
       }
-      if (!isSupabaseConfigured) return;
-      const raw = await getSiteMenus(siteId);
-      menus = raw.map((menu) => ({
-        ...menu,
-        itemCount: menu.items?.length ?? 0
-      }));
     } catch {
       loadError = m.menus_load_failed();
     } finally {
@@ -127,13 +112,9 @@
       loadError = '';
       return;
     }
-    if (!isSupabaseConfigured) {
-      menus = demoMenus(id);
-      loading = false;
-      loadError = '';
-      return;
-    }
-    void refreshMenus();
+    menus = demoMenus(id);
+    loading = false;
+    loadError = '';
   });
 
   $effect(() => {
@@ -230,25 +211,12 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      menus = menus.map((menu) =>
-        menu.id === menuId
-          ? { ...menu, items: itemsToSave(), itemCount: draftItems.length, updated_at: new Date().toISOString() }
-          : menu
-      );
-      closeEditor();
-      return;
-    }
-    savingItems = true;
-    try {
-      await updateMenu(menuId, itemsToSave());
-      await refreshMenus();
-      closeEditor();
-    } catch {
-      loadError = m.menus_save_failed();
-    } finally {
-      savingItems = false;
-    }
+    menus = menus.map((menu) =>
+      menu.id === menuId
+        ? { ...menu, items: itemsToSave(), itemCount: draftItems.length, updated_at: new Date().toISOString() }
+        : menu
+    );
+    closeEditor();
   }
 
   async function handleCreateMenu() {
@@ -276,40 +244,24 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      const now = new Date().toISOString();
-      menus = [
-        ...menus,
-        {
-          id: crypto.randomUUID(),
-          site_id: siteId,
-          name,
-          slug,
-          items: [],
-          created_at: now,
-          updated_at: now,
-          itemCount: 0
-        }
-      ];
-      showNewForm = false;
-      newName = '';
-      newSlug = '';
-      slugTouched = false;
-      return;
-    }
-    savingNew = true;
-    try {
-      await createMenu(siteId, name, slug, []);
-      await refreshMenus();
-      showNewForm = false;
-      newName = '';
-      newSlug = '';
-      slugTouched = false;
-    } catch {
-      loadError = m.menus_create_failed();
-    } finally {
-      savingNew = false;
-    }
+    const now = new Date().toISOString();
+    menus = [
+      ...menus,
+      {
+        id: crypto.randomUUID(),
+        site_id: siteId,
+        name,
+        slug,
+        items: [],
+        created_at: now,
+        updated_at: now,
+        itemCount: 0
+      }
+    ];
+    showNewForm = false;
+    newName = '';
+    newSlug = '';
+    slugTouched = false;
   }
 
   async function handleDeleteMenu(menu: MenuRow) {
@@ -325,18 +277,8 @@
       }
       return;
     }
-    if (!isSupabaseConfigured) {
-      menus = menus.filter((x) => x.id !== menu.id);
-      if (editingMenuId === menu.id) closeEditor();
-      return;
-    }
-    try {
-      await deleteMenu(menu.id);
-      await refreshMenus();
-      if (editingMenuId === menu.id) closeEditor();
-    } catch {
-      loadError = m.menus_delete_failed();
-    }
+    menus = menus.filter((x) => x.id !== menu.id);
+    if (editingMenuId === menu.id) closeEditor();
   }
 </script>
 

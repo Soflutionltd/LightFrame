@@ -2,7 +2,8 @@
  * LIGHTFRAME - Statistiques : écriture des événements, visites et compactage (D1).
  *
  * Le détail des événements sert les 13 derniers mois ; au-delà, seuls les totaux
- * journaliers (`analytics_daily`) sont gardés, 25 mois au plus.
+ * journaliers (`analytics_daily`) sont gardés, 25 mois au plus. Les événements d'application
+ * (`app_events`) suivent la même limite de 25 mois.
  */
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import type { VitalName } from '#lib/types/analytics.js';
@@ -293,7 +294,8 @@ export async function recordEngagement(db: D1Like, engagement: Engagement): Prom
 
 /**
  * Totalise par jour les journées sorties de la fenêtre détaillée, puis supprime leur
- * détail, les totaux de plus de 25 mois et les sels passés. Idempotent.
+ * détail, les totaux de plus de 25 mois, les événements d'application de plus de 25 mois
+ * (extension `appstats`, migration 0046) et les sels passés. Idempotent.
  */
 export async function compactAnalytics(db: D1Like, today: string): Promise<void> {
 	const rawCutoff = shiftDay(today, -(RAW_RETENTION_DAYS - 1));
@@ -326,5 +328,10 @@ export async function compactAnalytics(db: D1Like, today: string): Promise<void>
 		.prepare('DELETE FROM analytics_daily WHERE day < ?')
 		.bind(shiftDay(today, -DAILY_RETENTION_DAYS))
 		.run();
+	// Les sels d'abord : leur destruction ne doit dépendre d'aucune autre purge.
 	await db.prepare('DELETE FROM analytics_salts WHERE day < ?').bind(today).run();
+	await db
+		.prepare('DELETE FROM app_events WHERE day < ?')
+		.bind(shiftDay(today, -DAILY_RETENTION_DAYS))
+		.run();
 }

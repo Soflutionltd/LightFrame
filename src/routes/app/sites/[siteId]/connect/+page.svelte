@@ -6,15 +6,17 @@
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import { AppTopbar } from '#lib/components/app/index.js';
-  import { CircleCheck, Check, Copy, ExternalLink, Eye, PenSquare, PlugsConnected, ShieldCheck } from '#lib/components/icons.js';
+  import AiConnectionPanel from '#lib/components/ai/AiConnectionPanel.svelte';
+  import { CircleCheck, Check, Copy, ExternalLink, Eye, PenSquare, PlugsConnected, ShieldCheck, Sparkles } from '#lib/components/icons.js';
   import { getLocale } from '#lib/i18n.js';
+  import { ASSISTANT_VISIBLE_MS } from '#lib/collab/site-protocol.js';
   import { approvalHeadline } from '#lib/utils/mcp-approval.js';
   import { m } from '#lib/paraglide/messages.js';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  type AssistantId = 'claude' | 'chatgpt' | 'cursor' | 'claude-code';
+  type AssistantId = 'claude' | 'chatgpt' | 'cursor' | 'claude-code' | 'other';
 
   let siteId = $derived(page.params.siteId ?? '');
   let selected = $state<AssistantId>('claude');
@@ -43,7 +45,9 @@
     { id: 'claude', name: 'Claude', where: m.cai_claude_where, steps: [m.cai_claude_step_1, m.cai_claude_step_2, m.cai_authorize_step] },
     { id: 'chatgpt', name: 'ChatGPT', where: m.cai_chatgpt_where, steps: [m.cai_chatgpt_step_1, m.cai_chatgpt_step_2, m.cai_chatgpt_step_3, m.cai_authorize_step] },
     { id: 'cursor', name: 'Cursor', where: m.cai_cursor_where, steps: [m.cai_cursor_step_1, m.cai_cursor_step_2, m.cai_authorize_step] },
-    { id: 'claude-code', name: 'Claude Code', where: m.cai_code_where, steps: [m.cai_code_step_1, m.cai_code_step_2, m.cai_authorize_step] }
+    { id: 'claude-code', name: 'Claude Code', where: m.cai_code_where, steps: [m.cai_code_step_1, m.cai_code_step_2, m.cai_authorize_step] },
+    // Tout autre client MCP qui sait se connecter par OAuth (McpHub, par exemple) : l'adresse suffit.
+    { id: 'other', name: m.cai_other_name(), where: m.cai_other_where, steps: [m.cai_other_step_1, m.cai_other_step_2, m.cai_authorize_step] }
   ];
   let current = $derived(ASSISTANTS.find((assistant) => assistant.id === selected) ?? ASSISTANTS[0]);
 
@@ -55,6 +59,7 @@
     if (connection.host === 'claude.ai') return 'claude';
     if (connection.host === 'chatgpt.com' || connection.host?.endsWith('.openai.com')) return 'chatgpt';
     if (connection.name?.toLowerCase().includes('cursor')) return 'cursor';
+    if (connection.name?.toLowerCase().includes('mcphub')) return 'other';
     return null;
   }
   let connected = $derived(new Set(data.connections.map(assistantOf)));
@@ -63,6 +68,13 @@
 
   const dateFormat = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'long' });
   const dateTimeFormat = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'long', timeStyle: 'short' });
+
+  /** Dernière activité d'un assistant sur ce site : en cours, à telle date, ou aucune. */
+  function activityText(lastUsedAt: string | null): string {
+    if (!lastUsedAt) return m.cai_activity_never();
+    if (Date.now() - new Date(lastUsedAt).getTime() < ASSISTANT_VISIBLE_MS) return m.cai_activity_now();
+    return m.cai_activity_last({ date: dateTimeFormat.format(new Date(lastUsedAt)) });
+  }
 
   type AutonomyChoice = 'ask' | 'hour' | 'day' | 'always';
   const AUTONOMY_CHOICES: Array<{ value: AutonomyChoice; label: () => string }> = [
@@ -84,6 +96,9 @@
   } as const;
   /** Effacer tout le carnet se confirme en deux temps. */
   let confirmingErase = $state(false);
+
+  let totalMonthlyTokens = $derived(data.aiUsage.inputTokens + data.aiUsage.outputTokens);
+  const numberFormat = new Intl.NumberFormat(getLocale());
 
   async function copy(key: string, value: string) {
     try {
@@ -190,6 +205,9 @@
           {:else if selected === 'chatgpt'}
             <a class="btn btn-primary" href="https://chatgpt.com/#settings/Connectors" target="_blank" rel="noopener">{m.cai_chatgpt_button()} <ExternalLink size={16} /></a>
             {@render copyButton('url', data.serverUrl, m.cai_copy_address())}
+          {:else if selected === 'other'}
+            {@render copyButton('url', data.serverUrl, m.cai_copy_address())}
+            {@render copyButton('ask', m.cai_other_prompt({ url: data.serverUrl }), m.cai_other_copy_prompt())}
           {:else}
             {@render copyButton('command', claudeCodeCommand, m.cai_copy_command())}
           {/if}
@@ -197,7 +215,7 @@
 
         {#if selected === 'claude-code'}
           <p class="code mono">{claudeCodeCommand}</p>
-        {:else if selected === 'chatgpt'}
+        {:else if selected === 'chatgpt' || selected === 'other'}
           <p class="code mono">{data.serverUrl}</p>
         {/if}
         {/if}
@@ -389,6 +407,7 @@
                     ? m.cai_grant_meta({ email: access.email, date: dateFormat.format(new Date(access.grantedAt)) })
                     : m.cai_connected_on({ date: dateFormat.format(new Date(access.grantedAt)) })}
                 </span>
+                <span class="connection-meta">{activityText(access.lastUsedAt)}</span>
               </div>
               <form method="POST" action="?/revokeSite" use:enhance>
                 <input type="hidden" name="clientId" value={access.clientId} />
@@ -401,6 +420,27 @@
       </section>
     {/if}
   {/if}
+
+  <section id="builder-ai" class="card" aria-labelledby="aichat-settings-title">
+    <h2 id="aichat-settings-title" class="card-title"><Sparkles size={18} weight="duotone" /> {m.aichat_set_title()}</h2>
+    <p class="card-text">{m.aichat_set_intro()}</p>
+
+    <p class="ai-usage-line">
+      {m.aichat_set_usage({
+        calls: numberFormat.format(data.aiUsage.calls),
+        tokens: numberFormat.format(totalMonthlyTokens)
+      })}
+      {#if data.aiUsage.estimatedCostUsd > 0}
+        <span>· ~${data.aiUsage.estimatedCostUsd.toFixed(4)}</span>
+      {/if}
+    </p>
+
+    <AiConnectionPanel
+      {siteId}
+      canConfigure={data.canEditAiSettings}
+      initialSettings={data.aiSettings}
+    />
+  </section>
 </div>
 
 <style>
@@ -824,6 +864,12 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .ai-usage-line {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
   }
 
   @media (max-width: 640px) {

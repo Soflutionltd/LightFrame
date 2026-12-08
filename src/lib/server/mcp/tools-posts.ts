@@ -12,7 +12,7 @@ import { requestTranslation } from '#lib/server/content-i18n/context.js';
 import { notifyIndexNow } from '#lib/server/indexnow.js';
 import { assertRevision, publishDraft, saveDraft } from '#lib/server/post-drafts.js';
 import { requireSiteAccess, type SiteRole } from '#lib/server/site-access.js';
-import type { Post } from '#lib/supabase/posts.js';
+import type { Post } from '#lib/types/content.js';
 import { BLOG_PATH } from '#lib/utils/blog.js';
 import { draftDiffers, pickDraft, withDraft } from '#lib/utils/post-draft.js';
 import { isScheduled } from '#lib/utils/publish-date.js';

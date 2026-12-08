@@ -177,6 +177,7 @@ export { default as ListOrdered } from 'phosphor-svelte/lib/ListNumbersIcon';
 export { default as Quote } from 'phosphor-svelte/lib/QuotesIcon';
 export { default as CodeBlock } from 'phosphor-svelte/lib/CodeBlockIcon';
 export { default as Unlink } from 'phosphor-svelte/lib/LinkBreakIcon';
+export { default as RemoveFormatting } from 'phosphor-svelte/lib/TextTSlashIcon';
 export { default as Binoculars } from 'phosphor-svelte/lib/BinocularsIcon';
 export { default as ShieldAlert } from 'phosphor-svelte/lib/ShieldWarningIcon';
 export { default as CornerDownRight } from 'phosphor-svelte/lib/ArrowElbowDownRightIcon';

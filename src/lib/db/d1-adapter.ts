@@ -23,10 +23,12 @@ import type {
 import { KEPT_PAGE_VERSIONS, RevisionConflictError } from './types';
 import { AUTO_VERSION_INTERVAL_MS, JOURNAL_KEPT_MS, autoVersionsToDrop, journalItems } from './page-journal';
 import { uniqueSlug } from '#lib/utils/slug.js';
+import { PageTreeError, assertParentAllowed, descendantsOf, leafSlug, slugUnder, slugsAfterRemoval, type TreePage } from '#lib/utils/page-tree.js';
 import { artworkUrlPath, pageUrlPath, publicPostPath, redirectMovedPath } from './redirects';
-import type { ArtworkStatus } from '#lib/supabase/artworks.js';
+import type { ArtworkStatus } from '#lib/types/content.js';
 import type { Site, SiteSettings, CreateSitePayload, UpdateSitePayload } from '#lib/types/site.js';
 import { parseExtensions, type ExtensionId } from '#lib/extensions/index.js';
+import { parseLinkedScreens, validateLinkedScreens, type LinkedScreen } from '#lib/extensions/linked-screens.js';
 import type {
   Page,
   CreatePagePayload,
@@ -37,10 +39,10 @@ import type {
   PageVersionKind
 } from '#lib/types/page.js';
 import { PAGE_VERSION_KINDS } from '#lib/types/page.js';
-import type { Post, CreatePostPayload } from '#lib/supabase/posts.js';
+import type { Post, CreatePostPayload } from '#lib/types/content.js';
 import { parseStoredRichDoc, richDocToPlain, type RichDoc } from '#lib/utils/rich-text.js';
-import type { Collection, CollectionField, CollectionItem } from '#lib/supabase/collections.js';
-import type { Menu, MenuItem } from '#lib/supabase/menus.js';
+import type { Collection, CollectionField, CollectionItem } from '#lib/types/content.js';
+import type { Menu, MenuItem } from '#lib/types/content.js';
 
 // -- Minimal D1 typing (évite la dépendance au type global D1Database) --
 interface D1PreparedStatement {
@@ -51,7 +53,7 @@ interface D1PreparedStatement {
 }
 
 /** Lignes touchées par une écriture : `meta.changes` sur D1, `changes` sur le SQLite des tests. */
-function changedRows(result: unknown): number {
+export function changedRows(result: unknown): number {
   const outcome = result as { meta?: { changes?: unknown }; changes?: unknown } | null;
   const changes = outcome?.meta?.changes ?? outcome?.changes;
   if (typeof changes !== 'number') {
@@ -150,6 +152,14 @@ function mapArtworkRow(r: Row): Artwork {
   };
 }
 
+/** Nouvelle adresse d'une sous-page quand son parent bouge. */
+interface PageMove {
+  id: string;
+  from: string;
+  to: string;
+  published: boolean;
+}
+
 export class D1DatabaseAdapter implements DatabaseAdapter {
   readonly name = 'd1';
   private db: D1Like;
@@ -236,6 +246,10 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     if (data.seo_defaults !== undefined) push('seo_defaults', JSON.stringify(data.seo_defaults));
     if (data.settings !== undefined) push('settings', JSON.stringify(data.settings));
     if (data.extensions !== undefined) push('extensions', JSON.stringify(parseExtensions(data.extensions)));
+    if (data.sidebar_hidden_extensions !== undefined) {
+      push('sidebar_hidden_extensions', JSON.stringify(parseExtensions(data.sidebar_hidden_extensions)));
+    }
+    if (data.linked_screens !== undefined) push('linked_screens', JSON.stringify(validateLinkedScreens(data.linked_screens)));
     if (data.is_published !== undefined) {
       push('is_published', data.is_published ? 1 : 0);
       push('published_at', data.is_published ? nowIso() : null);
@@ -272,6 +286,8 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     await this.db.prepare('DELETE FROM assistant_briefs WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM assistant_notes WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM assistant_site_grants WHERE site_id = ?').bind(id).run();
+    // Un lien public de comparaison de vitesse ne survit pas à son site.
+    await this.db.prepare('DELETE FROM speed_shares WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM pages WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM sites WHERE id = ?').bind(id).run();
   }
@@ -523,20 +539,30 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     const draft = data.content ?? { blocks: [] };
     const status = data.status ?? 'draft';
     const published = status === 'published' ? JSON.stringify(draft) : null;
+    const parentId = data.parent_id ?? null;
+    let slug = data.slug;
+    if (parentId) {
+      // Sous-page : l'adresse commence par celle du parent.
+      const tree = await this.siteTree(data.site_id);
+      assertParentAllowed(tree, null, parentId, Boolean(data.is_homepage));
+      slug = slugUnder(tree.find((page) => page.id === parentId)!.slug, data.slug);
+      if (tree.some((page) => page.slug === slug)) throw new PageTreeError('slug_taken', slug);
+    }
     await this.db
       .prepare(
-        `INSERT INTO pages (id, site_id, title, slug, content, published_content, seo, is_homepage, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO pages (id, site_id, title, slug, content, published_content, seo, is_homepage, parent_id, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
         data.site_id,
         data.title,
-        data.slug,
+        slug,
         JSON.stringify(draft),
         published,
         JSON.stringify(data.seo ?? {}),
         data.is_homepage ? 1 : 0,
+        parentId,
         status,
         ts,
         ts
@@ -585,6 +611,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     }
     // Le brouillon d'avant l'écriture, tel qu'il est lu ici : c'est lui que le journal garde.
     const rowBefore = { ...row };
+    const placement = await this.placePage(before, data);
 
     const sets: string[] = [];
     const vals: unknown[] = [];
@@ -593,7 +620,8 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
       vals.push(val);
     };
     if (data.title !== undefined) push('title', data.title);
-    if (data.slug !== undefined) push('slug', data.slug);
+    if (placement && placement.slug !== before.slug) push('slug', placement.slug);
+    if (placement && placement.parentId !== (before.parent_id ?? null)) push('parent_id', placement.parentId);
     if (data.content !== undefined) push('content', JSON.stringify(data.content));
     if (data.seo !== undefined) push('seo', JSON.stringify(data.seo));
     if (data.is_homepage !== undefined) push('is_homepage', data.is_homepage ? 1 : 0);
@@ -630,7 +658,68 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     if (before.status === 'published' && after.status === 'published') {
       await redirectMovedPath(this.db, after.site_id, pageUrlPath(before), pageUrlPath(after));
     }
+    if (placement) await this.moveDescendants(after.site_id, placement.descendants);
     return after;
+  }
+
+  /** Pages d'un site, réduites à ce que l'arborescence lit. */
+  private async siteTree(siteId: string): Promise<Array<TreePage & { status: string }>> {
+    const { results } = await this.db
+      .prepare('SELECT id, slug, is_homepage, parent_id, status FROM pages WHERE site_id = ?')
+      .bind(siteId)
+      .all<Row>();
+    return (results ?? []).map((row) => ({
+      id: String(row.id),
+      slug: String(row.slug ?? ''),
+      is_homepage: Boolean(row.is_homepage),
+      parent_id: typeof row.parent_id === 'string' ? row.parent_id : null,
+      status: String(row.status)
+    }));
+  }
+
+  /**
+   * Place une page modifiée dans l'arborescence : son adresse (début imposé par le parent), son
+   * parent, et la nouvelle adresse de chacune de ses sous-pages. `null` si ni l'adresse, ni le
+   * parent, ni le statut de page d'accueil ne changent. Lève `PageTreeError` avant toute écriture.
+   */
+  private async placePage(
+    before: Page,
+    data: UpdatePagePayload
+  ): Promise<{ slug: string; parentId: string | null; descendants: PageMove[] } | null> {
+    if (data.slug === undefined && data.parent_id === undefined && data.is_homepage === undefined) return null;
+    const tree = await this.siteTree(before.site_id);
+    const parentId = data.parent_id !== undefined ? data.parent_id : (before.parent_id ?? null);
+    const homepage = data.is_homepage ?? before.is_homepage;
+    assertParentAllowed(tree, before.id, parentId, homepage);
+    if (homepage && tree.some((page) => page.parent_id === before.id)) throw new PageTreeError('parent_homepage');
+
+    let slug = data.slug ?? before.slug;
+    if (parentId) slug = slugUnder(tree.find((page) => page.id === parentId)!.slug, slug);
+    // Remontée à la racine sans nouvelle adresse : la page garde son dernier segment.
+    else if (data.parent_id === null && data.slug === undefined && before.parent_id) slug = leafSlug(before.slug);
+
+    const newSlugs = new Map<string, string>([[before.id, slug]]);
+    const descendants = descendantsOf(tree, before.id).map((page) => {
+      const to = slugUnder(newSlugs.get(page.parent_id as string) as string, page.slug);
+      newSlugs.set(page.id, to);
+      return { id: page.id, from: page.slug, to, published: page.status === 'published' };
+    });
+    // Une adresse déjà portée par une autre page refuse tout le déplacement, avant la moindre écriture.
+    for (const [movedId, movedSlug] of newSlugs) {
+      if (tree.some((page) => page.slug === movedSlug && page.id !== movedId)) throw new PageTreeError('slug_taken', movedSlug);
+    }
+    return { slug, parentId, descendants: descendants.filter((page) => page.from !== page.to) };
+  }
+
+  /** Les sous-pages suivent l'adresse de leur parent ; une sous-page en ligne garde l'ancienne en redirection. */
+  private async moveDescendants(siteId: string, moves: PageMove[]): Promise<void> {
+    const ts = nowIso();
+    for (const move of moves) {
+      await this.db.prepare('UPDATE pages SET slug = ?, updated_at = ? WHERE id = ?').bind(move.to, ts, move.id).run();
+      if (move.published) {
+        await redirectMovedPath(this.db, siteId, pageUrlPath({ slug: move.from, is_homepage: false }), pageUrlPath({ slug: move.to, is_homepage: false }));
+      }
+    }
   }
 
   /**
@@ -985,10 +1074,25 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
   }
 
   async deletePage(id: string): Promise<void> {
+    const page = await this.getPage(id);
+    // Les sous-pages remontent d'un niveau : leur adresse suit leur nouveau parent. Toutes les
+    // nouvelles adresses sont contrôlées avant la moindre écriture.
+    let children: string[] = [];
+    if (page) {
+      const tree = await this.siteTree(page.site_id);
+      const grandParentSlug = page.parent_id ? (tree.find((other) => other.id === page.parent_id)?.slug ?? null) : null;
+      const moved = slugsAfterRemoval(tree, id, grandParentSlug);
+      for (const slug of moved.values()) {
+        if (tree.some((other) => other.id !== id && !moved.has(other.id) && other.slug === slug)) throw new PageTreeError('slug_taken', slug);
+      }
+      children = tree.filter((other) => other.parent_id === id).map((other) => other.id);
+    }
     await this.db.prepare('DELETE FROM page_versions WHERE page_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM page_changes WHERE page_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM page_comments WHERE page_id = ?').bind(id).run();
+    // La page part d'abord : une sous-page peut reprendre son adresse (`a/a` devient `a`).
     await this.db.prepare('DELETE FROM pages WHERE id = ?').bind(id).run();
+    for (const child of children) await this.updatePage(child, { parent_id: page?.parent_id ?? null });
   }
 
   async duplicatePage(id: string): Promise<Page> {
@@ -1001,6 +1105,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
       content: src.content,
       seo: src.seo,
       is_homepage: false,
+      parent_id: src.parent_id ?? null,
       status: 'draft'
     });
   }
@@ -1117,27 +1222,47 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     return row ? this.parseCollection(row) : null;
   }
 
+  async getCollectionBySlug(siteId: string, slug: string): Promise<Collection | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM collections WHERE site_id = ? AND slug = ?')
+      .bind(siteId, slug)
+      .first<Row>();
+    return row ? this.parseCollection(row) : null;
+  }
+
   async createCollection(
     siteId: string,
     name: string,
     slug: string,
-    fields: CollectionField[] = []
+    fields: CollectionField[] = [],
+    options?: { description?: string; in_sidebar?: boolean }
   ): Promise<Collection> {
     const id = uid();
     const ts = nowIso();
-    await this.db
-      .prepare(
-        `INSERT INTO collections (id, site_id, name, slug, description, fields, created_at, updated_at)
-         VALUES (?, ?, ?, ?, '', ?, ?, ?)`
-      )
-      .bind(id, siteId, name, slug, JSON.stringify(fields), ts, ts)
-      .run();
+    const description = options?.description ?? '';
+    if (options?.in_sidebar !== undefined) {
+      await this.db
+        .prepare(
+          `INSERT INTO collections (id, site_id, name, slug, description, fields, in_sidebar, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(id, siteId, name, slug, description, JSON.stringify(fields), options.in_sidebar ? 1 : 0, ts, ts)
+        .run();
+    } else {
+      await this.db
+        .prepare(
+          `INSERT INTO collections (id, site_id, name, slug, description, fields, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(id, siteId, name, slug, description, JSON.stringify(fields), ts, ts)
+        .run();
+    }
     return (await this.getCollection(id))!;
   }
 
   async updateCollection(
     id: string,
-    updates: Partial<Pick<Collection, 'name' | 'slug' | 'description' | 'fields'>>
+    updates: Partial<Pick<Collection, 'name' | 'slug' | 'description' | 'fields' | 'in_sidebar'>>
   ): Promise<void> {
     const sets: string[] = [];
     const vals: unknown[] = [];
@@ -1149,6 +1274,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     if (updates.slug !== undefined) push('slug', updates.slug);
     if (updates.description !== undefined) push('description', updates.description);
     if (updates.fields !== undefined) push('fields', JSON.stringify(updates.fields));
+    if (updates.in_sidebar !== undefined) push('in_sidebar', updates.in_sidebar ? 1 : 0);
     push('updated_at', nowIso());
     vals.push(id);
     await this.db.prepare(`UPDATE collections SET ${sets.join(', ')} WHERE id = ?`).bind(...vals).run();
@@ -1169,16 +1295,17 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
 
   async createCollectionItem(
     collectionId: string,
-    data: Record<string, unknown>
+    data: Record<string, unknown>,
+    status: CollectionItem['status'] = 'draft'
   ): Promise<CollectionItem> {
     const id = uid();
     const ts = nowIso();
     await this.db
       .prepare(
         `INSERT INTO collection_items (id, collection_id, data, status, created_at, updated_at)
-         VALUES (?, ?, ?, 'draft', ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .bind(id, collectionId, JSON.stringify(data), ts, ts)
+      .bind(id, collectionId, JSON.stringify(data), status, ts, ts)
       .run();
     const row = await this.db
       .prepare('SELECT * FROM collection_items WHERE id = ?')
@@ -1187,7 +1314,18 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     return this.parseCollectionItem(row!);
   }
 
-  async updateCollectionItem(id: string, data: Record<string, unknown>): Promise<void> {
+  async updateCollectionItem(
+    id: string,
+    data: Record<string, unknown>,
+    status?: CollectionItem['status']
+  ): Promise<void> {
+    if (status !== undefined) {
+      await this.db
+        .prepare('UPDATE collection_items SET data = ?, status = ?, updated_at = ? WHERE id = ?')
+        .bind(JSON.stringify(data), status, nowIso(), id)
+        .run();
+      return;
+    }
     await this.db
       .prepare('UPDATE collection_items SET data = ?, updated_at = ? WHERE id = ?')
       .bind(JSON.stringify(data), nowIso(), id)
@@ -1300,6 +1438,8 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     seo_defaults: JSON.parse((row.seo_defaults as string) || '{}'),
     settings: this.parseSiteSettings(row.settings),
     extensions: this.parseSiteExtensions(row.extensions),
+    linked_screens: this.parseSiteLinkedScreens(row.linked_screens),
+    sidebar_hidden_extensions: this.parseSiteHiddenExtensions(row.sidebar_hidden_extensions),
     is_published: !!row.is_published,
     published_at: (row.published_at as string) ?? undefined,
     created_at: row.created_at as string,
@@ -1320,6 +1460,20 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     return parseExtensions(JSON.parse(value));
   }
 
+  private parseSiteHiddenExtensions(value: unknown): ExtensionId[] {
+    if (typeof value !== 'string') {
+      throw new Error('Colonne sites.sidebar_hidden_extensions absente : appliquer la migration 0045_extension_sidebar.');
+    }
+    return parseExtensions(JSON.parse(value));
+  }
+
+  private parseSiteLinkedScreens(value: unknown): LinkedScreen[] {
+    if (typeof value !== 'string') {
+      throw new Error('Colonne sites.linked_screens absente : appliquer la migration 0044_linked_screens.');
+    }
+    return parseLinkedScreens(JSON.parse(value));
+  }
+
   private parsePage = (row: Row): Page => {
     const publishedRaw = row.published_content as string | null | undefined;
     return {
@@ -1333,6 +1487,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
         : null,
       seo: JSON.parse((row.seo as string) || '{}'),
       is_homepage: !!row.is_homepage,
+      parent_id: typeof row.parent_id === 'string' ? row.parent_id : null,
       status: row.status as Page['status'],
       revision: Number(row.revision ?? 0),
       publish_at: typeof row.publish_at === 'string' ? row.publish_at : null,
@@ -1368,6 +1523,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     slug: row.slug as string,
     description: (row.description as string) ?? '',
     fields: JSON.parse((row.fields as string) || '[]'),
+    in_sidebar: Boolean(row.in_sidebar),
     created_at: row.created_at as string,
     updated_at: row.updated_at as string
   });

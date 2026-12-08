@@ -9,6 +9,7 @@ import { env } from 'cloudflare:workers';
 import { getServerD1 } from '#lib/db/server.js';
 import { domainsAvailable, watchDomain } from '#lib/server/domains.js';
 import { isEmailConfigured, sendSecurityAlertEmail } from '#lib/server/email.js';
+import { keepAlive as keepResendAlive } from '#lib/server/resend-connect.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
 import type { ScanFinding } from '#lib/types/security.js';
 import { securityDb } from './events.js';
@@ -46,6 +47,13 @@ export async function scanSites(source: 'schedule' | 'manual', siteId?: string):
 	const extraFindings = new Map<string, ScanFinding[]>();
 	if (domainsAvailable()) {
 		for (const site of sites) extraFindings.set(site.id, await watchDomain(content, site.id));
+	}
+	// Compte Resend connecté : autorisation renouvelée avant ses 60 jours, retrait signalé au propriétaire.
+	const secret = env.BETTER_AUTH_SECRET;
+	if (isSiteInstance() && typeof secret === 'string' && secret.length >= 32 && (await keepResendAlive(content, secret))) {
+		for (const site of sites) {
+			extraFindings.set(site.id, [...(extraFindings.get(site.id) ?? []), { key: 'resend-revoked', level: 'critical', code: 'resend_revoked', params: {} }]);
+		}
 	}
 	return runSecurityScan({
 		content,

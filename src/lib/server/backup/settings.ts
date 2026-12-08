@@ -18,6 +18,8 @@ export interface BackupSettings {
 	fullFrequency: FullFrequency;
 	/** Sauvegardes complètes gardées, chacune avec ses incrémentales. */
 	keepCount: number;
+	/** Point de restauration pris avant chaque gros changement ; activé par défaut. */
+	checkpointsEnabled: boolean;
 	r2Enabled: boolean;
 	s3Enabled: boolean;
 	s3Endpoint: string;
@@ -34,6 +36,7 @@ type SettingsRow = {
 	incremental_frequency: BackupFrequency;
 	full_frequency: FullFrequency;
 	keep_count: number;
+	checkpoints_enabled: number;
 	r2_enabled: number;
 	s3_enabled: number;
 	s3_endpoint: string;
@@ -49,6 +52,7 @@ export const DEFAULT_SETTINGS: BackupSettings = {
 	frequency: 'off',
 	fullFrequency: 'off',
 	keepCount: 7,
+	checkpointsEnabled: true,
 	r2Enabled: true,
 	s3Enabled: false,
 	s3Endpoint: '',
@@ -71,6 +75,7 @@ export async function getBackupSettings(db: D1Like, siteId: string): Promise<Bac
 		frequency: row.incremental_frequency,
 		fullFrequency: row.full_frequency,
 		keepCount: row.keep_count,
+		checkpointsEnabled: row.checkpoints_enabled !== 0,
 		r2Enabled: row.r2_enabled === 1,
 		s3Enabled: row.s3_enabled === 1,
 		s3Endpoint: row.s3_endpoint,
@@ -87,6 +92,7 @@ export interface BackupSettingsInput {
 	frequency: string;
 	fullFrequency: string;
 	keepCount: number;
+	checkpointsEnabled: boolean;
 	r2Enabled: boolean;
 	s3Enabled: boolean;
 	s3Endpoint: string;
@@ -142,13 +148,13 @@ export async function saveBackupSettings(
 	await db
 		.prepare(
 			`INSERT INTO backup_settings (site_id, frequency, incremental_frequency, full_frequency, keep_count, r2_enabled, s3_enabled, s3_endpoint, s3_region,
-				s3_bucket, s3_prefix, s3_access_key_id, s3_secret, notify_email, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+				s3_bucket, s3_prefix, s3_access_key_id, s3_secret, notify_email, updated_at, checkpoints_enabled)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
 			ON CONFLICT (site_id) DO UPDATE SET frequency = excluded.frequency, incremental_frequency = excluded.incremental_frequency, full_frequency = excluded.full_frequency, keep_count = excluded.keep_count,
 				r2_enabled = excluded.r2_enabled, s3_enabled = excluded.s3_enabled, s3_endpoint = excluded.s3_endpoint,
 				s3_region = excluded.s3_region, s3_bucket = excluded.s3_bucket, s3_prefix = excluded.s3_prefix,
 				s3_access_key_id = excluded.s3_access_key_id, s3_secret = excluded.s3_secret,
-				notify_email = excluded.notify_email, updated_at = excluded.updated_at`
+				notify_email = excluded.notify_email, updated_at = excluded.updated_at, checkpoints_enabled = excluded.checkpoints_enabled`
 		)
 		.bind(
 			siteId,
@@ -166,7 +172,8 @@ export async function saveBackupSettings(
 			accessKeyId,
 			secret,
 			notifyEmail,
-			new Date().toISOString()
+			new Date().toISOString(),
+			input.checkpointsEnabled ? 1 : 0
 		)
 		.run();
 }
@@ -183,4 +190,10 @@ export async function getS3Config(db: D1Like, siteId: string, instanceSecret: st
 		accessKeyId: row.s3_access_key_id,
 		secretAccessKey: await decryptSecret(row.s3_secret, instanceSecret)
 	};
+}
+
+/** Points de restauration automatiques : activés tant que le site ne les a pas coupés. */
+export async function checkpointsEnabled(db: D1Like, siteId: string): Promise<boolean> {
+	const row = await db.prepare('SELECT checkpoints_enabled FROM backup_settings WHERE site_id = ?1').bind(siteId).first<{ checkpoints_enabled: number }>();
+	return row ? row.checkpoints_enabled !== 0 : true;
 }

@@ -27,8 +27,9 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
   if (!hasD1()) throw error(503, m.common_no_db());
 
   const db = await assertItem(params.siteId, params.collectionId, params.itemId);
-  const body = (await request.json()) as { data?: Record<string, unknown> };
-  await db.updateCollectionItem(params.itemId, body.data ?? {});
+  const body = (await request.json()) as { data?: Record<string, unknown>; status?: 'draft' | 'published' };
+  const status = body.status === 'published' || body.status === 'draft' ? body.status : undefined;
+  await db.updateCollectionItem(params.itemId, body.data ?? {}, status);
   return Response.json({ ok: true });
 };
 

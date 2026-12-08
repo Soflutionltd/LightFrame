@@ -15,11 +15,6 @@
     Layout,
     ArrowUpDown
   } from '#lib/components/icons.js';
-  import {
-    getUserSites,
-    deleteSite,
-    isSupabaseConfigured
-  } from '#lib/supabase/index.js';
   import type { Site } from '#lib/types/index.js';
   import type { PageData } from './$types';
   import { m } from '#lib/paraglide/messages.js';
@@ -45,6 +40,8 @@
       seo_defaults: {},
       settings: {},
       extensions: [],
+      sidebar_hidden_extensions: [],
+      linked_screens: [],
       is_published: true,
       created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
       updated_at: new Date(Date.now() - 3600000 * 2).toISOString()
@@ -58,6 +55,8 @@
       seo_defaults: {},
       settings: {},
       extensions: [],
+      sidebar_hidden_extensions: [],
+      linked_screens: [],
       is_published: false,
       created_at: new Date(Date.now() - 86400000 * 12).toISOString(),
       updated_at: new Date(Date.now() - 86400000).toISOString()
@@ -71,6 +70,8 @@
       seo_defaults: {},
       settings: {},
       extensions: [],
+      sidebar_hidden_extensions: [],
+      linked_screens: [],
       is_published: true,
       created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
       updated_at: new Date().toISOString()
@@ -117,12 +118,7 @@
       sites = (data.sites ?? []).map((s) => ({ ...s }));
       return;
     }
-    if (!isSupabaseConfigured) {
-      sites = DEMO_SITES;
-      return;
-    }
-    const rows = await getUserSites();
-    sites = rows.map((s) => ({ ...s }));
+    sites = DEMO_SITES;
   }
 
   $effect(() => {
@@ -176,9 +172,6 @@
           throw new Error(msg || m.common_delete_failed());
         }
         sites = sites.filter((s) => s.id !== site.id);
-      } else if (isSupabaseConfigured) {
-        await deleteSite(site.id);
-        await refreshSites();
       } else {
         sites = sites.filter((s) => s.id !== site.id);
       }

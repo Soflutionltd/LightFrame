@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.8.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.8.0...v1.8.1) (2026-12-03)
+
+
+### Corrections
+
+* **nouveautes:** notes de la version, absentes de la 1.8.0 ([474c8b3](https://github.com/Soflutionltd/lightframe-internal/commit/474c8b38da1b731ae77ba94b92763a14b9206e60))
+
+## [1.8.0](https://github.com/Soflutionltd/lightframe-internal/compare/v1.7.1...v1.8.0) (2026-12-03)
+
+
+### Nouveautés
+
+* **api:** droit de clé appstats:write, réservé à l'envoi des événements d'application ([780d8fc](https://github.com/Soflutionltd/lightframe-internal/commit/780d8fc346608837b7542f46418130aba9766221))
+* **api:** point d'accès /api/linked/session pour les écrans reliés ([c21eb5c](https://github.com/Soflutionltd/lightframe-internal/commit/c21eb5c216676889c592575e926e6e0128748207))
+* **appstats:** extension Statistiques d'application, tableau de bord et point d'envoi /api/collect/app ([66baafa](https://github.com/Soflutionltd/lightframe-internal/commit/66baafa34c1a03b2e1d045f0470b940958ac093c))
+* **appstats:** table app_events, rapport d'usage et purge à 25 mois ([70aad8c](https://github.com/Soflutionltd/lightframe-internal/commit/70aad8c0a621d71773cfb71140e56bccdcc141b1))
+* **ecrans-relies:** colonne sites.linked_screens et validation des écrans reliés ([5c449be](https://github.com/Soflutionltd/lightframe-internal/commit/5c449bedd2662a6d9d1abc8db04684e16ad3fcf4))
+* **ecrans-relies:** liens des écrans reliés dans le menu et la palette de commandes ([976b592](https://github.com/Soflutionltd/lightframe-internal/commit/976b5921e23e9ad8f288756cafab192b5ecc1421))
+* **ecrans-relies:** réglage des écrans reliés sur la page Extensions, réservé au propriétaire ([cf26597](https://github.com/Soflutionltd/lightframe-internal/commit/cf26597ba987fffbbc312ec1b6871e3e40eb3f92))
+* **extensions:** actions du réglage « Afficher dans la barre latérale », réservées au propriétaire ([876d207](https://github.com/Soflutionltd/lightframe-internal/commit/876d20751f99cd171dc28dd278e4c3bfd0737ecf))
+* **extensions:** colonne sites.sidebar_hidden_extensions et réglage de barre latérale des écrans reliés ([534559a](https://github.com/Soflutionltd/lightframe-internal/commit/534559a5f60ee45a2f911b54c6df3189f5388189))
+* **extensions:** page d'accueil déclarée par chaque extension ([a1010ba](https://github.com/Soflutionltd/lightframe-internal/commit/a1010ba40cd7e2d17e414a426576113276234728))
+* **extensions:** page Extensions comme point d'entrée, interrupteur de barre latérale par ligne ([d7ddc53](https://github.com/Soflutionltd/lightframe-internal/commit/d7ddc53ea8786f6a8ae00bb8cf5666e73d0f6ad0))
+* **polices:** bibliothèque de polices Fontsource copiées dans le stockage du site ([3eb181c](https://github.com/Soflutionltd/lightframe-internal/commit/3eb181c4439ecab485e75acdffd0212d950f93a2))
+* **reglages:** type de clé à la création, dont la clé d'envoi des statistiques d'application ([538db38](https://github.com/Soflutionltd/lightframe-internal/commit/538db386ae6d002c9e2b1267e4d3d9d38a73bdcd))
+
+
+### Corrections
+
+* **deps:** package-lock régénéré avec npm 10, accepté par npm ci 10 et 11 ([f39327a](https://github.com/Soflutionltd/lightframe-internal/commit/f39327a91ea78df20743a963e8cfde5f960a3309))
+* **deps:** package-lock resynchronisé pour npm ci (paquets [@emnapi](https://github.com/emnapi) optionnels) ([4010aaf](https://github.com/Soflutionltd/lightframe-internal/commit/4010aafdb425e1de790cafb385f66e4aa8616448))
+* **extensions:** erreur d'une action sur un écran relié affichée au-dessus de la liste ([79a8532](https://github.com/Soflutionltd/lightframe-internal/commit/79a85329df045cdfdc5d312c46a1131cca6993ac))
+* **extensions:** libellé d'état de la barre latérale sur une seule ligne ([e7a118a](https://github.com/Soflutionltd/lightframe-internal/commit/e7a118a96bfcaec5e70bc572aafd8c3340ff5de6))
+* **extensions:** vue mobile du tableau, cellules pleine largeur et cibles tactiles de 44 px ([02c9d4f](https://github.com/Soflutionltd/lightframe-internal/commit/02c9d4f93e1bd16d38f49b85092e3b02e1f054ba))
+* **polices:** identifiant de police contrôlé à l'installation et dans l'aperçu, licence Unlicense acceptée ([b5032c2](https://github.com/Soflutionltd/lightframe-internal/commit/b5032c2a072eebe3a2ee54ac1efc077876fec044))
+* **securite:** refus de la mesure d'audience hors du journal de sécurité, qui garde l'adresse IP ([ffe9d6d](https://github.com/Soflutionltd/lightframe-internal/commit/ffe9d6d7206eebf50f50a08feeaa313726ecd15d))
+* **statistiques:** sels détruits avant la purge des événements d'application ([ff692d7](https://github.com/Soflutionltd/lightframe-internal/commit/ff692d7aca9104ee41651f0f3728ba135c7eb33e))
+
 ## [1.7.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.7.0...v1.7.1) (2026-12-01)
 
 

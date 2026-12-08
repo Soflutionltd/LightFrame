@@ -6,6 +6,10 @@ describe('pages au style du back-office', () => {
 		for (const path of ['/app', '/admin/login', '/invitation/abc', '/setup']) expect(isAdminChromePath(path)).toBe(true);
 	});
 
+	it('couvrent la page publique d’une comparaison de vitesse partagée, qui montre un rapport du back-office', () => {
+		expect(isAdminChromePath('/lf-speed/abc')).toBe(true);
+	});
+
 	it('laissent le site public à son style', () => {
 		for (const path of ['/', '/blog', '/oeuvres/ice', '/invitations-presse', '/application']) expect(isAdminChromePath(path)).toBe(false);
 	});

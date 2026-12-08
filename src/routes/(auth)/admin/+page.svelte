@@ -3,6 +3,7 @@
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { afterSignInPath } from '#lib/utils/after-sign-in.js';
   import { page } from '$app/state';
   import { Mail, Lock, Loader2, Eye, EyeOff } from '#lib/components/icons.js';
   import { signIn } from '#lib/auth-client.js';
@@ -31,7 +32,7 @@
         errorMessage = authErrorText(error);
         return;
       }
-      await goto('/app');
+      await goto(afterSignInPath(page.url.searchParams));
     } catch (err) {
       errorMessage = m.auth_err_generic();
     } finally {

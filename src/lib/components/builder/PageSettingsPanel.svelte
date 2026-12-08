@@ -18,6 +18,7 @@
     onupdateSeo,
     site,
     checkPath = null,
+    parent = null,
     revision = 0,
     unsaved = false
   }: {
@@ -25,6 +26,8 @@
     site?: Pick<Site, 'name' | 'seo_defaults' | 'custom_domain'> | null;
     /** Chemin public lu pour vérifier le contenu (instance mono-site). */
     checkPath?: string | null;
+    /** Page sous laquelle celle-ci est rangée : le début du lien vient d'elle. */
+    parent?: { title: string; slug: string } | null;
     revision?: number;
     unsaved?: boolean;
     onupdateTitle?: (title: string) => void;
@@ -47,8 +50,12 @@
       .replace(/^-|-$/g, '');
   }
 
+  /** Début du lien imposé par la page parente (`hebergement/`), vide à la racine. */
+  let prefix = $derived(parent ? `${parent.slug.replace(/^\/+|\/+$/g, '')}/` : '');
+
   function handleSlugInput(value: string) {
-    onupdateSlug?.(slugify(value));
+    // Sous une page parente, seul le dernier segment se saisit : une barre y devient un tiret.
+    onupdateSlug?.(prefix ? `${prefix}${slugify(value).replace(/\//g, '-')}` : slugify(value));
   }
 
   const SCHEMA_TYPES: Array<{ value: PageSchemaType | ''; label: () => string }> = [
@@ -87,17 +94,20 @@
         <p class="hint">{m.ps_home_hint()} (<code>/</code>).</p>
       {:else}
         <div class="slug-field">
-          <span class="slug-prefix">/</span>
+          <span class="slug-prefix">/{prefix}</span>
           <input
             id="page-slug"
             type="text"
             class="field-input slug-input"
-            value={page.slug.replace(/^\//, '')}
+            value={prefix && page.slug.startsWith(prefix) ? page.slug.slice(prefix.length) : page.slug.replace(/^\//, '')}
             oninput={(e) => handleSlugInput(e.currentTarget.value)}
             placeholder={m.ps_slug_placeholder()}
             spellcheck="false"
           />
         </div>
+        {#if parent}
+          <p class="hint">{m.ps_parent_hint({ title: parent.title })}</p>
+        {/if}
         {#if page.status === 'published'}
           <p class="hint">{m.ps_redirect_hint()}</p>
         {/if}

@@ -2,6 +2,7 @@
   LIGHTFRAME — Auth layout (light theme, centered card)
 -->
 <script lang="ts">
+  import '#lib/styles/admin.css';
   import type { Snippet } from 'svelte';
   import AdminChrome from '#lib/components/app/AdminChrome.svelte';
   import BrandHead from '#lib/components/brand/BrandHead.svelte';

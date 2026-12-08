@@ -1,0 +1,60 @@
+{
+	"version": "1.8.1",
+	"date": null,
+	"items": [
+		{
+			"title": {
+				"fr": "Bibliothèque de polices",
+				"en": "Font library",
+				"de": "Schriftbibliothek",
+				"it": "Libreria di font",
+				"es": "Biblioteca de fuentes",
+				"pt": "Biblioteca de fontes"
+			},
+			"text": {
+				"fr": "Dans Styles globaux, cherchez parmi plus de 2 000 polices libres et installez-en une en un clic. Elle est copiée dans votre site : vos visiteurs la reçoivent depuis votre domaine, sans service tiers.",
+				"en": "In Global styles, search over 2,000 free fonts and install one in a click. It is copied into your site: visitors get it from your domain, with no third-party service.",
+				"de": "Durchsuchen Sie unter Globale Stile über 2.000 freie Schriften und installieren Sie eine mit einem Klick. Sie wird in Ihre Website kopiert: Besucher laden sie von Ihrer Domain, ohne Drittanbieter.",
+				"it": "In Stili globali, cerca tra oltre 2.000 font liberi e installane uno con un clic. Viene copiato nel tuo sito: i visitatori lo ricevono dal tuo dominio, senza servizi di terzi.",
+				"es": "En Estilos globales, busca entre más de 2000 fuentes libres e instala una con un clic. Se copia en tu sitio: tus visitantes la reciben desde tu dominio, sin servicios de terceros.",
+				"pt": "Em Estilos globais, pesquise entre mais de 2000 fontes livres e instale uma com um clique. É copiada para o seu site: os visitantes recebem-na a partir do seu domínio, sem serviços de terceiros."
+			}
+		},
+		{
+			"title": {
+				"fr": "Statistiques d'application",
+				"en": "App statistics",
+				"de": "App-Statistiken",
+				"it": "Statistiche dell'app",
+				"es": "Estadísticas de la aplicación",
+				"pt": "Estatísticas da aplicação"
+			},
+			"text": {
+				"fr": "Une nouvelle extension suit l'usage de votre application mobile : un tableau de bord, une clé d'envoi dédiée dans les réglages, et des données effacées au bout de 25 mois.",
+				"en": "A new extension tracks how your mobile app is used: a dashboard, a dedicated sending key in settings, and data erased after 25 months.",
+				"de": "Eine neue Erweiterung erfasst die Nutzung Ihrer mobilen App: ein Dashboard, ein eigener Sendeschlüssel in den Einstellungen und Daten, die nach 25 Monaten gelöscht werden.",
+				"it": "Una nuova estensione segue l'uso della tua app mobile: una dashboard, una chiave di invio dedicata nelle impostazioni e dati cancellati dopo 25 mesi.",
+				"es": "Una nueva extensión sigue el uso de tu aplicación móvil: un panel, una clave de envío propia en los ajustes y datos borrados a los 25 meses.",
+				"pt": "Uma nova extensão acompanha a utilização da sua aplicação móvel: um painel, uma chave de envio própria nas definições e dados apagados ao fim de 25 meses."
+			}
+		},
+		{
+			"title": {
+				"fr": "Écrans reliés et page Extensions",
+				"en": "Linked screens and Extensions page",
+				"de": "Verknüpfte Bildschirme und Seite Erweiterungen",
+				"it": "Schermate collegate e pagina Estensioni",
+				"es": "Pantallas enlazadas y página Extensiones",
+				"pt": "Ecrãs ligados e página Extensões"
+			},
+			"text": {
+				"fr": "Ajoutez au menu les écrans d'une autre application de votre domaine, et choisissez depuis la page Extensions ce qui apparaît dans la barre latérale.",
+				"en": "Add screens from another app on your domain to the menu, and choose from the Extensions page what appears in the sidebar.",
+				"de": "Fügen Sie dem Menü Bildschirme einer anderen App Ihrer Domain hinzu und wählen Sie auf der Seite Erweiterungen, was in der Seitenleiste erscheint.",
+				"it": "Aggiungi al menu le schermate di un'altra app del tuo dominio e scegli dalla pagina Estensioni cosa appare nella barra laterale.",
+				"es": "Añade al menú las pantallas de otra aplicación de tu dominio y elige desde la página Extensiones lo que aparece en la barra lateral.",
+				"pt": "Adicione ao menu os ecrãs de outra aplicação do seu domínio e escolha na página Extensões o que aparece na barra lateral."
+			}
+		}
+	]
+}

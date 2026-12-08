@@ -5,6 +5,8 @@ import { getServerDb } from '#lib/db/server.js';
 import { assertSiteAccess, requireApiKey } from '#lib/server/v1/auth.js';
 import { pageMutationResult } from '#lib/server/v1/response.js';
 import { updatePageDraft } from '#lib/server/cms/pages.js';
+import { throwPageTreeRefusal } from '#lib/server/page-tree-http.js';
+import { checkpointBefore } from '#lib/server/backup/before-change.js';
 
 const patchSchema = z.object({
   title: z.string().min(1).optional(),
@@ -45,7 +47,7 @@ export const PATCH: RequestHandler = async ({ params, request, url }) => {
     slug: body.slug,
     seo: body.seo,
     is_homepage: body.is_homepage
-  }, { editorId: auth.userId });
+  }, { editorId: auth.userId }).catch(throwPageTreeRefusal);
   return Response.json(pageMutationResult(updated, site.slug, url.origin));
 };
 
@@ -58,6 +60,7 @@ export const DELETE: RequestHandler = async ({ params, request }) => {
 
   const { db, page } = await loadOwnedPage(params.pageId, auth.userId, auth.siteId);
   assertSiteAccess(auth, page.site_id);
-  await db.deletePage(params.pageId);
+  await checkpointBefore(page.site_id, 'delete', auth.userId);
+  await db.deletePage(params.pageId).catch(throwPageTreeRefusal);
   return Response.json({ ok: true, deleted_id: params.pageId });
 };

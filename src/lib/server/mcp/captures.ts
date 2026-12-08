@@ -16,10 +16,11 @@ export const MAX_CAPTURE_BYTES = 1_500_000;
 const KEPT_MS = 48 * 60 * 60 * 1000;
 const NAVIGATION_TIMEOUT_MS = 20_000;
 
-export type CaptureScreen = 'desktop' | 'phone';
+export type CaptureScreen = 'desktop' | 'tablet' | 'phone';
 
 const VIEWPORTS: Record<CaptureScreen, { width: number; height: number; isMobile: boolean; hasTouch: boolean }> = {
 	desktop: { width: 1280, height: 800, isMobile: false, hasTouch: false },
+	tablet: { width: 768, height: 1024, isMobile: true, hasTouch: true },
 	phone: { width: 375, height: 812, isMobile: true, hasTouch: true }
 };
 

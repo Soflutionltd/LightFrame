@@ -20,17 +20,17 @@
 </script>
 
 {#if level === 'h1'}
-  <h1 class="heading h1" style={inlineStyles}>{text}</h1>
+  <h1 class="heading h1" style={inlineStyles} data-lf-text="text">{text}</h1>
 {:else if level === 'h2'}
-  <h2 class="heading h2" style={inlineStyles}>{text}</h2>
+  <h2 class="heading h2" style={inlineStyles} data-lf-text="text">{text}</h2>
 {:else if level === 'h3'}
-  <h3 class="heading h3" style={inlineStyles}>{text}</h3>
+  <h3 class="heading h3" style={inlineStyles} data-lf-text="text">{text}</h3>
 {:else if level === 'h4'}
-  <h4 class="heading h4" style={inlineStyles}>{text}</h4>
+  <h4 class="heading h4" style={inlineStyles} data-lf-text="text">{text}</h4>
 {:else if level === 'h5'}
-  <h5 class="heading h5" style={inlineStyles}>{text}</h5>
+  <h5 class="heading h5" style={inlineStyles} data-lf-text="text">{text}</h5>
 {:else}
-  <h6 class="heading h6" style={inlineStyles}>{text}</h6>
+  <h6 class="heading h6" style={inlineStyles} data-lf-text="text">{text}</h6>
 {/if}
 
 <style>

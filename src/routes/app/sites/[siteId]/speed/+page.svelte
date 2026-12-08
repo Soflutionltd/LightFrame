@@ -1,7 +1,7 @@
 <!--
-  LIGHTFRAME - Vitesse : notes Google PageSpeed d'une page publiée (mobile et ordinateur),
-  ce qui la ralentit, détail de ses fichiers, évolution des notes, et Core Web Vitals mesurés
-  chez les visiteurs.
+  LIGHTFRAME - Vitesse : notes LightFrame d'une page publiée (vrais visiteurs et contrôles du HTML),
+  mesure de labo Google PageSpeed quand la clé est posée (mobile et ordinateur), ce qui la ralentit,
+  détail de ses fichiers, évolution des notes, et Core Web Vitals mesurés chez les visiteurs.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -11,6 +11,7 @@
 	import SpeedCompare from '#lib/components/app/speed/SpeedCompare.svelte';
 	import SpeedCoverage from '#lib/components/app/speed/SpeedCoverage.svelte';
 	import SpeedDetail from '#lib/components/app/speed/SpeedDetail.svelte';
+	import SpeedOwnScores from '#lib/components/app/speed/SpeedOwnScores.svelte';
 	import SpeedScanCard from '#lib/components/app/speed/SpeedScanCard.svelte';
 	import SpeedSite from '#lib/components/app/speed/SpeedSite.svelte';
 	import StatsVitals from '#lib/components/app/statistics/StatsVitals.svelte';
@@ -289,11 +290,16 @@
 			{/if}
 
 			{#if available.compare}
-				<SpeedCompare {siteId} options={available.compare.options} a={available.compare.a} b={available.compare.b} comparison={available.compare.comparison} />
+				<SpeedCompare {siteId} options={available.compare.options} a={available.compare.a} b={available.compare.b} comparison={available.compare.comparison} canShare={available.canShare}
+					shares={available.shares}
+					created={form?.shareId && form.shareUrl ? { id: form.shareId, url: form.shareUrl } : null}
+				/>
 			{:else if !available.selected}
 				<SpeedSite
 					pages={available.sitePages}
 					vitals={available.vitals.summary}
+					field={available.fieldSite}
+					days={available.vitalsDays}
 					canMeasure={Boolean(available.configured && available.origin)}
 					queued={available.queued}
 					batch={available.scanBatch}
@@ -327,7 +333,18 @@
 				{/each}
 			</div>
 
-			{#if !audit && tab !== 'history'}
+			{#if tab === 'summary' && available.fieldPage}
+				<SpeedOwnScores
+					field={available.fieldPage[strategy]}
+					fieldSite={available.fieldSite[strategy]}
+					html={available.scan?.scores ?? null}
+					lab={audit?.scores ?? null}
+					labTitle={m.speed_own_lab_title({ device: inSentence(STRATEGY_LABELS[strategy]()) })}
+					days={available.vitalsDays}
+				/>
+			{/if}
+
+			{#if !audit && tab !== 'history' && (tab !== 'summary' || available.configured)}
 				<div class="empty">
 					<Gauge size={26} />
 					<p class="empty-title">{m.speed_not_analyzed({ device: inSentence(STRATEGY_LABELS[strategy]()) })}</p>

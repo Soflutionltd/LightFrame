@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import type { D1Like } from '#lib/db/d1-adapter.js';
-import { SpeedScanError, pageSpeedScan, pruneSpeedScans, saveSpeedScan, scanOrigin, scanPage, scanSitePages, siteSpeedScans } from './speed-scan';
+import { SpeedScanError, brokenInternalLinks, pageSpeedScan, pruneSpeedScans, saveSpeedScan, scanOrigin, scanPage, scanSitePages, siteContext, siteSpeedScans } from './speed-scan';
 
 vi.mock('#lib/db/server.js', () => ({ getServerD1: vi.fn(), getServerDb: vi.fn() }));
 vi.mock('#lib/server/site-loader.js', () => ({ isSiteInstance: vi.fn() }));
@@ -13,6 +13,8 @@ const ORIGIN = 'https://www.example.com';
 function memoryD1(): D1Like {
 	const raw = new DatabaseSync(':memory:');
 	raw.exec(readFileSync('migrations/0041_speed_scans.sql', 'utf8'));
+	raw.exec(readFileSync('migrations/0051_speed_scan_checks.sql', 'utf8'));
+	raw.exec(readFileSync('migrations/0053_seo_audit.sql', 'utf8'));
 	return {
 		prepare(query: string) {
 			const statement = (values: unknown[]) => ({
@@ -132,5 +134,103 @@ describe('enregistrement', () => {
 		await pruneSpeedScans(db, SITE, ['/']);
 		expect([...(await siteSpeedScans(db, SITE)).keys()]).toEqual(['/']);
 		expect((await siteSpeedScans(db, 'autre-site')).size).toBe(1);
+	});
+});
+
+describe('contrôles Accessibilité, Bonnes pratiques et SEO', () => {
+	const PAGE_HTML = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Accueil</title><meta name="description" content="d"></head><body><main><h1>Accueil</h1></main></body></html>';
+
+	function site(routes: Record<string, () => Response>): typeof fetch {
+		return (async (url: string) => {
+			const route = routes[url];
+			if (!route) throw new TypeError(`inattendu : ${url}`);
+			return route();
+		}) as unknown as typeof fetch;
+	}
+
+	it('lit le robots.txt et la redirection de http une fois par lot, et enregistre les contrôles', async () => {
+		const db = memoryD1();
+		const calls: string[] = [];
+		const routes: Record<string, () => Response> = {
+			[`${ORIGIN}/robots.txt`]: () => new Response('User-agent: *\nDisallow: /prive', { headers: { 'content-type': 'text/plain' } }),
+			'http://www.example.com/': () => new Response(null, { status: 301, headers: { location: `${ORIGIN}/` } }),
+			[`${ORIGIN}/`]: () => html(PAGE_HTML),
+			[`${ORIGIN}/prive`]: () => new Response(PAGE_HTML, { headers: { 'content-type': 'text/html', 'x-robots-tag': 'noarchive' } })
+		};
+		const fetchFn = (async (url: string, init?: RequestInit) => {
+			calls.push(url);
+			return site(routes)(url, init);
+		}) as unknown as typeof fetch;
+		await scanSitePages({ db, siteId: SITE, origin: ORIGIN, paths: ['/', '/prive'], fetchFn });
+		expect(calls.filter((url) => url.endsWith('/robots.txt'))).toHaveLength(1);
+		const scans = await siteSpeedScans(db, SITE);
+		const failed = (path: string) => scans.get(path)?.checks?.filter((check) => !check.passed).map((check) => check.id);
+		expect(failed('/')).toEqual([]);
+		expect(failed('/prive')).toEqual(['is-crawlable']);
+		expect(scans.get('/')?.checks?.find((check) => check.id === 'redirects-http')?.passed).toBe(true);
+	});
+
+	it('contexte du site : robots.txt absent, en erreur ou injoignable ; site local sans version https', async () => {
+		const missing = await siteContext(ORIGIN, site({ [`${ORIGIN}/robots.txt`]: () => new Response('', { status: 404 }), 'http://www.example.com/': () => html('') }));
+		expect(missing).toEqual({ robots: { status: 404, content: '' }, httpRedirects: false });
+		const broken = await siteContext(ORIGIN, site({}));
+		expect(broken).toEqual({ robots: null, httpRedirects: null });
+		const local = await siteContext('http://localhost:5173', site({ 'http://localhost:5173/robots.txt': () => new Response('User-agent: *') }));
+		expect(local).toEqual({ robots: { status: 200, content: 'User-agent: *' }, httpRedirects: null });
+	});
+
+	it('un diagnostic d’avant les contrôles se relit sans eux', async () => {
+		const db = memoryD1();
+		await db
+			.prepare(`INSERT INTO speed_scans (site_id, path, html_bytes, images, scripts, stylesheets, issue_count, issues, scanned_at) VALUES (?, '/', 10, 0, 0, 0, 0, '[]', '2026-11-01T00:00:00.000Z')`)
+			.bind(SITE)
+			.run();
+		expect((await pageSpeedScan(db, SITE, '/'))?.checks).toBeNull();
+	});
+});
+
+describe('audit SEO de la page', () => {
+	const PAGE = `<!DOCTYPE html><html lang="fr"><head><title>Galerie</title><link rel="icon" href="/i.png"></head>
+		<body><h1>Galerie</h1><h1>Encore</h1><img src="/d.webp" role="presentation" alt="Décor">
+		<video src="/v.mp4" autoplay></video><a href="/contact">Contact</a><a href="/ancien">Ancien</a></body></html>`;
+
+	function site(pages: Record<string, Response | (() => Response)>): typeof fetch {
+		return (async (url: string) => {
+			const answer = pages[new URL(url).pathname];
+			if (answer) return typeof answer === 'function' ? answer() : answer.clone();
+			return new Response('introuvable', { status: 404, headers: { 'content-type': 'text/html' } });
+		}) as unknown as typeof fetch;
+	}
+
+	it('relève les défauts du moteur et ceux du CMS, et garde les faits comparés entre pages', async () => {
+		const scan = await scanPage({ origin: ORIGIN, path: '/galerie', fetchFn: site({ '/galerie': html(PAGE) }) });
+		const rules = scan.seo?.issues.map((issue) => issue.rule) ?? [];
+		expect(rules).toEqual(expect.arrayContaining(['h1-multiple', 'description-missing', 'jsonld-absent', 'image-decorative-alt', 'video-autoplay-uncontrolled']));
+		expect(scan.seo).toMatchObject({ hasIcon: true, brokenLinks: null, facts: { title: 'Galerie', links: ['/contact', '/ancien'] } });
+	});
+
+	it('avec les chemins publiés, vérifie les autres liens internes et ne garde que ceux qui répondent 404', async () => {
+		const db = memoryD1();
+		const fetchFn = site({ '/galerie': html(PAGE) });
+		await scanSitePages({ db, siteId: SITE, origin: ORIGIN, paths: ['/galerie'], fetchFn, knownPaths: ['/galerie', '/contact'] });
+		expect((await pageSpeedScan(db, SITE, '/galerie'))?.seo?.brokenLinks).toEqual(['/ancien']);
+		// Relue seule (après une publication), la page garde la dernière vérification de ses liens.
+		await scanSitePages({ db, siteId: SITE, origin: ORIGIN, paths: ['/galerie'], fetchFn });
+		expect((await pageSpeedScan(db, SITE, '/galerie'))?.seo?.brokenLinks).toEqual(['/ancien']);
+	});
+
+	it('ne vérifie ni les fichiers, ni les chemins connus, et une erreur réseau ne prouve rien', async () => {
+		const fetchFn = vi.fn(async () => {
+			throw new TypeError('réseau');
+		});
+		expect(await brokenInternalLinks(['/plan.pdf', '/connu', '/x'], new Set(['/connu']), ORIGIN, fetchFn as unknown as typeof fetch)).toEqual([]);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('ne lit jamais un autre domaine, même par un chemin qui commence par //', async () => {
+		const fetchFn = vi.fn(async () => new Response('', { status: 404 }));
+		expect(await brokenInternalLinks(['//autre.example/x', '/absent'], new Set(), ORIGIN, fetchFn as unknown as typeof fetch)).toEqual(['/absent']);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+		expect(String((fetchFn.mock.calls[0] as unknown[])[0])).toBe(new URL('/absent', ORIGIN).href);
 	});
 });

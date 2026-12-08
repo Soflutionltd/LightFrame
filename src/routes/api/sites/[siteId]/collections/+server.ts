@@ -6,14 +6,14 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import type { CollectionField } from '#lib/supabase/collections.js';
+import type { CollectionField } from '#lib/types/content.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { m } from '#lib/paraglide/messages.js';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
   await requireSiteAccess({ locals }, params.siteId, 'author');
   const collections = await getServerDb().getCollections(params.siteId);
-  return Response.json({ collections, source: hasD1() ? 'd1' : 'supabase' });
+  return Response.json({ collections, source: 'd1' });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {

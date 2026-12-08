@@ -3,6 +3,8 @@
  * Global UI state using Svelte 5 runes
  */
 
+import { untrack } from 'svelte';
+
 /** Modal types */
 export type ModalType = 
   | 'none'
@@ -83,7 +85,9 @@ class UIState {
     const id = crypto.randomUUID();
     const toast: Toast = { id, type, message, duration };
     
-    this.toasts = [...this.toasts, toast];
+    // Lecture hors suivi : un `$effect` qui affiche un message ne doit pas dépendre de la liste
+    // qu'il modifie, sinon il se relance sans fin.
+    this.toasts = [...untrack(() => this.toasts), toast];
     
     // Auto remove
     if (duration > 0) {

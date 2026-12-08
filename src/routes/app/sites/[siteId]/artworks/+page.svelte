@@ -9,7 +9,7 @@
 	import GalleryOverview from '#lib/components/app/extensions/GalleryOverview.svelte';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { Plus, Frame, Edit, Trash2, Brush, PenSquare, Check, X, MoveVertical } from '#lib/components/icons.js';
-	import type { Artwork, ArtworkStatus } from '#lib/supabase/index.js';
+	import type { Artwork, ArtworkStatus } from '#lib/types/content.js';
 	import * as artworksApi from '#lib/api/artworks.js';
 	import { readDemoArtworks, writeDemoArtworks } from '#lib/utils/demo-artworks.js';
 	import { m } from '#lib/paraglide/messages.js';

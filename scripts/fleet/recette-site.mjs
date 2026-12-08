@@ -4,7 +4,8 @@
  *
  * La recette reçoit n'importe quelle branche avant sa publication (workflow « Recette ») ; aucun
  * client ne s'y trouve. Sorties (GITHUB_OUTPUT) : slug, config, url, check, version (vX.Y.Z du
- * package.json de la branche installée).
+ * package.json de la branche installée), split (`1` si la recette est découpée en trois Workers,
+ * voir split.mjs).
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +27,8 @@ const outputs = {
   config: site.config,
   url: site.url,
   check: JSON.stringify(site.check ?? ['/']),
-  version: `v${version}`
+  version: `v${version}`,
+  split: site.split === true ? '1' : ''
 };
 
 console.log(`Recette : ${site.slug} (${site.url}), version ${outputs.version}`);

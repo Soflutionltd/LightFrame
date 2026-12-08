@@ -10,7 +10,7 @@ import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { mediaSecurityHeaders } from '#lib/db/media-type.js';
 import { BACKUP_PREFIX } from '#lib/server/backup/format.js';
-import { SPEED_REPORT_PREFIX } from '#lib/types/speed.js';
+import { SPEED_REPORT_PREFIX, SPEED_SHARE_PREFIX } from '#lib/types/speed.js';
 
 export const GET: RequestHandler = async ({ params, setHeaders }) => {
   const bucket = env.MEDIA_BUCKET;
@@ -22,6 +22,8 @@ export const GET: RequestHandler = async ({ params, setHeaders }) => {
   if (key.startsWith(BACKUP_PREFIX)) throw error(404, 'Fichier introuvable');
   // Rapports bruts des analyses de vitesse : lus seulement par l'administration.
   if (key.startsWith(SPEED_REPORT_PREFIX)) throw error(404, 'Fichier introuvable');
+  // Comparaisons partagées : remises seulement par leur lien à jeton.
+  if (key.startsWith(SPEED_SHARE_PREFIX)) throw error(404, 'Fichier introuvable');
   // Fichiers vendus par la boutique : remis seulement par lien de téléchargement, après paiement.
   if (/^[^/]+\/private-/.test(key)) throw error(404, 'Fichier introuvable');
 

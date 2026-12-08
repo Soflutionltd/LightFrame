@@ -32,6 +32,23 @@ describe('modifications de blocs par un assistant', () => {
 		expect(planned.touched).toBe('a');
 	});
 
+	it('retire la mise en forme d’un paragraphe dont l’assistant réécrit le texte', () => {
+		const before = doc();
+		before.blocks[0].props = { content: 'un', contentDoc: { type: 'doc', content: [] } };
+		const planned = planPageEdits(parse([{ op: 'update', block_id: 'a', props: { content: 'nouveau' } }]), before.blocks);
+		if ('error' in planned) throw new Error(planned.error);
+		expect(applyEdits(before, planned.edits).blocks[0].props).toEqual({ content: 'nouveau' });
+	});
+
+	it('garde la mise en forme quand l’assistant change un autre réglage du paragraphe', () => {
+		const before = doc();
+		const contentDoc = { type: 'doc', content: [] };
+		before.blocks[0].props = { content: 'un', contentDoc };
+		const planned = planPageEdits(parse([{ op: 'update', block_id: 'a', props: { align: 'center' } }]), before.blocks);
+		if ('error' in planned) throw new Error(planned.error);
+		expect(applyEdits(before, planned.edits).blocks[0].props).toEqual({ content: 'un', contentDoc, align: 'center' });
+	});
+
 	it('insère un bloc à la fin par défaut et lui donne un identifiant, enfants compris', () => {
 		const { result, created } = run([
 			{ op: 'insert', block: { component: 'Section', props: {}, styles: {}, children: [{ component: 'Text', props: { content: 'x' }, styles: {} }] } }

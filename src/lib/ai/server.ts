@@ -24,7 +24,7 @@ export interface AIProvider {
 }
 
 const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct';
-const OPENAI_MODEL = 'gpt-4o-mini';
+const OPENAI_MODEL = 'gpt-5.4-mini';
 
 /** Composants autorisés en génération (flat list, pas de conteneurs imbriqués). */
 const ALLOWED = new Set([

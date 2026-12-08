@@ -1,10 +1,9 @@
 import type { PageServerLoad } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
-import { isSupabaseConfigured } from '#lib/supabase/client.js';
 
 export const load: PageServerLoad = async ({ params }) => {
 	let artworks: Awaited<ReturnType<ReturnType<typeof getServerDb>['getArtworks']>> = [];
-	const fromDb = hasD1() || isSupabaseConfigured;
+	const fromDb = hasD1();
 	if (fromDb) {
 		artworks = await getServerDb().getArtworks(params.siteId);
 	}

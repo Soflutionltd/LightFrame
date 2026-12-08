@@ -1,11 +1,10 @@
 /**
  * LIGHTFRAME — Client des routes /api/sites/:siteId/artworks.
  *
- * Passe toujours par le serveur : c'est lui qui choisit le store (D1 ou
- * Supabase) via l'adapter. L'admin n'a donc plus à connaître la source.
+ * Passe toujours par le serveur, qui lit et écrit dans D1.
  */
 
-import type { Artwork, CreateArtworkPayload } from '#lib/supabase/artworks.js';
+import type { Artwork, CreateArtworkPayload } from '#lib/types/content.js';
 import { m } from '#lib/paraglide/messages.js';
 
 async function readError(res: Response, fallback: string): Promise<string> {

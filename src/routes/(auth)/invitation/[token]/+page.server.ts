@@ -15,9 +15,7 @@ import { isSiteInstance } from '#lib/server/site-loader.js';
 import { MemberError, acceptInvitation, findInvitation } from '#lib/server/site-members.js';
 import { SITE_ROLE_LABELS } from '#lib/utils/site-roles.js';
 import { m } from '#lib/paraglide/messages.js';
-
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 128;
+import { newPasswordError } from '#lib/utils/password-limits.js';
 
 /** Better Auth répond en anglais ; seul le refus de notre garde d'inscription (FORBIDDEN) est déjà traduit. */
 function signUpErrorMessage(err: APIError): string {
@@ -69,9 +67,8 @@ export const actions: Actions = {
 		const name = String(form.get('name') ?? '').trim();
 		const password = String(form.get('password') ?? '');
 		if (!name || name.length > 80) return fail(400, { message: m.auth_name_required({ max: 80 }) });
-		if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-			return fail(400, { message: m.auth_err_password_length({ min: MIN_PASSWORD, max: MAX_PASSWORD }) });
-		}
+		const weak = newPasswordError(password);
+		if (weak) return fail(400, { message: weak });
 		if (password !== String(form.get('confirm') ?? '')) {
 			return fail(400, { message: m.auth_passwords_mismatch() });
 		}

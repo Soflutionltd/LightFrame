@@ -12,6 +12,7 @@ import {
 	MAX_PEERS,
 	RATE_MESSAGES_BURST,
 	RATE_MESSAGES_PER_S,
+	RoomBlockLocked,
 	RoomConflict,
 	RoomCore,
 	parseClientMessage,
@@ -319,6 +320,8 @@ describe('salle de page', () => {
 	it('garde le brouillon dans l’historique avant de supprimer le bloc où quelqu’un d’autre travaille', async () => {
 		const ana = await join('ana');
 		const noah = await join('noah');
+		// Ana a la main sur b ; Noah l'a seulement sélectionné.
+		await room.receive(ana, JSON.stringify({ type: 'presence', block: 'b' }));
 		await room.receive(noah, JSON.stringify({ type: 'presence', block: 'b' }));
 		await room.receive(ana, JSON.stringify({ type: 'edits', seq: 1, edits: [{ t: 'remove', id: 'b' }] }));
 
@@ -537,6 +540,31 @@ describe('salle de page', () => {
 			expect(store.page?.title).toBe('Contact');
 		});
 
+		it('refuse applyEdits si la révision attendue est périmée, sans rien écraser', async () => {
+			const ana = await join('ana');
+			await room.receive(ana, edit(1, 'a', 'Ana'));
+			const stale = room.applyEdits(
+				[{ t: 'set', id: 'a', field: 'props', key: 'content', value: 'Claude périmé' }],
+				'assistant:noah:claude',
+				undefined,
+				3
+			);
+			await expect(stale).rejects.toBeInstanceOf(RoomConflict);
+			expect(store.page?.blocks[0].props.content).toBe('Ana');
+		});
+
+		it('accepte applyEdits quand la révision attendue correspond', async () => {
+			const done = await room.applyEdits(
+				[{ t: 'set', id: 'a', field: 'props', key: 'content', value: 'Claude à jour' }],
+				'assistant:noah:claude',
+				undefined,
+				3
+			);
+			expect(done.applied).toBe(1);
+			expect(done.revision).toBe(4);
+			expect(store.page?.blocks[0].props.content).toBe('Claude à jour');
+		});
+
 		it('fait suivre aux éditeurs ouverts une version restaurée en base', async () => {
 			const ana = await join('ana');
 			store.page = { ...store.page!, blocks: [text('a', 'restauré')], revision: 7 };
@@ -564,6 +592,128 @@ describe('salle de page', () => {
 			const ana = await join('ana');
 			await room.announcePublished('noah', 'Noah');
 			expect(ana.of('published')).toEqual([{ type: 'published', userId: 'noah', by: 'Noah' }]);
+		});
+	});
+
+	describe('main sur les blocs', () => {
+		const presence = (block: string | null) => JSON.stringify({ type: 'presence', block });
+		const holdsOf = (socket: FakeSocket, clientId: string) =>
+			socket.of('presence').at(-1)?.peers.find((peer) => peer.clientId === clientId)?.holds;
+
+		it('qui sélectionne un bloc libre en a la main, les autres le voient', async () => {
+			const ana = await join('ana');
+			const noah = await join('noah');
+			await room.receive(ana, presence('a'));
+			expect(holdsOf(noah, 'ana-tab')).toEqual(['a']);
+			await room.receive(noah, presence('a'));
+			expect(holdsOf(ana, 'noah-tab')).toEqual([]);
+		});
+
+		it('retire du lot ce qui touche le bloc d’un autre, laisse passer le reste et le dit', async () => {
+			const ana = await join('ana');
+			const noah = await join('noah');
+			await room.receive(ana, presence('a'));
+			await room.receive(
+				noah,
+				JSON.stringify({
+					type: 'edits',
+					seq: 4,
+					edits: [
+						{ t: 'set', id: 'a', field: 'props', key: 'content', value: 'refusé' },
+						{ t: 'set', id: 'b', field: 'props', key: 'content', value: 'accepté' },
+						{ t: 'remove', id: 'a' }
+					]
+				})
+			);
+			expect(noah.of('locked')).toEqual([{ type: 'locked', seq: 4, block: 'a', by: 'ana' }]);
+			const echo = noah.of('edits').at(-1)!;
+			expect(echo.seq).toBe(4);
+			expect(echo.edits).toEqual([{ t: 'set', id: 'b', field: 'props', key: 'content', value: 'accepté' }]);
+			await room.receive(ana, edit(1, 'a', 'par Ana'));
+			expect(ana.of('edits').at(-1)!.edits).toHaveLength(1);
+		});
+
+		it('ne laisse pas détruire un bloc tenu en le déplaçant puis en supprimant son nouveau parent', async () => {
+			const ana = await join('ana');
+			const noah = await join('noah');
+			await room.receive(ana, presence('a'));
+			await room.receive(
+				noah,
+				JSON.stringify({ type: 'edits', seq: 2, edits: [{ t: 'move', id: 'a', parent: 'b', index: 0 }, { t: 'remove', id: 'b' }] })
+			);
+			expect(noah.of('locked')).toEqual([{ type: 'locked', seq: 2, block: 'a', by: 'ana' }]);
+			expect(noah.of('edits').at(-1)!.edits).toEqual([{ t: 'move', id: 'a', parent: 'b', index: 0 }]);
+		});
+
+		it('reprendre l’identifiant d’onglet du propriétaire ne donne pas sa main', async () => {
+			const ana = await join('ana');
+			const intruder = await join('noah', 'ana-tab');
+			await room.receive(ana, presence('a'));
+			await room.receive(intruder, edit(1, 'a', 'volé'));
+			expect(intruder.of('locked')).toHaveLength(1);
+			expect(ana.of('edits')).toHaveLength(0);
+		});
+
+		it('prend la main seulement si le propriétaire est toujours celui qu’on a vu', async () => {
+			const ana = await join('ana');
+			const noah = await join('noah');
+			const carol = await join('noah', 'noah-tab-2');
+			await room.receive(ana, presence('a'));
+			await room.receive(carol, JSON.stringify({ type: 'take', block: 'a', expected: null }));
+			expect(holdsOf(ana, 'ana-tab')).toEqual(['a']);
+			await room.receive(noah, JSON.stringify({ type: 'take', block: 'a', expected: 'ana-tab' }));
+			expect(holdsOf(ana, 'noah-tab')).toEqual(['a']);
+			expect(holdsOf(ana, 'ana-tab')).toEqual([]);
+			// Carol pensait encore Ana propriétaire : refusé, elle reçoit l'état réel.
+			const before = carol.of('presence').length;
+			await room.receive(carol, JSON.stringify({ type: 'take', block: 'a', expected: 'ana-tab' }));
+			expect(carol.of('presence').length).toBe(before + 1);
+			expect(holdsOf(carol, 'noah-tab')).toEqual(['a']);
+		});
+
+		it('rend la main en changeant de sélection ou en partant, à qui a ce bloc sélectionné', async () => {
+			const ana = await join('ana');
+			const noah = await join('noah');
+			await room.receive(ana, presence('a'));
+			await room.receive(noah, presence('a'));
+			await room.receive(ana, presence('b'));
+			expect(holdsOf(noah, 'noah-tab')).toEqual(['a']);
+			expect(holdsOf(noah, 'ana-tab')).toEqual(['b']);
+			await room.receive(noah, presence('b'));
+			ana.close(1000, 'parti');
+			await room.leave();
+			expect(holdsOf(noah, 'noah-tab')).toEqual(['b']);
+		});
+
+		it('refuse clairement un assistant sur un bloc dont quelqu’un a la main, sans rien appliquer', async () => {
+			const ana = await join('ana');
+			await room.receive(ana, presence('a'));
+			const assistant = { clientId: 'claude', name: 'Claude', block: 'b' };
+			await expect(
+				room.applyEdits(
+					[
+						{ t: 'set', id: 'b', field: 'props', key: 'content', value: 'libre' },
+						{ t: 'set', id: 'a', field: 'props', key: 'content', value: 'pris' }
+					],
+					'noah',
+					assistant
+				)
+			).rejects.toEqual(new RoomBlockLocked('a', 'ana'));
+			expect(ana.of('edits')).toHaveLength(0);
+			await expect(room.applyPayload({ content: { blocks: [text('a', 'réécrit'), text('b', 'deux')] } }, 'noah', undefined, 'claude')).rejects.toBeInstanceOf(
+				RoomBlockLocked
+			);
+		});
+
+		it('un assistant tient les blocs qu’il vient de changer, puis les rend', async () => {
+			const ana = await join('ana');
+			await room.applyEdits([{ t: 'set', id: 'b', field: 'props', key: 'content', value: 'par Claude' }], 'noah', { clientId: 'claude', name: 'Claude', block: 'b' });
+			expect(holdsOf(ana, 'claude')).toEqual(['b']);
+			await room.receive(ana, presence('b'));
+			await room.receive(ana, edit(1, 'b', 'par Ana'));
+			expect(ana.of('locked')).toEqual([{ type: 'locked', seq: 1, block: 'b', by: 'Claude' }]);
+			await clock.advance(GUEST_MS);
+			expect(holdsOf(ana, 'ana-tab')).toEqual(['b']);
 		});
 	});
 });

@@ -10,7 +10,7 @@ import { RevisionConflictError } from './types';
 import { assistantEditorId, editorNamesFrom, parseAssistantEditorId } from '#lib/server/cms/editors.js';
 import type { PageContent } from '#lib/types/page.js';
 
-const MIGRATIONS = ['0000_auth.sql', '0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0025_scheduled_publish.sql', '0034_page_changes.sql', '0038_page_comments.sql'];
+const MIGRATIONS = ['0000_auth.sql', '0001_init.sql', '0003_page_publish_model.sql', '0012_seo.sql', '0021_page_revisions.sql', '0025_scheduled_publish.sql', '0034_page_changes.sql', '0038_page_comments.sql', '0049_page_parent.sql'];
 
 function text(value: string): PageContent {
 	return { blocks: [{ id: 'b1', component: 'Text', props: { content: value }, styles: {} }] };

@@ -28,6 +28,8 @@ describe('isCrossSiteFormForbidden', () => {
 	it('ne touche ni aux lectures ni aux appels JSON', () => {
 		expect(check('/admin/login', { method: 'GET' })).toBe(false);
 		expect(check('/api/pages/1', { type: 'application/json' })).toBe(false);
+		// Application mobile : JSON, sans en-tête Origin.
+		expect(check('/api/collect/app', { type: 'application/json' })).toBe(false);
 	});
 
 	it('laisse les assistants échanger leur code depuis leurs serveurs', () => {

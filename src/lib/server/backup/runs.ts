@@ -31,6 +31,7 @@ import {
 	type BackupMode,
 	type BackupSource,
 	type BackupTarget,
+	type CheckpointReason,
 	type Row
 } from './format.js';
 import { readTable, restoreTables, type BackupDatabases } from './snapshot.js';
@@ -72,6 +73,8 @@ export interface BackupRun {
 	/** Mode demandé au départ, puis celui retenu : une incrémentale sans complète devient complète. */
 	mode: BackupMode;
 	baseSnapshotId: string | null;
+	/** Motif d'un point de restauration ; null pour les autres sauvegardes. */
+	reason: CheckpointReason | null;
 	snapshotId: string;
 	state: RunState;
 	phase: string;
@@ -103,6 +106,7 @@ type RunRow = {
 	source: BackupSource;
 	mode: BackupMode;
 	base_snapshot_id: string | null;
+	reason: CheckpointReason | null;
 	snapshot_id: string;
 	state: RunState;
 	phase: string;
@@ -129,6 +133,7 @@ function fromRow(row: RunRow): Working {
 		source: row.source,
 		mode: row.mode,
 		baseSnapshotId: row.base_snapshot_id,
+		reason: row.reason ?? null,
 		snapshotId: row.snapshot_id,
 		state: row.state,
 		phase: row.phase,
@@ -208,6 +213,11 @@ export async function listRuns(db: D1Like, siteId: string, limit = 30): Promise<
 	return (results ?? []).map((row) => publicRun(fromRow(row)));
 }
 
+/** Point pris par une restauration : il avance avec elle, pas tout seul. */
+export function advancesWithRestore(run: Pick<BackupRun, 'source' | 'reason'>): boolean {
+	return run.source === 'pre-restore' && (run.reason === null || run.reason === 'restore');
+}
+
 /** Exécutions en cours, toutes sauvegardes confondues (tâche horaire). */
 export async function listRunningRuns(db: D1Like): Promise<BackupRun[]> {
 	const { results } = await db
@@ -237,9 +247,11 @@ interface StartInput {
 	userId: string | null;
 	/** Incrémentale par défaut : elle devient complète s'il n'existe encore aucune complète. */
 	mode?: BackupMode;
+	/** Motif d'un point de restauration (source `pre-restore`). */
+	reason?: CheckpointReason;
 }
 
-async function insertRun(
+export async function insertRun(
 	ctx: BackupContext,
 	input: StartInput & { kind: RunKind; snapshotId: string; phase: string; allowBusy?: boolean; id?: string }
 ): Promise<BackupRun> {
@@ -254,10 +266,22 @@ async function insertRun(
 	const id = input.id ?? crypto.randomUUID();
 	await ctx.dbs.content
 		.prepare(
-			`INSERT INTO backup_runs (id, site_id, kind, target, source, mode, snapshot_id, state, phase, cursor, created_by, started_at, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?10, ?6, 'running', ?7, '{}', ?8, ?9, ?9)`
+			`INSERT INTO backup_runs (id, site_id, kind, target, source, mode, snapshot_id, state, phase, cursor, created_by, started_at, updated_at, reason)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?10, ?6, 'running', ?7, '{}', ?8, ?9, ?9, ?11)`
 		)
-		.bind(id, input.siteId, input.kind, input.target, input.source, input.snapshotId, input.phase, input.userId, now, input.mode ?? 'incremental')
+		.bind(
+			id,
+			input.siteId,
+			input.kind,
+			input.target,
+			input.source,
+			input.snapshotId,
+			input.phase,
+			input.userId,
+			now,
+			input.mode ?? 'incremental',
+			input.reason ?? null
+		)
 		.run();
 	const run = await loadRun(ctx.dbs.content, id);
 	if (!run) throw new BackupError('internal', 'exécution introuvable juste après sa création');
@@ -270,10 +294,10 @@ export async function recordFailedStart(ctx: BackupContext, input: StartInput, m
 	const id = crypto.randomUUID();
 	await ctx.dbs.content
 		.prepare(
-			`INSERT INTO backup_runs (id, site_id, kind, target, source, mode, snapshot_id, state, phase, cursor, error, created_by, started_at, updated_at, finished_at)
-			VALUES (?1, ?2, 'backup', ?3, ?4, ?9, ?5, 'failed', 'data', '{}', ?6, ?7, ?8, ?8, ?8)`
+			`INSERT INTO backup_runs (id, site_id, kind, target, source, mode, snapshot_id, state, phase, cursor, error, created_by, started_at, updated_at, finished_at, reason)
+			VALUES (?1, ?2, 'backup', ?3, ?4, ?9, ?5, 'failed', 'data', '{}', ?6, ?7, ?8, ?8, ?8, ?10)`
 		)
-		.bind(id, input.siteId, input.target, input.source, newSnapshotId(ctx.now()), message, input.userId, now, input.mode ?? 'incremental')
+		.bind(id, input.siteId, input.target, input.source, newSnapshotId(ctx.now()), message, input.userId, now, input.mode ?? 'incremental', input.reason ?? null)
 		.run();
 	const run = await loadRun(ctx.dbs.content, id);
 	if (!run) throw new BackupError('internal', 'exécution introuvable juste après sa création');
@@ -401,15 +425,19 @@ async function plannedPool(store: BackupStore, snapshotId: string): Promise<stri
 	}
 }
 
-/** Dernière complète manuelle ou programmée, à laquelle une incrémentale ajoute ses fichiers. */
-async function latestFull(store: BackupStore): Promise<BackupManifest | null> {
+/**
+ * Dernière complète à laquelle une incrémentale ajoute ses fichiers : manuelle ou programmée.
+ * Un point de restauration peut aussi s'appuyer sur un point complet : sans cela, un site jamais
+ * sauvegardé recopierait tous ses fichiers à chaque point.
+ */
+async function latestFull(store: BackupStore, forCheckpoint: boolean): Promise<BackupManifest | null> {
 	const manifests = await listSnapshots(store);
 	return (
 		manifests.find(
 			(manifest) =>
 				manifest.mode === 'full' &&
 				manifest.pool === fullPool(manifest.snapshotId) &&
-				(manifest.source === 'manual' || manifest.source === 'schedule')
+				(manifest.source === 'manual' || manifest.source === 'schedule' || (forCheckpoint && manifest.source === 'pre-restore'))
 		) ?? null
 	);
 }
@@ -420,7 +448,7 @@ function isSubrequestLimit(cause: unknown): boolean {
 }
 
 async function backupData(ctx: BackupContext, run: Working, store: BackupStore): Promise<void> {
-	const base = run.mode === 'incremental' ? await latestFull(store) : null;
+	const base = run.mode === 'incremental' ? await latestFull(store, run.source === 'pre-restore') : null;
 	run.mode = base ? 'incremental' : 'full';
 	run.baseSnapshotId = base?.snapshotId ?? null;
 	const pool = base ? poolOf(base) : fullPool(run.snapshotId);
@@ -470,11 +498,41 @@ async function backupFiles(ctx: BackupContext, run: Working, store: BackupStore,
 	if (index >= files.length) run.phase = 'finish';
 }
 
-/** Combien de sauvegardes d'avant restauration et d'archives envoyées sont gardées. */
-const KEEP_GUARDS = 2;
+/**
+ * Points de restauration : gardés 30 jours, 10 au plus, et toujours les 2 derniers même plus vieux (voir keptGuards).
+ * Une seule archive envoyée est gardée.
+ */
+export const KEEP_GUARDS = { min: 2, max: 10, days: 30 } as const;
 const KEEP_UPLOADS = 1;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** Une sauvegarde sans manifeste plus vieille que cela est un reste d'exécution interrompue. */
-const STALE_MS = 2 * 24 * 60 * 60 * 1000;
+const STALE_MS = 2 * DAY_MS;
+
+/**
+ * Points de restauration gardés, du plus récent au plus ancien : les 2 derniers quoi qu'il arrive,
+ * puis, parmi ceux des 30 derniers jours, le dernier de chaque motif (une série de retouches par
+ * l'IA ne chasse pas le point pris avant une mise à jour), puis les plus récents, 10 au plus.
+ */
+function keptGuards(guards: readonly { id: string; reason: CheckpointReason; recent: boolean }[]): Set<string> {
+	const kept = new Set<string>();
+	const reasons = new Set<CheckpointReason>();
+	for (const guard of guards.slice(0, KEEP_GUARDS.min)) {
+		kept.add(guard.id);
+		reasons.add(guard.reason);
+	}
+	const recent = guards.filter((guard) => guard.recent);
+	for (const guard of recent) {
+		if (kept.size >= KEEP_GUARDS.max) break;
+		if (reasons.has(guard.reason)) continue;
+		reasons.add(guard.reason);
+		kept.add(guard.id);
+	}
+	for (const guard of recent) {
+		if (kept.size >= KEEP_GUARDS.max) break;
+		kept.add(guard.id);
+	}
+	return kept;
+}
 
 function snapshotTime(snapshotId: string): number {
 	const stamp = snapshotId.slice(0, 16);
@@ -497,6 +555,7 @@ export async function pruneStore(store: BackupStore, keepCount: number, now: Dat
 	const manifests = new Map<string, BackupManifest>();
 	const incrementals: BackupManifest[] = [];
 	const seen = { full: 0, guard: 0, upload: 0 };
+	const guards: { id: string; reason: CheckpointReason; recent: boolean }[] = [];
 	for (const id of complete) {
 		const manifest = await soundManifest(store, id);
 		// Manifeste illisible : la sauvegarde ne se restaure plus, elle suit le sort des restes.
@@ -509,10 +568,14 @@ export async function pruneStore(store: BackupStore, keepCount: number, now: Dat
 			continue;
 		}
 		// Les complètes se comptent ; une sauvegarde de version 1 compte comme une complète.
-		const limit = group === 'guard' ? KEEP_GUARDS : group === 'upload' ? KEEP_UPLOADS : keepCount;
-		if (seen[group] < limit) kept.add(id);
+		if (group === 'guard') {
+			guards.push({ id, reason: manifest.reason ?? 'restore', recent: now.getTime() - snapshotTime(id) < KEEP_GUARDS.days * DAY_MS });
+		} else if (seen[group] < (group === 'upload' ? KEEP_UPLOADS : keepCount)) {
+			kept.add(id);
+		}
 		seen[group] += 1;
 	}
+	for (const id of keptGuards(guards)) kept.add(id);
 	// Une incrémentale suit le sort de la complète sur laquelle elle s'appuie.
 	for (const manifest of incrementals) {
 		if (manifest.base && kept.has(manifest.base)) kept.add(manifest.snapshotId);
@@ -561,14 +624,16 @@ async function backupFinish(ctx: BackupContext, run: Working, store: BackupStore
 		missing: run.cursor.missing ?? [],
 		mode: run.mode,
 		pool: run.cursor.pool ?? LEGACY_POOL,
-		...(run.baseSnapshotId ? { base: run.baseSnapshotId } : {})
+		...(run.baseSnapshotId ? { base: run.baseSnapshotId } : {}),
+		...(run.reason ? { reason: run.reason } : {})
 	};
 	await store.put(snapshotKey(run.snapshotId, 'manifest.json'), json(manifest), { contentType: JSON_TYPE });
 	const { results: running } = await ctx.dbs.content
-		.prepare("SELECT snapshot_id, base_snapshot_id FROM backup_runs WHERE site_id = ?1 AND state = 'running'")
-		.bind(run.siteId)
+		.prepare("SELECT snapshot_id, base_snapshot_id FROM backup_runs WHERE site_id = ?1 AND state = 'running' AND id <> ?2")
+		.bind(run.siteId, run.id)
 		.all<{ snapshot_id: string; base_snapshot_id: string | null }>();
-	// Ni les sauvegardes en cours, ni les complètes qu'elles complètent ne sont retirées.
+	// Ni les autres sauvegardes en cours, ni les complètes qu'elles complètent ne sont retirées. Celle-ci
+	// a fini d'écrire : sa complète suit la règle commune, ses fichiers restent tant qu'elle les cite.
 	const inUse = (running ?? []).flatMap((row) => [row.snapshot_id, ...(row.base_snapshot_id ? [row.base_snapshot_id] : [])]);
 	await pruneStore(store, keepCount, ctx.now(), new Set([run.snapshotId, ...inUse]));
 	run.phase = 'done';
@@ -600,6 +665,7 @@ async function restoreGuard(ctx: BackupContext, run: Working, budget: Budget): P
 			siteId: run.siteId,
 			target: 'r2',
 			source: 'pre-restore',
+			reason: 'restore',
 			userId: run.createdBy,
 			kind: 'backup',
 			snapshotId: newSnapshotId(ctx.now()),
@@ -772,6 +838,30 @@ export async function cancelRun(ctx: BackupContext, siteId: string, runId: strin
 	run.finishedAt = ctx.now().toISOString();
 	if (!(await trySave(ctx, run))) return;
 	if (run.cursor.guardRunId) await cancelRun(ctx, siteId, run.cursor.guardRunId);
+}
+
+/**
+ * Copie tout de suite un fichier dans une sauvegarde en cours, avant qu'il soit supprimé ou remplacé :
+ * sans cela, la copie des fichiers, qui avance par étapes, pourrait arriver après lui.
+ * La sauvegarde doit avoir passé l'étape des données (dossier des fichiers choisi). Rend vrai si
+ * le fichier est désormais dans la sauvegarde.
+ */
+export async function preserveFile(ctx: BackupContext, runId: string, key: string): Promise<boolean> {
+	const run = await loadRun(ctx.dbs.content, runId);
+	if (!run || run.kind !== 'backup' || run.state === 'failed' || !run.cursor.pool) return false;
+	const store = await ctx.store(run.siteId, run.target);
+	const files = await readJson<BackupFile[]>(store, snapshotKey(run.snapshotId, 'files.json'));
+	const file = files.find((entry) => entry.key === key);
+	// Fichier ajouté après le début de la sauvegarde : elle ne le connaît pas, il n'y a rien à garder.
+	if (!file) return false;
+	const target = poolKey(file, run.cursor.pool);
+	if (await store.get(target).then(async (found) => (found ? (await found.body.cancel(), true) : false))) return true;
+	// Déjà remplacé depuis la liste : la version que la sauvegarde attend n'existe plus.
+	if ((await ctx.media.etag(key)) !== file.etag) return false;
+	const source = await ctx.media.get(key);
+	if (!source) return false;
+	await store.put(target, source.body, { size: source.size, contentType: file.contentType });
+	return true;
 }
 
 const POOL_PATH = /^files\/[0-9a-f]{32}(-\d+)?\/[\w.-]+$/;

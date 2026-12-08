@@ -2,6 +2,7 @@
   LIGHTFRAME - Aperçu de la refonte de l'interface du CMS (développement local uniquement)
 -->
 <script lang="ts">
+	import '#lib/styles/admin.css';
 	import './design.css';
 	import AdminChrome from '#lib/components/app/AdminChrome.svelte';
 	import type { Component } from 'svelte';

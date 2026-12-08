@@ -6,16 +6,20 @@
   import { blockStyle } from '#lib/utils/block-style.js';
   import { publicText, siteLocale } from '#lib/content-i18n/public-text.js';
   import { siteImages } from '#lib/utils/site-images.js';
+  import { renderableHref } from '#lib/utils/safe-href.js';
   const image = siteImages();
 
   const locale = siteLocale();
   let {
     src = '',
     alt = '',
+    link = '',
     styles = {}
   }: {
     src?: string;
     alt?: string;
+    /** Adresse ouverte au clic sur l'image ; vide = image seule. */
+    link?: string;
     styles?: Record<string, string>;
   } = $props();
 
@@ -26,7 +30,18 @@
   let hasImage = $derived(src && src.length > 0);
 </script>
 
-{#if hasImage}
+{#if hasImage && link}
+  <a href={renderableHref(link)} class="image-link">
+    <img
+      {src}
+      {alt}
+      class="image"
+      style={inlineStyles}
+      loading="lazy"
+      {...image(src, '100vw')}
+    />
+  </a>
+{:else if hasImage}
   <img
     {src}
     {alt}
@@ -57,6 +72,15 @@
 {/if}
 
 <style>
+  .image-link {
+    display: block;
+  }
+
+  .image-link:focus-visible {
+    outline: 2px solid var(--site-accent, currentColor);
+    outline-offset: 2px;
+  }
+
   .image {
     display: block;
     max-width: 100%;
