@@ -7,6 +7,18 @@ describe('authErrorText', () => {
 		expect(authErrorText({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password', status: 401 })).toBe(
 			m.auth_err_credentials()
 		);
+		expect(authErrorText({ code: 'INVALID_USERNAME_OR_PASSWORD', message: 'Invalid username or password', status: 401 })).toBe(
+			m.auth_err_credentials()
+		);
+		expect(authErrorText({ code: 'USERNAME_IS_ALREADY_TAKEN', message: 'Username is already taken' })).toBe(
+			m.auth_err_username_taken()
+		);
+		expect(authErrorText({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified', status: 403 })).toBe(
+			m.auth_err_email_not_verified()
+		);
+		expect(authErrorText({ code: 'INVALID_OTP', message: 'Invalid OTP' })).toBe(m.auth_err_code_invalid());
+		expect(authErrorText({ code: 'OTP_EXPIRED', message: 'OTP expired' })).toBe(m.auth_err_code_expired());
+		expect(authErrorText({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' })).toBe(m.auth_err_too_many_codes());
 		expect(authErrorText({ code: 'INVALID_CODE', message: 'Invalid code' })).toBe(m.auth_err_code_invalid());
 	});
 

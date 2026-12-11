@@ -293,8 +293,8 @@
     right: 0;
     min-width: 220px;
     padding: 8px;
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: 12px;
     box-shadow: var(--shadow-lg);
     z-index: 60;

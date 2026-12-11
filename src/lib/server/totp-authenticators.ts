@@ -9,6 +9,7 @@
 import { generateRandomString, symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { buildTotpUri, verifyTotpCode } from '#lib/server/totp-rotation.js';
+import { invalidateVerifiedTotpCache } from '#lib/server/two-factor-guard.js';
 
 export const MAX_TOTP_AUTHENTICATORS = 10;
 export const MAX_AUTHENTICATOR_NAME_LENGTH = 60;
@@ -287,6 +288,7 @@ export async function confirmAddAuthenticator(
 		.bind(nowIso, userId)
 		.run();
 	await authDb.prepare('DELETE FROM verification WHERE identifier = ?').bind(identifier).run();
+	invalidateVerifiedTotpCache(userId);
 
 	return {
 		status: 'ok',
@@ -341,6 +343,7 @@ export async function removeTotpAuthenticator(
 		.prepare('UPDATE twoFactor SET secret = ?, verified = 1 WHERE userId = ?')
 		.bind(nextPrimary.secret, userId)
 		.run();
+	invalidateVerifiedTotpCache(userId);
 
 	return 'ok';
 }

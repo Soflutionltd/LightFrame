@@ -37,7 +37,7 @@ export async function notifyPaid(site: Site, settings: ShopSettings, paid: PaidO
 		const owner = await securityDb()?.prepare('SELECT email, locale FROM user WHERE id = ?').bind(site.user_id).first<{ email: string; locale: string | null }>();
 		const to = settings.notifyEmail || owner?.email;
 		if (to) {
-			await sendNewOrderEmail({ to, locale: owner?.locale ?? undefined, siteName: site.name, number: order.number, customer: order.name || order.email, lines, totals, adminUrl: `${origin}/admin/shop/orders/${order.id}`, env: mailEnv });
+			await sendNewOrderEmail({ to, locale: owner?.locale ?? undefined, siteName: site.name, number: order.number, customer: order.name || order.email, customerEmail: order.email, lines, totals, adminUrl: `${origin}/admin/shop/orders/${order.id}`, env: mailEnv });
 		}
 	} catch (err) {
 		console.error('[shop] notification marchand non envoyée', err);

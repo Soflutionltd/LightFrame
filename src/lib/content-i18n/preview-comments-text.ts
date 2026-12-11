@@ -4,7 +4,9 @@
  * À part des textes publics : ce fichier n'est chargé qu'avec le panneau de l'aperçu, jamais
  * par les visiteurs du site en ligne.
  */
-import type { PublicLang } from './public-text.js';
+import type { POPULAR_CONTENT_LANGS } from './lang.js';
+
+type CorePublicLang = (typeof POPULAR_CONTENT_LANGS)[number];
 
 const TEXTS = {
 	title: { fr: 'Commentaires', en: 'Comments', de: 'Kommentare', it: 'Commenti', es: 'Comentarios', pt: 'Comentários', nl: 'Opmerkingen' },
@@ -88,17 +90,37 @@ const TEXTS = {
 		pt: 'Os comentários não estão disponíveis.',
 		nl: 'Opmerkingen zijn niet beschikbaar.'
 	},
-	assistant: { fr: 'Assistant', en: 'Assistant', de: 'Assistent', it: 'Assistente', es: 'Asistente', pt: 'Assistente', nl: 'Assistent' }
-} as const satisfies Record<string, Record<PublicLang, string>>;
+	assistant: { fr: 'Assistant', en: 'Assistant', de: 'Assistent', it: 'Assistente', es: 'Asistente', pt: 'Assistente', nl: 'Assistent' },
+	reviewer: { fr: 'Relecteur', en: 'Reviewer', de: 'Prüfer', it: 'Revisore', es: 'Revisor', pt: 'Revisor', nl: 'Beoordelaar' },
+	reviewerName: { fr: 'Votre nom', en: 'Your name', de: 'Ihr Name', it: 'Il tuo nome', es: 'Tu nombre', pt: 'O seu nome', nl: 'Uw naam' },
+	reviewerNamePlaceholder: {
+		fr: 'Prénom ou nom (requis pour commenter)',
+		en: 'First or full name (required to comment)',
+		de: 'Vor- oder Nachname (zum Kommentieren erforderlich)',
+		it: 'Nome o cognome (richiesto per commentare)',
+		es: 'Nombre o apellidos (obligatorio para comentar)',
+		pt: 'Nome (obrigatório para comentar)',
+		nl: 'Voor- of achternaam (verplicht om te reageren)'
+	},
+	mentionSuggestions: {
+		fr: 'Membres à mentionner',
+		en: 'Members to mention',
+		de: 'Mitglieder zum Erwähnen',
+		it: 'Membri da menzionare',
+		es: 'Miembros para mencionar',
+		pt: 'Membros a mencionar',
+		nl: 'Leden om te vermelden'
+	}
+} as const satisfies Record<string, Record<CorePublicLang, string>>;
 
 export type PreviewCommentsTextKey = keyof typeof TEXTS;
 
-/** Texte du panneau dans une langue de site (français à défaut), variables `{nom}` remplacées. */
+/** Texte du panneau dans une langue de site (anglais à défaut pour les langues étendues), variables `{nom}` remplacées. */
 export function previewCommentsText(
 	lang: string,
 	key: PreviewCommentsTextKey,
 	values: Record<string, string | number> = {}
 ): string {
 	const texts: Record<string, string> = TEXTS[key];
-	return (texts[lang] ?? texts.fr).replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
+	return (texts[lang] ?? texts.en).replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
 }

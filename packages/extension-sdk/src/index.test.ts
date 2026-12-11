@@ -17,7 +17,15 @@ describe('@lightframe/extension-sdk', () => {
 			author: 'MonApp',
 			mode: 'satellite',
 			permissions: ['collections:read', 'collections:write'],
-			screens: [{ label: 'Bookings', path: '/admin/bookings' }]
+			publicPreviewPath: '/book',
+			aiToolsEndpoint: '/admin/bookings/api/ai-tools',
+			screens: [
+				{
+					label: 'Bookings',
+					path: '/admin/bookings',
+					sections: [{ kind: 'catalog', label: 'Slots', path: '/admin/bookings' }]
+				}
+			]
 		});
 		const res = serveExtensionManifest(manifest);
 		expect(res.status).toBe(200);
@@ -55,6 +63,28 @@ describe('@lightframe/extension-sdk', () => {
 		);
 		expect(denied.ok).toBe(false);
 		if (!denied.ok) expect(denied.response.status).toBe(403);
+
+		const mcpFetch: typeof fetch = async (input, init) => {
+			expect(String(input)).toBe('https://site.example/api/linked/session');
+			const headers = init?.headers as Record<string, string>;
+			expect(headers.cookie).toBeUndefined();
+			expect(headers['x-lightframe-assertion']).toBe('v1.payload.sig');
+			return new Response(
+				JSON.stringify({
+					user: { id: 'u1', email: 'admin@example.com' },
+					site: { id: 's1', slug: 'demo', name: 'Demo' },
+					role: 'admin'
+				}),
+				{ status: 200 }
+			);
+		};
+		const viaAssertion = await requireLightFrameSession(
+			new Request('https://site.example/admin/bookings/api/ai-tools', {
+				headers: { 'x-lightframe-assertion': 'v1.payload.sig' }
+			}),
+			{ minRole: 'admin', fetcher: mcpFetch }
+		);
+		expect(viaAssertion.ok).toBe(true);
 	});
 
 	it('calls LightFrame /api/v1 endpoints with bearer token', async () => {

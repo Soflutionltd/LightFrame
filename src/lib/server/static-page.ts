@@ -7,7 +7,15 @@ import type { SitePageData } from '#lib/server/site-loader.js';
 import { publicPageContent } from '#lib/utils/page-content.js';
 import { blocksAreStaticSafe } from '#lib/utils/static-render.js';
 
-export function canServeStatic(data: Pick<SitePageData, 'preview' | 'editable' | 'page'>): boolean {
+export function canServeStatic(
+	data: Pick<SitePageData, 'preview' | 'editable' | 'page'> & Partial<Pick<SitePageData, 'templateParts'>>
+): boolean {
 	if (data.preview || data.editable) return false;
-	return blocksAreStaticSafe(publicPageContent(data.page).blocks);
+	const parts = data.templateParts;
+	const partBlocks = [
+		...(parts?.header ?? []),
+		...(parts?.footer ?? []),
+		...(parts?.overlay ?? [])
+	];
+	return blocksAreStaticSafe(publicPageContent(data.page).blocks) && blocksAreStaticSafe(partBlocks);
 }

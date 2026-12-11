@@ -503,8 +503,30 @@ class EditorState {
 		this.leftPanelOpen = !this.leftPanelOpen;
 	}
 
+	setRightPanelOpen(open: boolean) {
+		this.rightPanelOpen = open;
+		if (typeof window !== 'undefined') {
+			try {
+				window.localStorage.setItem('lf-editor-right-panel', open ? '1' : '0');
+			} catch {
+				// Stockage indisponible (navigation privée stricte).
+			}
+		}
+	}
+
+	restorePanelPreferences() {
+		if (typeof window === 'undefined') return;
+		try {
+			const saved = window.localStorage.getItem('lf-editor-right-panel');
+			if (saved === '0') this.rightPanelOpen = false;
+			else if (saved === '1') this.rightPanelOpen = true;
+		} catch {
+			// Ignoré.
+		}
+	}
+
 	toggleRightPanel() {
-		this.rightPanelOpen = !this.rightPanelOpen;
+		this.setRightPanelOpen(!this.rightPanelOpen);
 	}
 
 	setLeftTab(tab: 'widgets' | 'layers') {

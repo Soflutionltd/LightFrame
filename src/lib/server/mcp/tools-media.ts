@@ -7,7 +7,20 @@ import { getServerD1, getServerStorage, hasR2 } from '#lib/db/server.js';
 import { FolderRefused, createFolder, deleteFolder, folderPath, listFolders, moveMedia, renameFolder } from '#lib/server/media-folders.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { downloadPublicFile } from './public-fetch.js';
-import { ADDITIVE_WRITE, LIVE_WRITE, READ_ONLY, defineTool, eventOf, failure, offsetSchema, pageOf, success } from './shared.js';
+import {
+	ADDITIVE_WRITE,
+	LIVE_WRITE,
+	READ_ONLY,
+	approvalIdSchema,
+	awaitingApproval,
+	defineTool,
+	eventOf,
+	failure,
+	liveWriteDone,
+	offsetSchema,
+	pageOf,
+	success
+} from './shared.js';
 
 const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
 const NO_STORAGE = 'The media library of this site is not available.';
@@ -249,4 +262,47 @@ const mediaFolderDelete = defineTool(
 	}
 );
 
-export const mediaTools = [mediaList, mediaImport, mediaSetAlt, mediaFolderCreate, mediaMove, mediaFolderRename, mediaFolderDelete];
+const mediaDelete = defineTool(
+	{
+		name: 'media_delete',
+		title: 'Delete a media file',
+		description:
+			'Permanently deletes a file from the site media library and storage. Cannot be undone and always requires user approval.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			media_id: z.string().trim().min(1).describe('Media id from media_list.'),
+			approval_id: approvalIdSchema
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: true }
+	},
+	async (caller, input) => {
+		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'editor');
+		if (!hasR2()) return failure(NO_STORAGE);
+		const storage = getServerStorage();
+		const items = await storage.list(site.id);
+		const target = items.find((item) => item.id === input.media_id);
+		if (!target) return failure('Media file not found on this site. Call media_list first.');
+
+		const displayName = target.original_name || target.filename;
+		const summary = `Permanently delete the media file "${displayName}" (${target.url}). Any page referencing it will lose this asset.`;
+		const pending = await awaitingApproval(caller, {
+			tool: 'media_delete',
+			siteId: site.id,
+			request: { site_id: site.id, media_id: target.id, filename: target.filename },
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'media_delete', filename: displayName },
+			always: true
+		});
+		if (pending) return pending;
+
+		await storage.delete(target.id, target.filename);
+		return liveWriteDone(
+			caller,
+			{ tool: 'media_delete', siteId: site.id, summary },
+			{ conclusion: `Media file "${displayName}" permanently deleted.`, media_id: target.id }
+		);
+	}
+);
+
+export const mediaTools = [mediaList, mediaImport, mediaSetAlt, mediaDelete, mediaFolderCreate, mediaMove, mediaFolderRename, mediaFolderDelete];

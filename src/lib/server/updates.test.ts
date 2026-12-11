@@ -40,11 +40,13 @@ const {
 	getSelfUpdateConfigStatus,
 	installedAt,
 	installedVersion,
+	ManualUpdateValidationError,
 	resolveInstalledAt,
 	resolveUpdateMode,
 	saveSelfUpdateCredentials,
 	setAutoUpdate,
-	updateMode
+	updateMode,
+	verifySelfUpdateCredentials
 } = await import('./updates.js');
 
 const KEYS = ['INSTANCE_SLUG', 'CF_UPDATE_TOKEN', 'CF_ACCOUNT_ID', 'WORKER_NAME', 'BETTER_AUTH_SECRET'] as const;
@@ -218,5 +220,45 @@ describe('date d’installation de la version active', () => {
 			JSON.stringify([{ id: 1, version: installedVersion(), status: 'completed', conclusion: 'success', createdAt: futureInstall, url: 'https://example.test' }])
 		);
 		expect(await installedAt()).toBe(futureInstall);
+	});
+});
+
+describe('vérification d’un jeton ponctuel (usage unique)', () => {
+	const okFetcher: typeof fetch = async () =>
+		new Response(JSON.stringify({ success: true, result: { bindings: [{ name: 'AUTH_DB', type: 'd1', id: 'db-1' }] } }), {
+			status: 200,
+			headers: { 'content-type': 'application/json' }
+		});
+
+	const koFetcher: typeof fetch = async () =>
+		new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }), {
+			status: 403,
+			headers: { 'content-type': 'application/json' }
+		});
+
+	it('valide le jeton auprès de Cloudflare sans rien stocker en base ni activer auto_update', async () => {
+		Object.assign(env, { CF_ACCOUNT_ID: VALID_ACCOUNT, WORKER_NAME: 'mon-site' });
+
+		const verified = await verifySelfUpdateCredentials({ token: 'cf-oneshot-token' }, okFetcher);
+		expect(verified.target).toEqual({
+			token: 'cf-oneshot-token',
+			accountId: VALID_ACCOUNT,
+			workerName: 'mon-site'
+		});
+		expect(settingsStore.has('cf_update_credentials')).toBe(false);
+		expect(await resolveUpdateMode()).toBe('manual');
+		expect(await getAutoUpdate()).toBe(false);
+	});
+
+	it('lève ManualUpdateValidationError si le jeton est vide ou refusé par Cloudflare', async () => {
+		Object.assign(env, { CF_ACCOUNT_ID: VALID_ACCOUNT, WORKER_NAME: 'mon-site' });
+
+		await expect(verifySelfUpdateCredentials({ token: '   ' }, okFetcher)).rejects.toBeInstanceOf(
+			ManualUpdateValidationError
+		);
+		await expect(verifySelfUpdateCredentials({ token: 'bad-token' }, koFetcher)).rejects.toBeInstanceOf(
+			ManualUpdateValidationError
+		);
+		expect(settingsStore.has('cf_update_credentials')).toBe(false);
 	});
 });

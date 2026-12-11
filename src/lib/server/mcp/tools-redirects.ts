@@ -6,7 +6,7 @@
  * Les problèmes sont ceux que l'administration affiche (redirect-issues.ts).
  */
 import * as z from 'zod';
-import { listNotFound, listRedirects, saveRedirect, validateRedirect } from '#lib/db/redirects.js';
+import { deleteRedirect, getRedirect, listNotFound, listRedirects, saveRedirect, validateRedirect } from '#lib/db/redirects.js';
 import { getServerD1 } from '#lib/db/server.js';
 import { siteLivePages } from '#lib/server/seo-redirects.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
@@ -64,6 +64,7 @@ const redirectsList = defineTool(
 		return success({
 			conclusion: `${rows.length} redirect(s), ${issues.size} with a problem; ${broken.length} address(es) not found recently.`,
 			redirects: slice.map((row) => ({
+				id: row.id,
 				from: row.from_path,
 				to: row.to_path,
 				temporary: row.status_code === 302,
@@ -147,4 +148,43 @@ const redirectAdd = defineTool(
 	}
 );
 
-export const redirectTools = [redirectsList, redirectAdd];
+const redirectDelete = defineTool(
+	{
+		name: 'redirect_delete',
+		title: 'Delete a redirect',
+		description: 'Deletes a redirect rule from the site (pass redirect_id from redirects_list). Needs editor role and user approval.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			redirect_id: z.string().trim().min(1).describe('Redirect id from redirects_list.'),
+			approval_id: approvalIdSchema
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: true }
+	},
+	async (caller, input) => {
+		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'editor');
+		const db = getServerD1();
+		if (!db) return failure(NO_DATABASE);
+		const existing = await getRedirect(db, site.id, input.redirect_id);
+		if (!existing) return failure('Redirect not found on this site. Call redirects_list first.');
+
+		const summary = `Delete redirect ${existing.from_path} -> ${existing.to_path}.`;
+		const pending = await awaitingApproval(caller, {
+			tool: 'redirect_delete',
+			siteId: site.id,
+			request: { site_id: site.id, redirect_id: existing.id },
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'redirect_delete', from: existing.from_path, to: existing.to_path }
+		});
+		if (pending) return pending;
+
+		await deleteRedirect(db, site.id, existing.id);
+		return liveWriteDone(
+			caller,
+			{ tool: 'redirect_delete', siteId: site.id, summary },
+			{ conclusion: `Redirect ${existing.from_path} -> ${existing.to_path} deleted.` }
+		);
+	}
+);
+
+export const redirectTools = [redirectsList, redirectAdd, redirectDelete];

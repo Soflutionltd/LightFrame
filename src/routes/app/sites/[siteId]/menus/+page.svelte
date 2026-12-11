@@ -7,6 +7,7 @@
   import type { Menu, MenuItem } from '#lib/types/content.js';
   import { Plus, Trash2, ChevronUp, ChevronDown, Loader2, Menu as MenuIcon } from '#lib/components/icons.js';
   import { m } from '#lib/paraglide/messages.js';
+  import { ui } from '#lib/stores/ui.svelte.js';
 
   let { data } = $props();
   let siteId = $derived(page.params.siteId ?? '');
@@ -265,7 +266,7 @@
   }
 
   async function handleDeleteMenu(menu: MenuRow) {
-    if (!confirm(m.menus_delete_confirm({ name: menu.name }))) return;
+    if (!(await ui.confirm({ message: m.menus_delete_confirm({ name: menu.name }), tone: 'danger' }))) return;
     if (useServerApi) {
       try {
         const res = await fetch(`/api/sites/${siteId}/menus/${menu.id}`, { method: 'DELETE' });

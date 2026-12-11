@@ -14,10 +14,13 @@
 
 import { env } from 'cloudflare:workers';
 import { getServerD1 } from '#lib/db/server.js';
+import { locales } from '#lib/i18n.js';
 import { m } from '#lib/paraglide/messages.js';
 import { RELEASES_REPO } from '#lib/release/manifest.js';
 import type { ReleaseManifest } from '#lib/release/manifest.js';
+import { localizeNotes, parseReleaseNotes } from '#lib/release-notes/index.js';
 import { selfHostedUpdatePolicy, updateKind } from '#lib/utils/semver.js';
+import { buildReleaseArchiveLinks, type AdminUpdateSummary } from '#lib/utils/manual-update.js';
 import { decryptSecret, encryptSecret } from '#lib/server/backup/secret.js';
 import { workerBindings, type CloudflareTarget, type Fetcher as CloudflareFetcher } from './self-update/cloudflare.js';
 import { fetchManifest, installLatest, SelfUpdateError } from './self-update/engine.js';
@@ -94,6 +97,7 @@ interface SelfRun extends UpdateRun {
 }
 
 let manifestCache: { value: ReleaseManifest; at: number } | null = null;
+let fleetReleaseCache: { value: LatestRelease; at: number } | null = null;
 
 function envString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -255,38 +259,77 @@ export async function getSelfUpdateConfigStatus(): Promise<SelfUpdateConfigStatu
   };
 }
 
-/** Vérifie le jeton auprès de l'API Cloudflare puis l'enregistre chiffré en base D1. */
-export async function saveSelfUpdateCredentials(
+export interface ManualUpdateCredentialsInput {
+  token: string;
+  accountId?: string;
+  workerName?: string;
+  /** Si vrai, le jeton est enregistré chiffré en base pour les futures mises à jour manuelles. */
+  remember?: boolean;
+}
+
+/** Erreur de validation ou de vérification d'un jeton Cloudflare saisi par l'administrateur (HTTP 400). */
+export class ManualUpdateValidationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'ManualUpdateValidationError';
+  }
+}
+
+interface VerifiedSelfCredentials {
+  target: CloudflareTarget;
+  envAccountId: string;
+  envWorkerName: string;
+}
+
+/** Valide les champs et vérifie le jeton auprès de l'API Cloudflare sans rien écrire en base. */
+export async function verifySelfUpdateCredentials(
   input: { token: string; accountId?: string; workerName?: string },
   fetcher: CloudflareFetcher = fetch
-): Promise<void> {
-  const secret = envString(env.BETTER_AUTH_SECRET);
-  if (secret.length < 32) throw new Error(m.upd_err_no_secret());
-
+): Promise<VerifiedSelfCredentials> {
   const token = input.token.trim();
-  if (!token) throw new Error(m.upd_err_token_required());
+  if (!token) throw new ManualUpdateValidationError(m.upd_err_token_required());
 
   const envAccountId = envString(env.CF_ACCOUNT_ID);
   const envWorkerName = envString(env.WORKER_NAME);
   const accountId = (envAccountId || input.accountId?.trim() || '').toLowerCase();
   const workerName = envWorkerName || input.workerName?.trim() || '';
 
-  if (!ACCOUNT_ID_PATTERN.test(accountId)) throw new Error(m.upd_err_account_id_invalid());
-  if (!WORKER_NAME_PATTERN.test(workerName)) throw new Error(m.upd_err_worker_name_invalid());
+  if (!ACCOUNT_ID_PATTERN.test(accountId)) throw new ManualUpdateValidationError(m.upd_err_account_id_invalid());
+  if (!WORKER_NAME_PATTERN.test(workerName)) throw new ManualUpdateValidationError(m.upd_err_worker_name_invalid());
 
+  const target: CloudflareTarget = { token, accountId, workerName };
   try {
-    await workerBindings({ token, accountId, workerName }, fetcher);
+    await workerBindings(target, fetcher);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(m.upd_err_token_verify({ detail }), { cause: error });
+    throw new ManualUpdateValidationError(m.upd_err_token_verify({ detail }), { cause: error });
   }
 
-  const payload: StoredSelfCredentials = { token };
-  if (!envAccountId) payload.accountId = accountId;
-  if (!envWorkerName) payload.workerName = workerName;
+  return { target, envAccountId, envWorkerName };
+}
+
+async function persistVerifiedSelfCredentials(verified: VerifiedSelfCredentials): Promise<void> {
+  const secret = envString(env.BETTER_AUTH_SECRET);
+  if (secret.length < 32) throw new ManualUpdateValidationError(m.upd_err_no_secret());
+
+  const payload: StoredSelfCredentials = { token: verified.target.token };
+  if (!verified.envAccountId) payload.accountId = verified.target.accountId;
+  if (!verified.envWorkerName) payload.workerName = verified.target.workerName;
 
   const encrypted = await encryptSecret(JSON.stringify(payload), secret, SELF_CREDENTIALS_PURPOSE);
   await writeSetting(SELF_CREDENTIALS_KEY, encrypted);
+}
+
+/** Vérifie le jeton auprès de l'API Cloudflare puis l'enregistre chiffré en base D1. */
+export async function saveSelfUpdateCredentials(
+  input: { token: string; accountId?: string; workerName?: string },
+  fetcher: CloudflareFetcher = fetch
+): Promise<void> {
+  const secret = envString(env.BETTER_AUTH_SECRET);
+  if (secret.length < 32) throw new ManualUpdateValidationError(m.upd_err_no_secret());
+
+  const verified = await verifySelfUpdateCredentials(input, fetcher);
+  await persistVerifiedSelfCredentials(verified);
 }
 
 /** Retire le jeton Cloudflare stocké en base et désactive l'auto-mise à jour si aucun secret env ne prend le relais. */
@@ -474,8 +517,8 @@ async function appliedMigrations(): Promise<string[]> {
 }
 
 /** Installe la dernière version publiée sur cette instance auto-hébergée. */
-async function runSelfUpdate(origin: string | null): Promise<string> {
-  const target = await resolveSelfTarget();
+async function runSelfUpdate(origin: string | null, targetOverride?: CloudflareTarget): Promise<string> {
+  const target = targetOverride ?? (await resolveSelfTarget());
   if (!target) throw new Error(m.upd_err_no_token());
   if (!(await acquireSelfLock())) throw new Error(m.upd_err_busy());
 
@@ -603,7 +646,14 @@ export async function runScheduledSelfUpdate(): Promise<{ status: 'skipped' | 'i
 
 /** Dernière version publiée : auprès du service de la flotte, sinon dans le manifeste signé. */
 export async function fetchLatestRelease(): Promise<LatestRelease> {
-  if (updateMode() === 'fleet') return callUpdater<LatestRelease>('/latest');
+  if (updateMode() === 'fleet') {
+    if (fleetReleaseCache && Date.now() - fleetReleaseCache.at < MANIFEST_CACHE_MS) {
+      return fleetReleaseCache.value;
+    }
+    const value = await callUpdater<LatestRelease>('/latest');
+    fleetReleaseCache = { value, at: Date.now() };
+    return value;
+  }
 
   let manifest: ReleaseManifest;
   try {
@@ -621,14 +671,37 @@ export async function fetchLatestRelease(): Promise<LatestRelease> {
   };
 }
 
+export interface RequestUpdateOptions {
+  /** Jeton Cloudflare ponctuel (ou à mémoriser) pour lancer une mise à jour manuelle sans configuration préalable. */
+  credentials?: ManualUpdateCredentialsInput;
+  /** Fetch injectable pour les tests unitaires. */
+  fetcher?: CloudflareFetcher;
+}
+
 /**
  * Demande l'installation de `version` sur cette instance. Hors flotte, c'est toujours la dernière
  * version du manifeste signé qui est installée ; `origin` sert au contrôle après déploiement.
  */
-export async function requestUpdate(version: string, origin: string): Promise<void> {
+export async function requestUpdate(
+  version: string,
+  origin: string,
+  options?: RequestUpdateOptions
+): Promise<{ savedToken: boolean }> {
   if (updateMode() !== 'fleet') {
-    await runSelfUpdate(origin);
-    return;
+    let targetOverride: CloudflareTarget | undefined;
+    let savedToken = false;
+
+    if (options?.credentials) {
+      const verified = await verifySelfUpdateCredentials(options.credentials, options.fetcher ?? fetch);
+      targetOverride = verified.target;
+      if (options.credentials.remember) {
+        await persistVerifiedSelfCredentials(verified);
+        savedToken = true;
+      }
+    }
+
+    await runSelfUpdate(origin, targetOverride);
+    return { savedToken };
   }
 
   const site = instanceSlug();
@@ -640,6 +713,7 @@ export async function requestUpdate(version: string, origin: string): Promise<vo
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ site, version })
   });
+  return { savedToken: false };
 }
 
 /** Dernières mises à jour lancées pour cette instance, plus récentes d'abord. */
@@ -655,4 +729,53 @@ export async function listUpdateRuns(): Promise<UpdateRun[]> {
     `/runs?site=${encodeURIComponent(site)}`
   );
   return runs;
+}
+
+/**
+ * Résumé léger des mises à jour pour la barre supérieure et la fenêtre de mise à jour manuelle.
+ * Utilise le cache mémoire (5 min) et ne rejette jamais afin de ne bloquer aucun écran d'administration.
+ */
+export async function loadAdminUpdateSummary(options: {
+  canUpdate: boolean;
+  writable: boolean;
+  locale: (typeof locales)[number];
+}): Promise<AdminUpdateSummary | null> {
+  if (!options.canUpdate) return null;
+
+  try {
+    const installed = installedVersion();
+    const inFleet = instanceSlug() !== null;
+    const mode = await resolveUpdateMode();
+    const autoUpdate = options.writable ? await getAutoUpdate().catch(() => inFleet) : inFleet;
+    const selfUpdateConfig = !inFleet && options.writable ? await getSelfUpdateConfigStatus().catch(() => null) : null;
+
+    const [latest, runs] = await Promise.all([
+      fetchLatestRelease().catch(() => null),
+      options.writable ? listUpdateRuns().catch(() => []) : Promise.resolve([])
+    ]);
+
+    const kind = latest ? updateKind(installed, latest.version) : null;
+    const activeRun = runs.find((run) => run.status !== 'completed') ?? null;
+
+    if (!latest && !activeRun) return null;
+
+    const parsedNotes = latest ? parseReleaseNotes(latest.highlights, locales) : null;
+    const latestNotes = parsedNotes ? localizeNotes(parsedNotes, options.locale) : null;
+    const links = latest ? buildReleaseArchiveLinks(latest.version) : null;
+
+    return {
+      installed,
+      latest: latest && links ? { ...latest, ...links } : null,
+      latestNotes,
+      kind,
+      mode,
+      autoUpdate,
+      canUpdate: options.canUpdate,
+      writable: options.writable,
+      selfUpdateConfig,
+      activeRun
+    };
+  } catch {
+    return null;
+  }
 }

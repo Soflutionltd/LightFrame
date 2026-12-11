@@ -202,6 +202,24 @@ describe('filtres', () => {
 		const report = await analyticsReport(db, SITE, PERIOD, { page: '/oeuvres' }, at(60));
 		expect(report.totals).toMatchObject({ sessions: 1, pageviews: 2, conversions: 1 });
 	});
+
+	it('garde les visites qui ont déclenché un clic donné', async () => {
+		const clicks = await dimensionRows(db, SITE, PERIOD.range, {}, 'click');
+		const key = clicks.rows[0].key;
+		const parsed = parseFilters(new URLSearchParams({ f_click: key }));
+		expect(parsed).toEqual({ click: key });
+		const report = await analyticsReport(db, SITE, PERIOD, parsed, at(60));
+		expect(report.totals).toMatchObject({ sessions: 1, pageviews: 2, clicks: 1, conversions: 1 });
+	});
+
+	it('garde les visites qui ont interagi avec un bloc donné', async () => {
+		const blocks = await dimensionRows(db, SITE, PERIOD.range, {}, 'block');
+		const key = blocks.rows[0].key;
+		const parsed = parseFilters(new URLSearchParams({ f_block: key }));
+		expect(parsed).toEqual({ block: key });
+		const report = await analyticsReport(db, SITE, PERIOD, parsed, at(60));
+		expect(report.totals).toMatchObject({ sessions: 1, pageviews: 2, clicks: 1, conversions: 1 });
+	});
 });
 
 describe('performance, heures et temps réel', () => {

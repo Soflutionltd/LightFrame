@@ -36,12 +36,13 @@ export function sidebarLinkedScreens(screens: readonly LinkedScreen[]): LinkedSc
 
 /**
  * Écrans reliés après avoir affiché ou masqué celui de ce chemin ; `null` si aucun actif n'a ce chemin.
- * Seul l'état masqué est écrit : un écran affiché garde la forme `{ label, path }`.
+ * Seul l'état masqué est écrit (`sidebar: false`) ; toutes les autres métadonnées sont préservées.
  */
 export function withLinkedScreenSidebar(screens: readonly LinkedScreen[], path: string, shown: boolean): LinkedScreen[] | null {
 	if (!screens.some((screen) => screen.path === path && !isLinkedScreenTrashed(screen))) return null;
 	return screens.map((screen) => {
 		if (screen.path !== path || isLinkedScreenTrashed(screen)) return screen;
-		return shown ? { label: screen.label, path: screen.path } : { label: screen.label, path: screen.path, sidebar: false };
+		const { sidebar: _sidebar, ...rest } = screen;
+		return shown ? rest : { ...rest, sidebar: false };
 	});
 }

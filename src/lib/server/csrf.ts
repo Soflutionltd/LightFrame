@@ -14,7 +14,15 @@ const UNSAFE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
  * avec sa preuve PKCE, un jeton de rafraîchissement ou l'identité du client prouve l'appelant, donc
  * un formulaire forgé depuis un autre site n'y gagne rien.
  */
-const SERVER_TO_SERVER_PATHS = ['/api/auth/oauth2/token', '/api/auth/oauth2/revoke', '/api/auth/oauth2/introspect'];
+const SERVER_TO_SERVER_PATHS = [
+	'/api/auth/oauth2/token',
+	'/api/auth/oauth2/revoke',
+	'/api/auth/oauth2/introspect',
+	'/api/hub/v1/pair/exchange',
+	'/api/hub/v1/sso'
+];
+
+import { extractMobileBearer } from '#lib/server/mobile/sessions.js';
 
 export function isCrossSiteFormForbidden(request: Request, url: URL): boolean {
 	if (!UNSAFE_METHODS.includes(request.method)) return false;
@@ -22,5 +30,7 @@ export function isCrossSiteFormForbidden(request: Request, url: URL): boolean {
 	// Sans type déclaré, le navigateur peut avoir envoyé un formulaire : traité comme tel.
 	if (contentType && !FORM_CONTENT_TYPES.includes(contentType)) return false;
 	if (request.headers.get('origin') === url.origin) return false;
+	// Un jeton Bearer mobile n'est jamais envoyé par un formulaire HTML cross-site : autorise les envois multipart (photos) depuis l'app mobile.
+	if (url.pathname.startsWith('/api/') && extractMobileBearer(request)) return false;
 	return !SERVER_TO_SERVER_PATHS.includes(url.pathname);
 }

@@ -1,5 +1,6 @@
 /**
- * LIGHTFRAME - API pages d'un site (création)
+ * LIGHTFRAME - API pages d'un site (liste et création)
+ * GET  /api/sites/:siteId/pages  → liste les pages du site
  * POST /api/sites/:siteId/pages  → crée une page (`parent_id` facultatif : sous-page d'une autre)
  */
 
@@ -11,6 +12,16 @@ import { getServerDb, hasD1 } from '#lib/db/server.js';
 import type { CreatePagePayload } from '#lib/types/page.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { throwPageTreeRefusal } from '#lib/server/page-tree-http.js';
+
+export const GET: RequestHandler = async ({ params, locals, url }) => {
+  if (!hasD1()) throw error(503, 'Backend inscriptible requis (D1).');
+  await requireSiteAccess({ locals }, params.siteId, 'author');
+  const includeContent = url.searchParams.get('content') !== 'false';
+  const pages = includeContent
+    ? await getServerDb().getPages(params.siteId)
+    : await getServerDb().getPageSummaries(params.siteId);
+  return Response.json({ pages }, { headers: { 'cache-control': 'private, no-store' } });
+};
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
   if (!hasD1()) throw error(503, 'Backend inscriptible requis (D1).');

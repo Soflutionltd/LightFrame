@@ -19,12 +19,32 @@ export type LightFramePermission =
 	| 'collections:write'
 	| 'media:read'
 	| 'media:write'
-	| 'site:read';
+	| 'site:read'
+	| 'shop:read'
+	| 'shop:write'
+	| 'payments:manage'
+	| 'subscriptions:read'
+	| 'subscriptions:write'
+	| 'events:subscribe'
+	| 'events:emit';
+
+export type ExtensionSectionKind = 'content' | 'catalog' | 'visual' | 'engine';
+
+export interface ExtensionSection {
+	kind: ExtensionSectionKind;
+	label: string;
+	path: string;
+	aiToolsEndpoint?: string;
+}
 
 export interface ExtensionScreen {
 	label: string;
 	path: string;
 	sidebar?: boolean;
+	aiToolsEndpoint?: string;
+	publicPreviewPath?: string;
+	publicRoutes?: string[];
+	sections?: ExtensionSection[];
 }
 
 export interface LightFrameExtensionManifest {
@@ -40,6 +60,10 @@ export interface LightFrameExtensionManifest {
 	permissions: LightFramePermission[];
 	entry?: string;
 	screens?: ExtensionScreen[];
+	aiToolsEndpoint?: string;
+	publicPreviewPath?: string;
+	publicRoutes?: string[];
+	sections?: ExtensionSection[];
 }
 
 export interface LightFrameSession {
@@ -91,7 +115,8 @@ export async function requireLightFrameSession(
 	const origin = options.origin ?? new URL(request.url).origin;
 	const fetcher = options.fetcher ?? fetch;
 	const cookie = request.headers.get('cookie') ?? '';
-	if (!cookie) {
+	const assertion = request.headers.get('x-lightframe-assertion') ?? '';
+	if (!cookie && !assertion) {
 		return {
 			ok: false,
 			response: new Response(JSON.stringify({ error: 'Authentication required.' }), {
@@ -101,9 +126,11 @@ export async function requireLightFrameSession(
 		};
 	}
 
-	const res = await fetcher(`${origin}/api/linked/session`, {
-		headers: { cookie, accept: 'application/json', 'cache-control': 'no-cache' }
-	});
+	const headers: Record<string, string> = { accept: 'application/json', 'cache-control': 'no-cache' };
+	if (cookie) headers.cookie = cookie;
+	if (assertion) headers['x-lightframe-assertion'] = assertion;
+
+	const res = await fetcher(`${origin}/api/linked/session`, { headers });
 	if (!res.ok) {
 		return {
 			ok: false,

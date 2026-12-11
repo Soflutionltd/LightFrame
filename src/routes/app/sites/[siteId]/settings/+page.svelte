@@ -8,6 +8,7 @@
 	import { AppTopbar, MediaPicker } from '#lib/components/app/index.js';
 	import { Check, Image, Loader2, Save, Trash2 } from '#lib/components/icons.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { languageFlag } from '#lib/content-i18n/lang.js';
 	import { DATE_STYLES, POSTS_PER_PAGE, SITE_LANGUAGES, formatSiteDate, type DateStyle } from '#lib/utils/site-settings.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
@@ -22,8 +23,15 @@
 	let faviconUrl = $state(initial.faviconUrl);
 	let inquiryEmail = $state(initial.settings.inquiryEmail);
 	let language = $state(initial.settings.language);
+	let translationEnabled = $state(initial.settings.translationEnabled);
 	let languages = $state<string[]>([...initial.settings.languages]);
+	let autoDetectLanguage = $state(initial.settings.autoDetectLanguage);
 	let timezone = $state(initial.settings.timezone);
+
+	let popularSecondary = $derived(SITE_LANGUAGES.filter((entry) => entry.popular && entry.id !== language));
+	let extraSecondary = $derived(SITE_LANGUAGES.filter((entry) => !entry.popular && entry.id !== language));
+	let selectedExtraCount = $derived(extraSecondary.filter((entry) => languages.includes(entry.id)).length);
+	let translationsHref = $derived(page.url.pathname.replace(/\/settings\/?$/, '/translations'));
 	let dateStyle = $state<DateStyle>(initial.settings.dateStyle);
 	let homepageId = $state(initial.homepageId);
 	let postsPerPage = $state(initial.settings.postsPerPage);
@@ -190,17 +198,59 @@
 			</span>
 		</label>
 
-		<fieldset class="choices">
-			<legend class="field-label">{m.set_languages()}</legend>
-			{#each SITE_LANGUAGES.filter((entry) => entry.id !== language) as entry (entry.id)}
-				<label class="choice" class:selected={languages.includes(entry.id)}>
-					<input type="checkbox" name="languages" value={entry.id} bind:group={languages} />
-					<span class="choice-title" lang={entry.id}>{languageName(entry.id)}</span>
-					<span class="choice-sample">/{entry.id}/</span>
+		<div class="translation-box">
+			<input type="hidden" name="translationEnabled" value={translationEnabled ? 'on' : 'off'} />
+			<label class="toggle-row">
+				<input type="checkbox" bind:checked={translationEnabled} />
+				<span>
+					<span class="field-label">{m.set_translation_enable()}</span>
+					<span class="help">
+						{m.set_translation_enable_help()}
+						<a class="inline-link" href={translationsHref}>{m.set_translation_manage_link()}</a>
+					</span>
+				</span>
+			</label>
+
+			{#if translationEnabled}
+				<fieldset class="choices">
+					<legend class="field-label">{m.set_languages()}</legend>
+					{#each popularSecondary as entry (entry.id)}
+						<label class="choice" class:selected={languages.includes(entry.id)}>
+							<input type="checkbox" name="languages" value={entry.id} bind:group={languages} />
+							<span class="choice-title" lang={entry.id}>{languageFlag(entry.id)} {languageName(entry.id)}</span>
+							<span class="choice-sample">/{entry.id}/</span>
+						</label>
+					{/each}
+
+					<details class="more-langs" open={selectedExtraCount > 0}>
+						<summary class="more-langs-toggle">
+							{m.set_translation_more_langs({ count: extraSecondary.length })}
+							{#if selectedExtraCount > 0}
+								<span class="more-langs-badge">{selectedExtraCount}</span>
+							{/if}
+						</summary>
+						<div class="more-langs-grid">
+							{#each extraSecondary as entry (entry.id)}
+								<label class="choice" class:selected={languages.includes(entry.id)}>
+									<input type="checkbox" name="languages" value={entry.id} bind:group={languages} />
+									<span class="choice-title" lang={entry.id}>{languageFlag(entry.id)} {languageName(entry.id)}</span>
+									<span class="choice-sample">/{entry.id}/</span>
+								</label>
+							{/each}
+						</div>
+					</details>
+					<p class="help choices-help">{m.set_languages_help()}</p>
+				</fieldset>
+
+				<label class="toggle-row">
+					<input type="checkbox" name="autoDetectLanguage" bind:checked={autoDetectLanguage} />
+					<span>
+						<span class="field-label">{m.set_translation_auto_detect()}</span>
+						<span class="help">{m.set_translation_auto_detect_help()}</span>
+					</span>
 				</label>
-			{/each}
-			<p class="help choices-help">{m.set_languages_help()}</p>
-		</fieldset>
+			{/if}
+		</div>
 
 		<fieldset class="choices">
 			<legend class="field-label">{m.set_date_format()}</legend>
@@ -691,6 +741,68 @@
 		color: var(--color-error);
 		font-size: 13px;
 		line-height: 1.5;
+	}
+
+	.translation-box {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 14px;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: 14px;
+		background: var(--color-surface-subtle, rgba(0, 0, 0, 0.02));
+	}
+
+	.inline-link {
+		margin-left: 6px;
+		color: var(--color-accent, currentColor);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.more-langs {
+		grid-column: 1 / -1;
+		margin-top: 4px;
+	}
+
+	.more-langs-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 10px;
+		border-radius: 8px;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.more-langs-toggle:hover {
+		color: var(--color-text-primary);
+		background: var(--color-bg-hover, rgba(0, 0, 0, 0.04));
+	}
+
+	.more-langs-badge {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 20px;
+		height: 20px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--color-accent, #171717);
+		color: #ffffff;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	.more-langs-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 8px;
+		margin-top: 10px;
 	}
 
 	@media (max-width: 768px) {

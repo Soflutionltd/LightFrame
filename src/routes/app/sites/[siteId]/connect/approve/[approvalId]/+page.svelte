@@ -72,6 +72,27 @@
         {#if details.changes.seo?.description !== undefined}<li>{m.apv_seo_description({ value: details.changes.seo.description })}</li>{/if}
         {#if details.changes.seo?.noindex !== undefined}<li>{details.changes.seo.noindex ? m.apv_noindex_on() : m.apv_noindex_off()}</li>{/if}
       </ul>
+    {:else if details.kind === 'extension_action'}
+      <p class="line">{details.summary}</p>
+    {:else if details.kind === 'extension_code_publish'}
+      <p class="line">{details.summary}</p>
+      <div class="links-row">
+        {#if details.previewUrl}
+          <a class="preview" href={details.previewUrl} target="_blank" rel="noopener noreferrer">{m.apv_open_preview()} <ExternalLink size={15} aria-hidden="true" /></a>
+        {/if}
+        {#if details.prUrl}
+          <a class="preview" href={details.prUrl} target="_blank" rel="noopener noreferrer">{m.apv_open_pr()} <ExternalLink size={15} aria-hidden="true" /></a>
+        {/if}
+      </div>
+    {:else if details.kind === 'extension_code_rollback'}
+      <p class="line">{details.summary}</p>
+    {:else if details.kind === 'site_settings_update' || details.kind === 'connector_call'}
+      <p class="line">{details.summary}</p>
+    {:else if details.kind === 'post_delete'}
+      {#if details.online}<p class="line">{m.apv_delete_online()}</p>{/if}
+      <p class="line">{m.apv_delete_final()}</p>
+    {:else if details.kind === 'media_delete' || details.kind === 'menu_delete' || details.kind === 'redirect_delete'}
+      <p class="line">{m.apv_delete_final()}</p>
     {/if}
 
     {#if styleRows.length}
@@ -179,6 +200,12 @@
     color: var(--color-text-primary);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  .links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
   }
 
   .subhead {

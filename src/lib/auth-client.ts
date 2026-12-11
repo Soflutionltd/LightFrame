@@ -4,7 +4,7 @@
  */
 
 import { createAuthClient } from 'better-auth/svelte';
-import { twoFactorClient } from 'better-auth/client/plugins';
+import { emailOTPClient, twoFactorClient, usernameClient } from 'better-auth/client/plugins';
 import { oauthProviderClient } from '@better-auth/oauth-provider/client';
 
 export const authClient = createAuthClient({
@@ -15,12 +15,14 @@ export const authClient = createAuthClient({
         window.location.href = `/admin/verify${window.location.search}`;
       }
     }),
+    usernameClient(),
+    emailOTPClient(),
     // Joint aux requêtes la demande signée d'un assistant : la connexion réussie reprend le parcours.
     oauthProviderClient()
   ]
 });
 
-export const { signIn, signUp, signOut, useSession, twoFactor } = authClient;
+export const { signIn, signUp, signOut, useSession, twoFactor, emailOtp } = authClient;
 
 /**
  * Vrai quand la page a été ouverte par un assistant IA qui attend une autorisation : après la

@@ -3,6 +3,7 @@
   TOTP par défaut, bascule possible vers code email (OTP) ou code de secours.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { afterSignInPath } from '#lib/utils/after-sign-in.js';
   import { page } from '$app/state';
@@ -10,16 +11,19 @@
   import { oauthPending, twoFactor } from '#lib/auth-client.js';
   import { m } from '#lib/paraglide/messages.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
-  import { TRUST_DEVICE_DAYS } from '#lib/utils/session-timeout.js';
+  import { clearPending2faPassword } from '#lib/utils/pending-2fa-password.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  onMount(() => {
+    clearPending2faPassword();
+  });
 
   type Mode = 'totp' | 'otp' | 'backup';
 
   let mode = $state<Mode>('totp');
   let code = $state('');
-  let trustDevice = $state(false);
   let loading = $state(false);
   let sending = $state(false);
   let otpSent = $state(false);
@@ -62,9 +66,9 @@
     try {
       const res =
         mode === 'totp'
-          ? await twoFactor.verifyTotp({ code: value, trustDevice })
+          ? await twoFactor.verifyTotp({ code: value })
           : mode === 'otp'
-            ? await twoFactor.verifyOtp({ code: value, trustDevice })
+            ? await twoFactor.verifyOtp({ code: value })
             : await twoFactor.verifyBackupCode({ code: value });
       if (res.error) {
         errorMessage = authErrorText(res.error);
@@ -119,12 +123,6 @@
         disabled={loading}
       />
     </div>
-    {#if mode !== 'backup'}
-      <label class="remember">
-        <input type="checkbox" bind:checked={trustDevice} disabled={loading} />
-        <span>{m.auth_verify_trust_device({ days: TRUST_DEVICE_DAYS })}</span>
-      </label>
-    {/if}
     <button type="submit" class="btn-primary" disabled={loading || !code.trim()}>
       {#if loading}<Loader2 class="spin" size={20} /> {m.auth_verifying()}{:else}{m.auth_verify()}{/if}
     </button>
@@ -219,26 +217,6 @@
     font-size: 1.1rem;
     letter-spacing: 0.15em;
     font-family: ui-monospace, monospace;
-  }
-  .remember {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.875rem;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    user-select: none;
-  }
-  .remember input[type='checkbox'] {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--color-primary);
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .remember input[type='checkbox']:disabled {
-    cursor: not-allowed;
   }
   .btn-primary {
     display: inline-flex;

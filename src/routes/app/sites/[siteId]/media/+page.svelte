@@ -209,7 +209,7 @@
       const res = await fetch(`/api/sites/${siteId}/media/${item.id}/alt-suggestion`, { method: 'POST' });
       const body = (await res.json().catch(() => ({}))) as { alt?: string; message?: string };
       if (!res.ok || !body.alt) throw new Error(body.message || m.media_suggestion_unavailable());
-      if (item.alt?.trim() && !confirm(m.media_alt_replace_confirm({ alt: body.alt }))) return;
+      if (item.alt?.trim() && !(await ui.confirm({ message: m.media_alt_replace_confirm({ alt: body.alt }), tone: 'default' }))) return;
       await saveAlt(item, body.alt);
     } catch (cause) {
       ui.error(cause instanceof Error ? cause.message : m.media_suggestion_unavailable());
@@ -333,7 +333,7 @@
   }
 
   async function removeFolder(folder: MediaFolderView) {
-    if (!confirm(m.media_folder_delete_confirm({ name: folder.name }))) return;
+    if (!(await ui.confirm({ message: m.media_folder_delete_confirm({ name: folder.name }), tone: 'danger' }))) return;
     const res = await folderRequest(`folders/${folder.id}`, { method: 'DELETE' });
     if (!res) return;
     // Le dossier part seul : son contenu passe dans le dossier parent.
@@ -502,7 +502,7 @@
     // l'instant, une image a pu être posée sur une page depuis l'ouverture de cet écran.
     if (isR2) await loadUsage();
     const used = usesList(id);
-    if (!confirm(used ? m.media_delete_used_confirm({ list: used }) : m.media_delete_confirm())) return;
+    if (!(await ui.confirm({ message: used ? m.media_delete_used_confirm({ list: used }) : m.media_delete_confirm(), tone: 'danger' }))) return;
     if (isR2) {
       try {
         const res = await fetch(`/api/sites/${siteId}/media/${id}`, {
@@ -1212,9 +1212,9 @@
     max-width: 80vw;
     padding: 12px 14px;
     transform: translateX(-50%);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-md);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-solid, #ffffff);
     box-shadow: var(--shadow-lg);
     font-size: 13px;
     line-height: 1.5;

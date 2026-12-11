@@ -147,13 +147,17 @@ export default defineConfig({
 	// En développement, le serveur tourne dans workerd avec ses dépendances pré-assemblées. SvelteKit
 	// ne doit pas l'être : il existerait en double, et chaque `redirect()` ou `error()` de l'application
 	// ne serait plus reconnu par le serveur (réponse 500 à la place de la redirection).
-	// @better-auth/core est compilé avec le serveur : laissé externe, il ne reste de
-	// `better-auth/svelte-kit` qu'un import sans nom que wrangler retire en le signalant (ignored-bare-import).
+	// @better-auth/core et @opentelemetry/api sont compilés avec le serveur : laissés externes,
+	// @better-auth/core génère un warning wrangler (ignored-bare-import) et @opentelemetry/api
+	// casse le bundling esbuild hors du dépôt (instances clients, auto-hébergement).
 	ssr: {
 		optimizeDeps: { exclude: ['@sveltejs/kit'] },
-		noExternal: ['@better-auth/core']
+		noExternal: ['@better-auth/core', '@opentelemetry/api']
 	},
 	server: {
+		watch: {
+			ignored: ['**/mobile/**']
+		},
 		warmup: {
 			clientFiles: [
 				'src/lib/components/app/AppSidebar.svelte',

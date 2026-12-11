@@ -62,8 +62,8 @@ export type EventDimension = (typeof EVENT_DIMENSIONS)[number];
 
 export type AnalyticsDimension = SessionDimension | EventDimension | 'page';
 
-/** Dimensions qui servent de filtre : toute dimension de visite, plus la page vue. */
-export type AnalyticsFilterDimension = SessionDimension | 'page';
+/** Dimensions qui servent de filtre : toute dimension de visite, plus la page vue, un clic ou un bloc. */
+export type AnalyticsFilterDimension = SessionDimension | 'page' | 'click' | 'block';
 export type AnalyticsFilters = Partial<Record<AnalyticsFilterDimension, string>>;
 
 export type SessionRow = {

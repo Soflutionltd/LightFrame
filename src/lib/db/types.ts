@@ -3,9 +3,16 @@
  * Contrats des adaptateurs : base D1 (`d1-adapter.ts`) et stockage R2 (`r2-adapter.ts`).
  */
 
-import type { Site, CreateSitePayload, UpdateSitePayload } from '#lib/types/site.js';
+import type {
+  Site,
+  CreateSitePayload,
+  UpdateSitePayload,
+  TemplatePart,
+  TemplatePartArea
+} from '#lib/types/site.js';
 import type {
   Page,
+  PageSummary,
   CreatePagePayload,
   UpdatePagePayload,
   PageContent,
@@ -154,6 +161,8 @@ export interface DatabaseAdapter {
 
   // -- Pages --
   getPages(siteId: string): Promise<Page[]>;
+  /** Lightweight page list omitting `content` and `published_content` JSON blobs. */
+  getPageSummaries(siteId: string): Promise<PageSummary[]>;
   getPage(id: string): Promise<Page | null>;
   getHomepage(siteId: string): Promise<Page | null>;
   getPageBySlug(siteId: string, slug: string): Promise<Page | null>;
@@ -222,6 +231,18 @@ export interface DatabaseAdapter {
   createMenu(siteId: string, name: string, slug: string, items?: MenuItem[], opts?: { online?: boolean }): Promise<Menu>;
   updateMenu(id: string, items: MenuItem[]): Promise<void>;
   deleteMenu(id: string): Promise<void>;
+
+  // -- Template Parts (zones globales éditables : header, footer, overlay) --
+  getTemplateParts(siteId: string): Promise<TemplatePart[]>;
+  getTemplatePart(siteId: string, area: TemplatePartArea): Promise<TemplatePart | null>;
+  upsertTemplatePart(
+    siteId: string,
+    area: TemplatePartArea,
+    content: PageContent,
+    opts?: { title?: string; publish?: boolean }
+  ): Promise<TemplatePart>;
+  publishTemplatePart(siteId: string, area: TemplatePartArea): Promise<TemplatePart | null>;
+  deleteTemplatePart(siteId: string, area: TemplatePartArea): Promise<void>;
 
   // -- Publication des styles globaux et des menus --
   getSiteSettingsDrafts(siteId: string): Promise<SiteSettingsDrafts>;

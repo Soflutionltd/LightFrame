@@ -64,3 +64,48 @@ describe('racine du site', () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 });
+
+describe('admin mono-site', () => {
+	let reroute: Reroute;
+
+	beforeEach(async () => {
+		reroute = await loadReroute();
+	});
+
+	it('réécrit /admin sans appel réseau quand data-lf-site-id est présent sur html', async () => {
+		vi.stubGlobal('document', {
+			documentElement: { dataset: { lfInstance: 'site', lfSiteId: 'site_123' } }
+		});
+		try {
+			const fetch = vi.fn();
+			expect(await reroute(rerouteEvent('/admin', fetch))).toBe('/app/sites/site_123');
+			expect(await reroute(rerouteEvent('/admin/', fetch))).toBe('/app/sites/site_123');
+			expect(await reroute(rerouteEvent('/admin/pages', fetch))).toBe('/app/sites/site_123/pages');
+			expect(fetch).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('mémorise le siteId après le premier appel de repli à mono-admin-path', async () => {
+		const fetch = vi.fn(async (input: URL | string) => {
+			const pathname = new URL(String(input)).searchParams.get('pathname') ?? '/admin';
+			const rest = pathname === '/admin' ? '' : pathname.slice('/admin'.length);
+			return Response.json({ pathname: `/app/sites/site_abc${rest}` });
+		});
+		expect(await reroute(rerouteEvent('/admin/pages', fetch))).toBe('/app/sites/site_abc/pages');
+		expect(await reroute(rerouteEvent('/admin/blog', fetch))).toBe('/app/sites/site_abc/blog');
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('ne contacte pas mono-admin-path sur une instance produit', async () => {
+		vi.stubGlobal('document', { documentElement: { dataset: { lfInstance: 'product' } } });
+		try {
+			const fetch = vi.fn();
+			expect(await reroute(rerouteEvent('/admin/pages', fetch))).toBeUndefined();
+			expect(fetch).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});

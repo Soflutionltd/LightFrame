@@ -19,8 +19,18 @@
     LINKED_SCREEN_LABEL_MAX,
     LINKED_SCREEN_PATH_MAX,
     LINKED_SCREENS_MAX,
-    trashedLinkedScreens
+    linkedScreenSlug,
+    trashedLinkedScreens,
+    type LinkedScreen
   } from '#lib/extensions/linked-screens.js';
+  import {
+    evaluateBuiltInHealth,
+    evaluateCoreHealth,
+    evaluateSatelliteHealth,
+    type ExtensionHealth,
+    type HealthReason,
+    type SatelliteProbeResult
+  } from '#lib/extensions/health.js';
   import { getLocale } from '#lib/i18n.js';
   import { m } from '#lib/paraglide/messages.js';
   import { ui } from '#lib/stores/ui.svelte.js';
@@ -102,12 +112,161 @@
     };
   });
 
+  // Sondage asynchrone des manifestes satellites pour le calcul de santé et de version.
+  let satelliteProbes = $state<Record<string, SatelliteProbeResult> | null>(null);
+  $effect(() => {
+    const pending = data.satelliteProbes;
+    let current = true;
+    void pending.then((probes) => {
+      if (current) satelliteProbes = probes;
+    });
+    return () => {
+      current = false;
+    };
+  });
+
   let checking = $derived(updates === null);
   let latest = $derived(updates?.latest ?? null);
   let kind = $derived(updates?.kind ?? null);
   let runs = $derived(updates?.runs ?? []);
   let activeRun = $derived(runs.find((run) => run.status !== 'completed') ?? null);
   let hasUpdate = $derived(Boolean(latest && kind));
+  let lastRunFailed = $derived(runs[0]?.status === 'completed' && runs[0]?.conclusion === 'failure');
+
+  let coreHealth = $derived<ExtensionHealth | null>(
+    updates === null
+      ? null
+      : evaluateCoreHealth({
+          installedVersion: data.installed,
+          latestVersion: latest?.version ?? null,
+          autoUpdate: data.updateMode !== 'manual' && data.autoUpdate,
+          lastRunFailed
+        })
+  );
+
+  function builtInInstalledAt(id: ExtensionId): string | null {
+    return data.extensionMetadata?.[id]?.installedAt ?? data.installedAt ?? null;
+  }
+
+  function builtInHealth(extension: { id: string; version: string; updatedAt: string }): ExtensionHealth | null {
+    if (!coreHealth) return null;
+    return evaluateBuiltInHealth({
+      coreHealth,
+      extensionId: extension.id,
+      version: extension.version,
+      updatedAt: extension.updatedAt,
+      centralAdvisories: data.centralAdvisories
+    });
+  }
+
+  function satelliteVersion(screen: LinkedScreen): string | null {
+    if (screen.version) return screen.version;
+    const probe = satelliteProbes?.[screen.path];
+    if (probe?.status === 'ok') return probe.manifest.version;
+    return null;
+  }
+
+  function satelliteDescription(screen: LinkedScreen): string | null {
+    if (screen.description) return screen.description;
+    const probe = satelliteProbes?.[screen.path];
+    if (probe?.status === 'ok') return probe.manifest.description;
+    return null;
+  }
+
+  function publishDirectoryHref(screen: LinkedScreen, slug: string): string | null {
+    if (!data.directoryUrl) return null;
+    const base = `${data.directoryUrl.replace(/\/$/, '')}/submit`;
+    const params = new URLSearchParams();
+    params.set('slug', screen.extensionId ?? slug);
+    params.set('name', screen.label);
+    const desc = satelliteDescription(screen);
+    if (desc) params.set('description', desc);
+    if (screen.author) params.set('author', screen.author);
+    const mount = (screen.manifestPath ?? screen.path).replace(/\/+$/, '');
+    if (data.siteOrigin.startsWith('https://')) {
+      params.set('manifestUrl', `${data.siteOrigin}${mount}/.well-known/lightframe-extension.json`);
+      params.set('websiteUrl', data.siteOrigin);
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  function satelliteHealth(screen: LinkedScreen): ExtensionHealth | null {
+    if (satelliteProbes === null) return null;
+    const probe = satelliteProbes[screen.path] ?? { status: 'missing' };
+    return evaluateSatelliteHealth({
+      coreVersion: data.installed,
+      extensionId: screen.extensionId,
+      storedVersion: screen.version,
+      storedInstalledAt: screen.installedAt,
+      storedUpdatedAt: screen.updatedAt,
+      storedMinCoreVersion: screen.minCoreVersion,
+      approvedPermissions: screen.approvedPermissions,
+      approvedRoutes: screen.publicRoutes,
+      approvedAiToolsEndpoints: [
+        ...(screen.aiToolsEndpoint ? [screen.aiToolsEndpoint] : []),
+        ...(screen.sections ?? [])
+          .map((section) => section.aiToolsEndpoint)
+          .filter((ep): ep is string => Boolean(ep))
+      ],
+      centralAdvisories: data.centralAdvisories,
+      probe
+    });
+  }
+
+  function healthLevelLabel(level: ExtensionHealth['level']): string {
+    if (level === 'healthy') return m.extp_health_healthy();
+    if (level === 'warning') return m.extp_health_warning();
+    return m.extp_health_critical();
+  }
+
+  function healthReasonText(reason: HealthReason): string {
+    switch (reason.code) {
+      case 'up_to_date':
+        return m.extp_health_up_to_date();
+      case 'update_patch':
+        return m.extp_health_update_patch({ version: reason.detail ?? '' });
+      case 'update_minor':
+        return m.extp_health_update_minor({ version: reason.detail ?? '' });
+      case 'update_major':
+        return m.extp_health_update_major({ version: reason.detail ?? '' });
+      case 'last_update_failed':
+        return m.extp_health_last_update_failed();
+      case 'auto_update_off':
+        return m.extp_health_auto_update_off();
+      case 'version_missing':
+        return m.extp_health_version_missing();
+      case 'manifest_missing':
+        return m.extp_health_manifest_missing();
+      case 'manifest_unreachable':
+        return reason.detail
+          ? m.extp_health_manifest_unreachable_status({ status: reason.detail })
+          : m.extp_health_manifest_unreachable();
+      case 'incompatible_core':
+        return m.extp_health_incompatible_core({ version: reason.detail ?? '' });
+      case 'deprecated':
+        return m.extp_health_deprecated();
+      case 'security_advisory':
+        return m.extp_health_security_advisory({ count: reason.detail ?? '1' });
+      case 'central_advisory':
+        return m.extp_health_central_advisory({ count: reason.detail ?? '1' });
+      case 'privilege_escalation':
+        return m.extp_health_privilege_escalation({ detail: reason.detail ?? '' });
+      case 'signature_missing':
+        return m.extp_health_signature_missing();
+      case 'signature_invalid':
+        return m.extp_health_signature_invalid();
+      case 'date_missing':
+        return m.extp_health_date_missing();
+      case 'future_date':
+        return m.extp_health_future_date();
+      case 'stale_6m':
+        return m.extp_health_stale_6m();
+      case 'stale_12m':
+        return m.extp_health_stale_12m();
+      case 'stale_24m':
+        return m.extp_health_stale_24m();
+    }
+  }
 
   // Ouvre automatiquement le panneau en cas d'erreur sur le formulaire du jeton.
   $effect(() => {
@@ -227,6 +386,20 @@
             {/if}
           </button>
         </form>
+      {:else if data.canUpdate && data.updateMode === 'manual'}
+        <button
+          class="btn-primary"
+          type="button"
+          aria-haspopup="dialog"
+          disabled={Boolean(activeRun)}
+          onclick={() => ui.openManualUpdate()}
+        >
+          {#if activeRun}
+            <Loader2 size={16} class="spin" /> {m.upd_in_progress()}
+          {:else}
+            {m.upd_manual_btn()}
+          {/if}
+        </button>
       {/if}
     </section>
   {/if}
@@ -291,11 +464,46 @@
     <p class="notice" role="status">{m.extp_deleted_forever({ name: catalogName(form.deletedForeverId) })}</p>
   {/if}
 
+  {#snippet healthMeter(name: string, health: ExtensionHealth | null)}
+    {#if health === null}
+      <p class="meta health-loading" role="status">
+        <Loader2 size={12} class="spin" /> {m.extp_health_checking()}
+      </p>
+    {:else}
+      {@const visibleReasons = health.reasons.slice(0, 2)}
+      {@const allReasonsTitle = health.reasons.map((item) => healthReasonText(item)).join(' · ')}
+      <div class="health-box" title={allReasonsTitle}>
+        <div class="health-head">
+          <span class="health-score is-{health.level}">{health.score} %</span>
+          <span class="health-badge is-{health.level}">{healthLevelLabel(health.level)}</span>
+        </div>
+        <div
+          class="health-track"
+          role="meter"
+          aria-label={m.extp_health_aria({ name, score: String(health.score) })}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={health.score}
+        >
+          <span class="health-fill is-{health.level}" style="width: {health.score}%"></span>
+        </div>
+        <ul class="health-reasons">
+          {#each visibleReasons as reason (reason.code)}
+            <li class:is-warn={reason.penalty > 0 && health.level === 'warning'} class:is-crit={reason.penalty >= 35 || health.level === 'critical'}>
+              {healthReasonText(reason)}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  {/snippet}
+
   <table class="table">
     <thead>
       <tr>
         <th scope="col">{m.extp_col_extension()}</th>
         <th scope="col">{m.extp_col_description()}</th>
+        <th scope="col">{m.extp_col_health()}</th>
         <th scope="col">{m.extp_col_auto()}</th>
         <th scope="col">{m.extp_col_sidebar()}</th>
       </tr>
@@ -333,6 +541,9 @@
               <KeyRound size={12} /> {m.extp_token_manage()}
             </button>
           {/if}
+        </td>
+        <td class="cell-health" data-label={m.extp_col_health()}>
+          {@render healthMeter('Lightframe', coreHealth)}
         </td>
         <td class="cell-auto" data-label={m.extp_col_auto()}>
           <div class="auto-control">
@@ -392,12 +603,17 @@
       {#each activeExtensions as extension (extension.id)}
         {@const Icon = extensionIcon(extension.id)}
         {@const inSidebar = !data.sidebarHiddenExtensions.includes(extension.id)}
+        {@const extInstalledDate = builtInInstalledAt(extension.id)}
         <tr class="row is-active-ext">
           <td>
             <div class="cell-name">
               <span class="row-icon" aria-hidden="true"><Icon size={20} weight="duotone" /></span>
               <span class="name-block">
                 <a class="name" href="{basePath}{extensionHome(extension.id)}">{extension.name}</a>
+                <span class="meta">{m.extp_version({ version: extension.version })}</span>
+                {#if extInstalledDate}
+                  <span class="meta">{m.wn_installed_on({ date: formatDate(extInstalledDate) })}</span>
+                {/if}
                 <div class="row-actions">
                   <a
                     class="row-action"
@@ -430,6 +646,31 @@
                         {m.extp_deactivate()}
                       </button>
                     </form>
+                    <form
+                      method="POST"
+                      action="?/deleteExtensionFromTrash"
+                      use:enhance={({ cancel }) => {
+                        if (!confirm(m.extp_delete_forever_builtin_confirm({ name: extension.name }))) {
+                          cancel();
+                          return;
+                        }
+                        pendingId = extension.id;
+                        return async ({ update }) => {
+                          await update();
+                          pendingId = null;
+                        };
+                      }}
+                    >
+                      <input type="hidden" name="id" value={extension.id} />
+                      <button
+                        class="row-action danger"
+                        type="submit"
+                        disabled={pendingId === extension.id}
+                        aria-label={m.extp_delete_forever_aria({ name: extension.name })}
+                      >
+                        {m.common_delete()}
+                      </button>
+                    </form>
                   {/if}
                 </div>
               </span>
@@ -437,7 +678,10 @@
           </td>
           <td class="cell-desc" data-label={m.extp_col_description()}>
             <p class="desc">{extension.description}</p>
-            <p class="meta">{m.extp_version({ version: data.installed })} · {m.extp_built_in()}</p>
+            <p class="meta">{m.extp_built_in()}</p>
+          </td>
+          <td class="cell-health" data-label={m.extp_col_health()}>
+            {@render healthMeter(extension.name, builtInHealth(extension))}
           </td>
           <td class="cell-auto" data-label={m.extp_col_auto()}>
             <span class="meta">{m.extp_with_core()}</span>
@@ -477,17 +721,30 @@
 
       {#each activeLinked as screen (screen.path)}
         {@const inSidebar = isLinkedScreenInSidebar(screen)}
+        {@const screenSlug = linkedScreenSlug(screen, activeLinked)}
+        {@const resolvedVersion = satelliteVersion(screen)}
+        {@const resolvedDesc = satelliteDescription(screen)}
         <tr class="row is-active-ext">
           <td>
             <div class="cell-name">
               <span class="row-icon" aria-hidden="true"><Puzzle size={20} weight="duotone" /></span>
               <span class="name-block">
                 <!-- Ouvert dans la coque LightFrame (sidebar + barre IA flottante unifiées). -->
-                <a class="name" href="{basePath}/screen?path={encodeURIComponent(screen.path)}">{screen.label}</a>
+                <a class="name" href="{basePath}/extension/{screenSlug}">{screen.label}</a>
+                {#if resolvedVersion}
+                  <span class="meta">{m.extp_version({ version: resolvedVersion })}</span>
+                {:else}
+                  <span class="meta is-warn">{m.extp_version_missing()}</span>
+                {/if}
+                {#if screen.installedAt}
+                  <span class="meta">{m.wn_installed_on({ date: formatDate(screen.installedAt) })}</span>
+                {:else}
+                  <span class="meta">{m.extp_installed_unknown()}</span>
+                {/if}
                 <div class="row-actions">
                   <a
                     class="row-action"
-                    href="{basePath}/screen?path={encodeURIComponent(screen.path)}"
+                    href="{basePath}/extension/{screenSlug}"
                     aria-label={m.extp_open_aria({ name: screen.label })}
                   >
                     {m.extp_open()}
@@ -515,14 +772,56 @@
                         {m.extp_deactivate()}
                       </button>
                     </form>
+                    <form
+                      method="POST"
+                      action="?/deleteLinkedScreenPermanently"
+                      use:enhance={({ cancel }) => {
+                        if (!confirm(m.extp_delete_forever_confirm({ name: screen.label }))) {
+                          cancel();
+                          return;
+                        }
+                        linkedPending = screen.path;
+                        return async ({ update }) => {
+                          await update();
+                          linkedPending = null;
+                        };
+                      }}
+                    >
+                      <input type="hidden" name="path" value={screen.path} />
+                      <button
+                        class="row-action danger"
+                        type="submit"
+                        disabled={linkedPending !== null}
+                        aria-label={m.extp_delete_forever_aria({ name: screen.label })}
+                      >
+                        {m.common_delete()}
+                      </button>
+                    </form>
+                    {@const submitHref = publishDirectoryHref(screen, screenSlug)}
+                    {#if submitHref}
+                      <a
+                        class="row-action"
+                        href={submitHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {m.extp_publish_directory()}
+                      </a>
+                    {/if}
                   {/if}
                 </div>
               </span>
             </div>
           </td>
           <td class="cell-desc" data-label={m.extp_col_description()}>
+            {#if resolvedDesc}
+              <p class="desc">{resolvedDesc}</p>
+            {/if}
             <p class="desc"><code class="linked-path">{screen.path}</code></p>
             <p class="meta">{m.extp_linked_kind()}</p>
+          </td>
+          <td class="cell-health" data-label={m.extp_col_health()}>
+            {@render healthMeter(screen.label, satelliteHealth(screen))}
           </td>
           <td class="cell-blank"></td>
           <td class="cell-sidebar" data-label={m.extp_col_sidebar()}>
@@ -562,12 +861,17 @@
       {#if showInactiveRows}
       {#each trashedExtensionsList as extension (extension.id)}
         {@const Icon = extensionIcon(extension.id)}
+        {@const extInstalledDate = builtInInstalledAt(extension.id)}
         <tr class="row is-inactive-ext">
           <td>
             <div class="cell-name">
               <span class="row-icon" aria-hidden="true"><Icon size={20} weight="duotone" /></span>
               <span class="name-block">
                 <span class="name">{extension.name}</span>
+                <span class="meta">{m.extp_version({ version: extension.version })}</span>
+                {#if extInstalledDate}
+                  <span class="meta">{m.wn_installed_on({ date: formatDate(extInstalledDate) })}</span>
+                {/if}
                 {#if data.canManage && data.writable}
                   <div class="row-actions">
                     <form
@@ -625,7 +929,10 @@
           </td>
           <td class="cell-desc" data-label={m.extp_col_description()}>
             <p class="desc">{extension.description}</p>
-            <p class="meta">{m.extp_version({ version: data.installed })} · {m.extp_built_in()}</p>
+            <p class="meta">{m.extp_built_in()}</p>
+          </td>
+          <td class="cell-health" data-label={m.extp_col_health()}>
+            {@render healthMeter(extension.name, builtInHealth(extension))}
           </td>
           <td class="cell-auto" data-label={m.extp_col_auto()}>
             <span class="meta">{m.extp_with_core()}</span>
@@ -637,12 +944,24 @@
       {/each}
 
       {#each trashedLinked as screen (screen.path)}
+        {@const resolvedVersion = satelliteVersion(screen)}
+        {@const resolvedDesc = satelliteDescription(screen)}
         <tr class="row is-inactive-ext">
           <td>
             <div class="cell-name">
               <span class="row-icon" aria-hidden="true"><Puzzle size={20} weight="duotone" /></span>
               <span class="name-block">
                 <span class="name">{screen.label}</span>
+                {#if resolvedVersion}
+                  <span class="meta">{m.extp_version({ version: resolvedVersion })}</span>
+                {:else}
+                  <span class="meta is-warn">{m.extp_version_missing()}</span>
+                {/if}
+                {#if screen.installedAt}
+                  <span class="meta">{m.wn_installed_on({ date: formatDate(screen.installedAt) })}</span>
+                {:else}
+                  <span class="meta">{m.extp_installed_unknown()}</span>
+                {/if}
                 {#if data.canManage && data.writable}
                   <div class="row-actions">
                     <form
@@ -698,8 +1017,14 @@
             </div>
           </td>
           <td class="cell-desc" data-label={m.extp_col_description()}>
+            {#if resolvedDesc}
+              <p class="desc">{resolvedDesc}</p>
+            {/if}
             <p class="desc"><code class="linked-path">{screen.path}</code></p>
             <p class="meta">{m.extp_linked_kind()}</p>
+          </td>
+          <td class="cell-health" data-label={m.extp_col_health()}>
+            {@render healthMeter(screen.label, satelliteHealth(screen))}
           </td>
           <td class="cell-blank"></td>
           <td class="cell-sidebar" data-label={m.extp_col_sidebar()}>
@@ -711,7 +1036,7 @@
 
       {#if visibleCount === 0}
         <tr class="row">
-          <td class="cell-empty" colspan="4">
+          <td class="cell-empty" colspan="5">
             {activeTab === 'inactive' ? m.extp_none_trashed() : m.extp_none_active()}
           </td>
         </tr>
@@ -935,6 +1260,18 @@
               aria-describedby="linked-path-help"
             />
           </label>
+          <label class="field field-version">
+            <span class="field-label">{m.extp_linked_version()}</span>
+            <input
+              type="text"
+              name="version"
+              maxlength={32}
+              placeholder="1.0.0"
+              required
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
           <button class="btn-primary" type="submit" disabled={linkedPending !== null}>
             {#if linkedPending === 'add'}<Loader2 size={16} class="spin" />{:else}<Plus size={16} />{/if}
             {m.extp_linked_add()}
@@ -968,7 +1305,7 @@
 <style>
   .extensions-page {
     padding: 24px;
-    max-width: 1080px;
+    max-width: 1220px;
   }
 
   .intro {
@@ -1302,6 +1639,126 @@
   .meta.is-ok {
     color: var(--color-success);
     font-weight: 600;
+  }
+
+  .meta.is-warn {
+    color: var(--color-warning);
+    font-weight: 600;
+  }
+
+  .cell-health {
+    width: 210px;
+  }
+
+  .health-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .health-box {
+    display: grid;
+    gap: 6px;
+  }
+
+  .health-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .health-score {
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .health-score.is-healthy {
+    color: var(--color-success);
+  }
+
+  .health-score.is-warning {
+    color: var(--color-warning);
+  }
+
+  .health-score.is-critical {
+    color: var(--color-error);
+  }
+
+  .health-badge {
+    padding: 1px 8px;
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .health-badge.is-healthy {
+    background: var(--color-success-bg);
+    color: var(--color-success);
+  }
+
+  .health-badge.is-warning {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+
+  .health-badge.is-critical {
+    background: var(--color-error-bg);
+    color: var(--color-error);
+  }
+
+  .health-track {
+    position: relative;
+    height: 7px;
+    width: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--color-bg-tertiary);
+  }
+
+  .health-fill {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-full);
+    transition: width 240ms ease-out;
+  }
+
+  .health-fill.is-healthy {
+    background: var(--color-success);
+  }
+
+  .health-fill.is-warning {
+    background: var(--color-warning);
+  }
+
+  .health-fill.is-critical {
+    background: var(--color-error);
+  }
+
+  .health-reasons {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  .health-reasons li.is-warn {
+    color: var(--color-warning);
+  }
+
+  .health-reasons li.is-crit {
+    color: var(--color-error);
+  }
+
+  .field-version {
+    flex: 0 1 130px;
   }
 
   .row-actions {
@@ -1685,6 +2142,7 @@
     }
 
     /* Les largeurs de colonne du tableau ne valent plus : chaque cellule occupe la ligne. */
+    .cell-health,
     .cell-auto,
     .cell-sidebar {
       width: 100%;

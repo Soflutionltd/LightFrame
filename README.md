@@ -1,30 +1,47 @@
-# Lightframe
+# LightFrame
 
-**The modern CMS + Page Builder built with SvelteKit.** Public source code, self-hostable, blazing fast.
+**The modern CMS, Visual Page Builder & Agency Hub built with SvelteKit 3 + Svelte 5.** Public source code, self-hostable, zero-hydration 100/100 performance.
 
-Build beautiful websites without code. Drag and drop, publish in one click. Clean HTML/CSS output, PageSpeed 100.
+Build fast websites visually without code, edit entire site layouts (Full Site Editing), collaborate with cloud or local AI right inside the left sidebar, and manage all your self-hosted sites from one secure Agency Hub.
 
-**[Download the latest release](https://github.com/Soflutionltd/lightframe-releases/releases/latest)** and install it on your own Cloudflare account.
+**[Download the latest release](https://github.com/Soflutionltd/lightframe-releases/releases/latest)** and install it on your own Cloudflare account in minutes.
 
 ---
 
-## Why Lightframe?
+## Why LightFrame?
 
-- **Visual Page Builder** — Drag & drop editor with real-time preview. No code required.
-- **CMS Built-in** — Blog, dynamic collections, media library, menus. Like WordPress, but modern.
-- **Blazing Fast** — Built on Svelte 5 (#2 fastest JS framework). Sites score 100 on PageSpeed.
-- **Clean Code Output** — Generates semantic HTML/CSS, not obfuscated divs.
-- **Public source code** — Public code under the PolyForm Shield license: free for your sites, your clients' sites and your modules. Self-host or use our cloud. No vendor lock-in.
-- **Secure Plugins** — Sandboxed execution via Cloudflare Workers. A broken plugin can never compromise your site.
-- **Edge-First** — Cloudflare D1 + R2 for global ~5ms response times.
+- **Full Site Editing (FSE) & Visual Page Builder** — Visually design pages, global headers, footers, and overlays. Reuse synced components across pages, export/import portable JSON theme packs, and build with 25+ static-safe widgets, responsive style controls, and scroll animations.
+- **Zero-Hydration 100/100 Speed** — Public pages without interactive blocks render as pure semantic HTML and CSS via Svelte 5, Tailwind CSS 4, and LightningCSS, with smart HTML edge caching automatically purged on publish.
+- **Built-In AI Sidebar & Native MCP** — Chat with AI directly from a full-height left sidebar (with multi-conversation history per page) without ever covering your live preview. Bring your own keys (OpenRouter 1-click, Anthropic, OpenAI, Google Gemini, Workers AI) or auto-detect local models (oMLX, Ollama, LM Studio, llama-server, Jan). Connect Claude, Cursor, or ChatGPT over native OAuth 2.1 MCP with live draft previews and explicit publish approvals.
+- **Isolated, Ed25519-Signed Extensions** — Core CMS features stay lean and independent. Extensions (Blog, Shop, App Statistics, and custom verticals) run in strict boundaries with SemVer versioning, 0–100% health bars, dedicated full-screen shells, cryptographic Ed25519 signing, and a public Extension Directory with ratings and anonymous active install counts.
+- **Agency Hub (`/hub`)** — Manage up to 50 independent self-hosted sites from one umbrella console with 1-click Jetpack-style OAuth linking, mandatory TOTP 2FA, live health/version monitoring, 30s single-use SSO, public Extension Directory, vertical Product Roadmap, auto-synced Changelog, and Product Blog.
+- **Public Source Code, Zero Lock-In** — Licensed under PolyForm Shield 1.0.0 with additional permissions: free for personal, agency, and client websites, and for the extensions you create and sell. Self-host on Cloudflare Workers (D1 + R2) or Linux/Docker.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | SvelteKit 3 + Svelte 5 (100% Runes) |
+| Styling | Tailwind CSS 4 + LightningCSS |
+| Database | SQLite-compatible D1Like adapter (Cloudflare D1 in production, `node:sqlite` in tests) |
+| Storage | Cloudflare R2 (same-origin media streaming & edge caching) |
+| Auth & Security | Better Auth (Kysely + D1), mandatory TOTP 2FA, 6-digit email verification, username/email sign-in, strict CSP/security headers |
+| Realtime Collab | Cloudflare Durable Objects (WebSocket Hibernation API) |
+| AI & MCP | Native OAuth 2.1 MCP server, OpenRouter / Anthropic / OpenAI / Gemini / Workers AI, local OpenAI-compatible auto-detection, prompt caching & block compaction |
+| Extensions | Isolated built-in & satellite modules, Ed25519 signature verification, automated security/SemVer audit (`npm run ext:check`) |
+| Internationalization | Paraglide i18n — 6 synchronized admin locales (`en`, `fr`, `de`, `es`, `it`, `pt`) + multilingual public sites |
+| Animations | GSAP + ScrollTrigger (respecting `prefers-reduced-motion`) |
+| Mobile Companion | Native Flutter companion foundation (`/mobile`) with QR code pairing |
+
+---
 
 ## Quick Start
 
-### Option 1: Lightframe Cloud (Recommended)
+### Option 1: Agency Hub & Official Site
 
-The easiest way. We handle everything.
-
-**[Start Building Free →](https://lightframe.pages.dev/app)**
+Explore the live interactive demo, vertical Product Roadmap, day-by-day Changelog, and Public Extension Directory on the **LightFrame Hub**, and link all your self-hosted sites in one click.
 
 ### Option 2: Self-Hosted, on your own Cloudflare account
 
@@ -45,144 +62,112 @@ The installer signs you in to Cloudflare in your browser and creates, on your ac
 
 **3. First run**
 
-Open the address the installer prints, followed by **`/setup`**: the onboarding wizard creates your admin account, your first site and its theme. Done — your CMS is live.
+Open the address the installer prints, followed by **`/setup`**: the 5-step onboarding wizard creates your owner account, email verification, optional AI provider, first site, and initial theme. Done — your CMS is live.
 
 **4. Updates**
 
-The admin (**Extensions**) shows the installed version and the latest one. With a Cloudflare API token of your account saved on the instance (`npx wrangler secret put CF_UPDATE_TOKEN`, permissions *Workers Scripts: Edit* and *D1: Edit*), a new version installs with one click, or by itself when **Automatic updates** is checked. Every update is checked against the release signature and fingerprint, and the instance goes back to the previous version if the new one answers with errors. Without a token, download the new release, copy your `wrangler.toml` into it and run `node install.mjs` again.
+The admin topbar and **Extensions** screen show the installed version, installation date, and latest release. With a Cloudflare API token saved on the instance (`npx wrangler secret put CF_UPDATE_TOKEN`, permissions *Workers Scripts: Edit* and *D1: Edit*), updates install in one click or automatically when **Automatic updates** is enabled. Every update is verified against the release signature and rolls back automatically if the new version answers with errors.
 
 **Optional secrets**
 
 ```bash
-# Emails (login codes, contact form notifications) via Resend
+# Emails (verification codes, login alerts, contact form notifications) via Resend
 npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put RESEND_FROM
 npx wrangler secret put INQUIRY_TO
 
-# Workers AI works out of the box; to use OpenAI instead:
+# Workers AI works out of the box; bring your own keys or configure them encrypted in the admin:
 npx wrangler secret put OPENAI_API_KEY
 ```
 
 **From source**
 
-To build LightFrame yourself, clone the repository, create the D1 database and the R2 bucket (`npx wrangler d1 create`, `npx wrangler r2 bucket create`), add `database_id` to `wrangler.toml`, set `BETTER_AUTH_SECRET`, then run `npm run build && npm run deploy` (it applies the D1 migrations, then deploys). Full list of secrets: `.dev.vars.example`.
+To build LightFrame yourself, clone the repository, create the D1 database and the R2 bucket (`npx wrangler d1 create`, `npx wrangler r2 bucket create`), add `database_id` to `wrangler.toml`, set `BETTER_AUTH_SECRET`, then run `npm run build && npm run deploy` (applies D1 migrations and deploys). Full list of secrets: `.dev.vars.example`.
 
 **Your site at the domain root (one site per instance)**
 
-A self-hosted instance is dedicated to **one site served at the root** (`/` = your homepage, `/app` = the admin), exactly like WordPress. The release is configured for it (`SITE_MODE = "true"` in `wrangler.toml`): the first site you create is served at the root.
+A self-hosted instance is dedicated to **one site served at the root** (`/` = your homepage, `/app` = the admin), just like WordPress (`SITE_MODE = "true"` in `wrangler.toml`). Attach your custom domain (`yourdomain.com`) in Cloudflare or from the **Domain** tab.
 
-Then attach your custom domain (`yourdomain.com`) to the Worker in the Cloudflare dashboard (the domain's DNS must be on Cloudflare).
+**Collaborative editing (on by default)**
 
-**8. Collaborative editing (on by default)**
+Multiple editors and AI assistants can work on the same page simultaneously via Cloudflare Durable Objects (`PAGE_ROOMS` using the WebSocket Hibernation API, included in the Workers Free plan). Idle tabs close cleanly after edits are confirmed and reopen automatically on the next interaction. To disable collaborative rooms, set `PAGE_ROOMS_DISABLED = "1"` in `[vars]`.
 
-Several people can edit the same page at once: each page gets a room, a Durable Object declared in `wrangler.toml` (`PAGE_ROOMS` binding and its `[[migrations]]` block, available on the Workers Free plan). Nothing to configure. An instance deployed before this feature needs that block copied from the current `wrangler.toml`; without it, the editor keeps saving automatically and refuses a save that would overwrite someone else's changes. Cloudflare cannot roll a Worker back past the version that introduced a Durable Object: to switch collaborative editing off, set `PAGE_ROOMS_DISABLED = "1"` in `[vars]` and deploy again.
+**Draft screenshots for AI assistants (optional)**
 
-Rooms are built to stay inside the free Durable Objects allowance. They use the WebSocket Hibernation API, so an open connection costs no duration while nobody types, and the editors' heartbeat is answered by Cloudflare without waking the room ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/): duration is billed only while an object is active or cannot hibernate; automatic ping replies are not billed). A forgotten tab does not keep a connection either: a tab hidden for 30 seconds, or left without a click, key press or mouse move for 5 minutes, closes its connection once its edits are confirmed and saved, and reopens it on the next gesture. On the room side, a connection whose client has sent nothing (not even its heartbeat) for 90 seconds is closed; the check runs on a Durable Object alarm, because a pending `setTimeout` would prevent hibernation ([lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)).
+The MCP `page_preview` tool generates a 30-minute live draft preview link. With `[browser] binding = "BROWSER"` in `wrangler.toml`, it also returns desktop and mobile screenshots so external AI assistants can visually inspect their work (up to 60 screenshots/hour per site).
 
-**9. Draft screenshots for AI assistants (optional)**
+**Fleet & Split Sites (Cloudflare fleet)**
 
-The `page_preview` tool of the MCP server gives an assistant a 30-minute link to the draft of a page. With a Browser Run binding (`[browser] binding = "BROWSER"` in `wrangler.toml`), it also returns desktop and phone screenshots, so the assistant sees what it wrote. Each site is limited to 60 screenshots per hour; browser time is billed by Cloudflare. Without the binding, the tool returns the link only. An instance deployed before this feature gets screenshots once the `[browser]` block is copied into its `wrangler.toml`.
-
-**One instance per client site**
-
-`node scripts/new-site.mjs <slug> --name "Client"` creates everything for a new dedicated instance: D1 database, R2 bucket, `instances/<slug>/wrangler.toml`, the schema and the secrets, and adds it to `instances/fleet.json` so it receives updates. Run it with `--dry-run` first to see each step. It deploys no code.
-
-**Updates**
-
-Versions follow `MAJOR.MINOR.PATCH` and are published by release-please from commit messages (`fix:` → patch, `feat:` → minor, breaking change → major). The *Fleet update* workflow deploys a release to every site in `instances/fleet.json`, demo instance first, checking each site and rolling it back if it breaks. Patches always install automatically; minor versions only on sites that keep automatic updates on (admin → *Mises à jour*); major versions never install on their own.
-
-**Preview sites**
-
-A site marked `"preview": true` in `instances/fleet.json` also receives the work in progress before a release is published: a maintainer deploys the current branch to the test instance (`"recette": true`) first, then to the preview sites, and `main` advances to that commit. Every other site only changes when a release is published, through *Fleet update*. A new instance is never a preview site unless the flag is added by hand.
-
-**Split sites (Cloudflare fleet only)**
-
-A site marked `"split": true` in `instances/fleet.json` (or created with `new-site.mjs --split`) runs as three Workers instead of one: `<slug>-web`, a few-KB gateway that holds the domain; `<slug>-pages`, a light build that serves public pages to anonymous visitors (`npm run build:split`); and `<slug>`, the full application, unchanged, for the admin, forms, cart and signed-in members. Visitors never wait for the full application to start. The configs of the two extra Workers are derived from the site's `wrangler.toml` at each deployment (`scripts/fleet/split.mjs`), and *Fleet update* deploys the three in order and rolls all of them back together. A split site is deployed only through the *Fleet update* and *Recette* workflows. A self-hosted instance keeps the single full application.
+- `node scripts/new-site.mjs <slug> --name "Site"` scaffolds a dedicated site instance (D1, R2, `wrangler.toml`, secrets) and registers it in `instances/fleet.json`.
+- Versions follow `MAJOR.MINOR.PATCH` via release-please (`fix:` -> patch, `feat:` -> minor, breaking -> major). The *Fleet update* workflow rolls releases out with health checks and automatic rollback.
+- Split sites (`"split": true`) separate the ultra-light public Worker (`<slug>-pages`) from the full admin Worker (`<slug>`) behind a tiny edge gateway (`<slug>-web`).
 
 ### Option 3: Deploy the source code in one click
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Soflutionltd/LightFrame)
 
-For developers who want their own copy of the code. Cloudflare copies this repository into your GitHub account, creates the D1 database and the R2 bucket, asks for `BETTER_AUTH_SECRET` (32 characters or more; the other secrets are optional), then builds and deploys. Open the address of your Worker followed by `/setup`. Every push to your copy is deployed again.
-
-This instance follows **your** repository, not the LightFrame releases: the admin shows new versions but does not install them. For a site you keep, use Option 2.
+Cloudflare clones this repository into your GitHub account, provisions D1 and R2, prompts for `BETTER_AUTH_SECRET`, builds, and deploys. Open `/setup` to finish onboarding.
 
 ### Option 4: Your own server, with Docker (beta)
 
-The same release runs on any Linux server with Docker, through [celld](https://github.com/denoland/celld) (the open-source runtime for Cloudflare Workers) behind Caddy (automatic HTTPS). Data goes to an S3 bucket with conditional writes, such as Cloudflare R2.
+The same release runs on Linux (x86-64 / ARM64) with Docker via [celld](https://github.com/denoland/celld) behind Caddy (automatic HTTPS) and any S3-compatible bucket (R2, S3, GCS, Tigris, Azure):
 
 ```bash
 unzip lightframe-v*.zip -d lightframe && cd lightframe
 sh vps/install.sh
 ```
 
-The script asks for the domain and the bucket, generates the secret and starts everything. `vps/README.md`, inside the archive, has the details and the differences with Cloudflare (no Workers AI: bring an OpenAI or Google key).
+---
 
-## Compatible hosting
+## Compatible Hosting
 
-LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PHP. This makes it faster and lighter than WordPress, but it does **not** run on legacy shared PHP hosting.
+LightFrame runs on a **modern JavaScript runtime** (SvelteKit 3 + Workers), not PHP.
 
 | Profile | Where it runs | Backend | Notes |
 |---|---|---|---|
-| **Cloudflare** (free plan works) | Cloudflare Workers | D1 + R2 + Workers AI | Everything integrated, no external service. |
-| **Your own server** (beta) | Docker + celld + Caddy on Linux (x86-64, ARM64) | S3 bucket (R2, S3, GCS, Tigris, Azure) | `vps/install.sh`. AI through your own OpenAI or Google key. |
-| **❌ Not supported** | Shared PHP hosting (IONOS, OVH mutualisé, o2switch…) | — | No server-side JavaScript runtime. |
+| **Cloudflare** (free plan works) | Cloudflare Workers | D1 + R2 + Workers AI | Everything integrated, zero external database. |
+| **Your own server** (beta) | Docker + celld + Caddy (Linux x86-64, ARM64) | S3-compatible storage | `vps/install.sh`. Bring your own AI key or local model. |
+| **Not supported** | Shared PHP hosting | — | No server-side JavaScript runtime. |
 
-> Two distinct things, two domains: **LightFrame the product** (this repo's landing + `/download` + admin) lives on one domain; **each site you build** lives on its own domain (root), served by its own instance.
+---
 
-## Tech Stack
+## Key Features
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | SvelteKit 3 + Svelte 5 (Runes) |
-| Styling | Tailwind CSS 4 |
-| Database | Cloudflare D1 |
-| Storage | Cloudflare R2 |
-| Auth | Better Auth (Cloudflare D1 via Kysely) |
-| Hosting | Cloudflare Workers |
-| Animations | GSAP + ScrollTrigger |
+### Visual Page Builder & Full Site Editing (FSE)
+- Drag-and-drop visual editor with instant Desktop, Tablet, and Mobile previews + one-click **View site** topbar action
+- Visual editing of global **Template Parts** (headers, footers, overlays) and **Synced Reusable Components**
+- Portable **JSON Theme Packs** (export and import palettes, typography, global styles, and template parts)
+- 25+ static-safe design widgets, ready-to-drop section patterns, responsive Style Panel, hover states, and scroll animations
+- Visual CMS data bindings (`CollectionLoop`), self-hosted Fontsource font library (2,000+ free fonts), and per-form recipients
+- Real-time collaborative editing, live presence avatars, block-level locking, page comments, page revision history, and per-user Undo/Redo
 
-## Features
+### Left-Sidebar AI Assistant & Native MCP
+- Full-height **AI Assistant** tab tucked neatly inside the left sidebar right below **Blocks | Sections** (smoothly widens while active, keeping the live site preview 100% unobstructed)
+- **Multi-conversation history per page**: start fresh threads, switch back to previous conversations, or delete individual threads without losing work
+- 1-click OpenRouter OAuth, encrypted per-provider API keys (Anthropic, OpenAI, Google Gemini, Workers AI), and automatic local model detection (oMLX, Ollama, LM Studio, llama-server, Jan)
+- Prompt caching, block compaction, bulk-edit confirmation, and one-click Undo on AI edits
+- Native **OAuth 2.1 MCP server** (`/mcp`) + remote HTTP MCP connectors with AES-GCM storage and anti-SSRF guards
 
-### Page Builder
-- Drag & drop visual editor
-- 15+ widgets (Hero, Text, Image, Button, Grid, Gallery, Blog List...)
-- Real-time preview (Desktop / Tablet / Mobile)
-- Collaborative editing: live presence, changes merged block by block, offline edits replayed on reconnect
-- Auto-save, with a conflict warning instead of a silent overwrite
-- Version history that names everyone who edited each version
-- Undo/Redo (your own changes only when editing with others)
+### CMS & Core Administration
+- Pages manager, navigation menus, media library with folders & responsive variants, SEO audit, sitemaps, and redirects
+- Dynamic custom collections and multilingual public routes with reviewable translation workflows
+- Full and incremental scheduled backups with one-click restore
+- Cookie-free analytics, site error log console, hourly security checks, and 6-language admin UI (`en`, `fr`, `de`, `es`, `it`, `pt`)
+- What's New release modal automatically synced with the official public Changelog
 
-### CMS
-- Blog with posts, categories, tags, and a rich text editor rendered server-side
-- New sites stay out of search engines until you go live
-- Dynamic collections (create custom content types)
-- Media library with upload
-- Navigation menus
-- SEO settings per page
-- 5 starter templates (Landing, Business, Portfolio, Blog, Restaurant)
+### Isolated Extensions & Public Directory
+- Mandatory isolation architecture enforced by automated boundary tests (`src/lib/extensions/boundaries.test.ts`)
+- Built-in & satellite extensions scaffolded via `npm run ext:create`, audited via `npm run ext:check`, and cryptographically signed via `npm run ext:sign` (Ed25519)
+- Dedicated full-screen extension shell with side AI drawer, SemVer tracking, install dates, and 0–100% health bars
+- Included verticals: **Blog** (rich editor, categories, tags, comments, RSS, scheduled publishing), **Shop** (physical/digital products, Stripe & PayPal, recurring subscriptions, signed event bus), **App Statistics** (mobile telemetry with 25-month retention)
+- Online **Extension Directory** on the Agency Hub with verified 1–5 star ratings, moderation queue, anonymous active install counts, and 1-click submission from any LightFrame site
 
-### Admin Panel
-- WordPress-style sidebar navigation
-- Dashboard with stats
-- Pages manager
-- Site settings (General, Domain, SEO, Custom Code)
-- User management
+### Agency Hub (`/hub`)
+- Standalone multi-site umbrella dashboard free for up to 50 self-hosted sites
+- 1-click Jetpack-style site linking (zero site passwords stored on the Hub), mandatory TOTP 2FA, and 30s single-use SSO
+- Official bilingual (FR/EN) landing page with interactive 3-mode demo, vertical **Product Roadmap** (`/roadmap`), day-by-day **Changelog** (`/changelog`) synced automatically from release notes, **Product Blog** (`/blog`), and **Extension Directory** (`/extensions`)
 
-### Architecture
-- Database adapter pattern (D1-first)
-- Edge rendering via Cloudflare D1 (~5ms global)
-- Security headers (CSP, HSTS, X-Frame-Options)
-- Plugin system with sandboxed capabilities
-- Multi-tenant SaaS + self-hosted from the same codebase
-
-## Requirements (Self-Hosted)
-
-| Need | Options |
-|------|---------|
-| Hosting | **Cloudflare Workers** (the free plan is enough for most sites). **Not** shared PHP hosting (IONOS, OVH mutualisé…). |
-| Database | Cloudflare D1 (free up to 500 MB per database), created by the installer |
-| Storage | Cloudflare R2 (10 GB free), created by the installer |
+---
 
 ## Development
 
@@ -190,54 +175,61 @@ LightFrame runs on a **modern JavaScript runtime** (SvelteKit + Workers), not PH
 git clone https://github.com/Soflutionltd/LightFrame.git
 cd LightFrame
 npm install
-cp .dev.vars.example .dev.vars   # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
-npm run db:local                 # local database schema, nothing is created on Cloudflare
+cp .dev.vars.example .dev.vars   # set BETTER_AUTH_SECRET (openssl rand -base64 32)
+npm run db:local                 # apply local D1 migrations
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173): a new instance sends you to `/setup`. Details in `CONTRIBUTING.md`.
+Open [http://localhost:5173](http://localhost:5173) (new instances redirect to `/setup`).
+
+Before opening a PR, run the mandatory checks:
+
+```bash
+node scripts/fleet/check-migrations.mjs
+npm run ext:check
+npm run check
+npm test
+```
+
+See `CONTRIBUTING.md` and `AGENTS.md` for architecture rules and extension guidelines.
 
 ## Project Structure
 
 ```
 src/
 ├── lib/
+│   ├── ai/               # Model presets, local AI auto-detection (oMLX/Ollama/LM Studio)
+│   ├── collab/           # Durable Object real-time sync & presence
 │   ├── components/
-│   │   ├── app/          # Admin panel (Sidebar, Topbar)
-│   │   ├── builder/      # Page builder (Canvas, Toolbar, Panels)
-│   │   ├── widgets/      # Renderable widgets (Hero, Text, Image...)
-│   │   └── icons.ts      # Centralized icon exports
-│   ├── db/               # Data adapters (D1 database, R2 media storage)
-│   ├── ai/               # AI adapter (Workers AI / OpenAI BYOK) → block generation
-│   ├── plugins/          # Plugin system (types, manifest, registry)
-│   ├── stores/           # Svelte 5 rune stores (editor, history, UI)
-│   ├── types/            # TypeScript types
-│   └── utils/            # Widgets registry, templates
-├── routes/
-│   ├── (auth)/           # Login, signup, reset password
-│   ├── (marketing)/      # Landing page
-│   ├── app/              # Admin panel + builder
-│   ├── api/              # Server endpoints (pages, sites, media, ai)
-│   ├── setup/            # Self-host onboarding wizard
-│   ├── r2/               # Media serving route (R2 stream, same-origin)
-│   ├── download/         # Download / Get Started page
-│   └── sites/            # Published site renderer (+ in-place editing)
-└── hooks.server.ts       # Security headers
+│   │   ├── ai/           # AI connection & extension drawers
+│   │   ├── app/          # Admin shell, sidebar, topbar, What's New
+│   │   ├── builder/      # Visual builder, left-sidebar AI chat, StylePanel, Template Parts
+│   │   └── widgets/      # Static-safe SSR widgets
+│   ├── db/               # D1Like database adapter (Cloudflare D1 & node:sqlite)
+│   ├── extensions/       # Isolated extensions (blog, shop, appstats) + boundaries & signing
+│   ├── release-notes/    # 6-language release notes JSON (shared by in-app popup & Hub changelog)
+│   ├── server/           # Auth, MCP server, AI chat engine/threads, backups, domains, security
+│   └── stores/           # Svelte 5 runes stores
+├── routes/               # Admin, builder, public site renderer, MCP OAuth, API endpoints
+hub/                      # Official LightFrame landing page, Roadmap, Changelog, Blog, Extensions & Agency Hub
+mobile/                   # Flutter companion app foundation (QR pairing)
+migrations/               # Additive SQLite/D1 schema migrations
+packages/lightframe-mcp/  # MIT-licensed MCP bridge package
 ```
 
 ## License
 
 PolyForm Shield 1.0.0 (`LICENSE`) with additional permissions
 (`LICENSE-ADDITIONAL-PERMISSIONS.md`), © 2026 Soflution Ltd. Free for personal and commercial
-websites, including the sites you build and host for your clients, and for the modules you create
+websites, including the sites you build and host for your clients, and for the extensions you create
 and sell. Using LightFrame to build or offer another CMS, page builder or website platform is not
 allowed. `packages/lightframe-mcp` is MIT. Code from other projects: `THIRD_PARTY_NOTICES.md`.
 Contributions: `CONTRIBUTING.md` and `CLA.md`. Name and logo: `TRADEMARKS.md`.
 
 ## Links
 
-- **Website**: [lightframe.pages.dev](https://lightframe.pages.dev)
-- **Download**: [lightframe.pages.dev/download](https://lightframe.pages.dev/download)
+- **Official Site & Agency Hub**: [lightframe-hub.antoinep-templates.workers.dev](https://lightframe-hub.antoinep-templates.workers.dev)
+- **Latest Releases**: [github.com/Soflutionltd/lightframe-releases/releases/latest](https://github.com/Soflutionltd/lightframe-releases/releases/latest)
 - **GitHub**: [github.com/Soflutionltd/LightFrame](https://github.com/Soflutionltd/LightFrame)
 
 ---

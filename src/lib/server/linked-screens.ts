@@ -31,6 +31,12 @@ const ISSUE_MESSAGES: Record<LinkedScreenIssue, () => string> = {
 	path_duplicate: () => m.extp_linked_err_path_duplicate(),
 	sidebar_invalid: () => m.common_invalid_request(),
 	trashed_at_invalid: () => m.common_invalid_request(),
+	version_empty: () => m.extp_linked_err_version_empty(),
+	version_invalid: () => m.extp_linked_err_version_invalid(),
+	installed_at_invalid: () => m.common_invalid_request(),
+	updated_at_invalid: () => m.common_invalid_request(),
+	manifest_path_invalid: () => m.extp_linked_err_path_invalid(),
+	min_core_version_invalid: () => m.extp_linked_err_version_invalid(),
 	too_many: () => m.extp_linked_err_too_many({ max: LINKED_SCREENS_MAX })
 };
 
@@ -47,7 +53,17 @@ export async function addLinkedScreen({ request, params, locals }: RequestEvent<
 	const form = await request.formData();
 	const rawPath = form.get('path');
 	const trimmedPath = typeof rawPath === 'string' ? rawPath.trim() : rawPath;
-	const candidate = { label: form.get('label'), path: trimmedPath };
+	const rawVersion = form.get('version');
+	const version = typeof rawVersion === 'string' ? rawVersion.trim() : '';
+	if (!version) {
+		return fail(400, { linkedScreenError: m.extp_linked_err_version_empty() });
+	}
+	const candidate = {
+		label: form.get('label'),
+		path: trimmedPath,
+		version,
+		installedAt: new Date().toISOString()
+	};
 	try {
 		// Si un écran supprimé porte déjà ce chemin, on le remplace par cette version active au lieu de bloquer.
 		const withoutTrashedDuplicate = site.linked_screens.filter(
@@ -98,10 +114,8 @@ export async function restoreLinkedScreen({ request, params, locals }: RequestEv
 	}
 	const next: LinkedScreen[] = site.linked_screens.map((screen) => {
 		if (screen.path !== target.path) return screen;
-		const restored: LinkedScreen = { label: screen.label, path: screen.path };
-		if (screen.sidebar === false) restored.sidebar = false;
-		if (screen.aiToolsEndpoint) restored.aiToolsEndpoint = screen.aiToolsEndpoint;
-		return restored;
+		const { trashedAt: _trashedAt, ...rest } = screen;
+		return rest;
 	});
 	try {
 		await getServerDb().updateSite(site.id, { linked_screens: validateLinkedScreens(next) });
@@ -112,7 +126,7 @@ export async function restoreLinkedScreen({ request, params, locals }: RequestEv
 	return { success: true, restored: target.label };
 }
 
-/** Supprime définitivement un écran relié déjà présent dans la corbeille. */
+/** Supprime définitivement un écran relié (actif ou déjà désactivé). */
 export async function deleteLinkedScreenPermanently({ request, params, locals }: RequestEvent<{ siteId: string }>) {
 	if (!hasD1()) {
 		return fail(503, { linkedListError: m.common_db_unavailable() });
@@ -121,7 +135,7 @@ export async function deleteLinkedScreenPermanently({ request, params, locals }:
 
 	const form = await request.formData();
 	const path = form.get('path');
-	const target = site.linked_screens.find((screen) => screen.path === path && isLinkedScreenTrashed(screen));
+	const target = site.linked_screens.find((screen) => screen.path === path);
 	if (!target) {
 		return fail(400, { linkedListError: m.common_invalid_request() });
 	}

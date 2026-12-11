@@ -36,6 +36,7 @@
   --color-info-bg: rgba(10, 108, 223, 0.1);
 
   --color-bg-primary: rgba(255, 255, 255, 0.74);
+  --color-bg-solid: #ffffff;
   --color-bg-secondary: #eef0f3;
   --color-bg-tertiary: rgba(20, 22, 28, 0.05);
   --color-bg-elevated: rgba(255, 255, 255, 0.9);
@@ -132,6 +133,7 @@
   --color-info-bg: rgba(108, 178, 255, 0.12);
 
   --color-bg-primary: rgba(30, 32, 38, 0.66);
+  --color-bg-solid: #1c1e23;
   --color-bg-secondary: #0b0c0f;
   --color-bg-tertiary: rgba(255, 255, 255, 0.06);
   --color-bg-elevated: rgba(34, 36, 42, 0.92);

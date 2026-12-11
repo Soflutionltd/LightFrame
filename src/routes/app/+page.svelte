@@ -16,6 +16,7 @@
     ArrowUpDown
   } from '#lib/components/icons.js';
   import type { Site } from '#lib/types/index.js';
+  import { ui } from '#lib/stores/ui.svelte.js';
   import type { PageData } from './$types';
   import { m } from '#lib/paraglide/messages.js';
 
@@ -162,7 +163,7 @@
 
   async function handleDelete(site: Site): Promise<void> {
     openMenuId = null;
-    if (!confirm(m.ws_delete_confirm({ name: site.name }))) return;
+    if (!(await ui.confirm({ message: m.ws_delete_confirm({ name: site.name }), tone: 'danger' }))) return;
     deletingId = site.id;
     try {
       if (usesServerSites) {
@@ -770,13 +771,11 @@
     right: 0;
     min-width: 160px;
     padding: 6px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-lg);
     z-index: var(--z-dropdown);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .menu-item {

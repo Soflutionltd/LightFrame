@@ -26,7 +26,28 @@ export type ApprovalDetails =
 	| { kind: 'redirect_add'; from: string; to: string; temporary: boolean; replaces: string | null }
 	| { kind: 'post_publish'; postId: string; title: string; update: boolean }
 	| { kind: 'menu_create'; menus: ApprovalMenu[] }
-	| { kind: 'settings_publish'; styles: ApprovalStyles | null; menus: ApprovalMenu[] };
+	| { kind: 'settings_publish'; styles: ApprovalStyles | null; menus: ApprovalMenu[] }
+	| { kind: 'extension_action'; extensionName: string; toolName: string; summary: string }
+	| {
+			kind: 'extension_code_publish';
+			extensionName: string;
+			branchName: string;
+			prUrl: string | null;
+			previewUrl: string | null;
+			summary: string;
+	  }
+	| {
+			kind: 'extension_code_rollback';
+			extensionName: string;
+			targetSha: string;
+			summary: string;
+	  }
+	| { kind: 'site_settings_update'; summary: string }
+	| { kind: 'post_delete'; title: string; online: boolean }
+	| { kind: 'redirect_delete'; from: string; to: string }
+	| { kind: 'media_delete'; filename: string }
+	| { kind: 'menu_delete'; slug: string; name: string }
+	| { kind: 'connector_call'; connectorName: string; toolName: string; summary: string };
 
 /** Un titre est écrit par l'assistant : sur une seule ligne et borné, pour ne pas brouiller la phrase qui le cite. */
 const shownTitle = (title: string) => title.replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -48,5 +69,35 @@ export function approvalHeadline(details: ApprovalDetails): string {
 			return m.apv_menu_create({ slug: details.menus[0]?.slug ?? '' });
 		case 'settings_publish':
 			return m.apv_settings_publish();
+		case 'extension_action':
+			return m.apv_extension_action({
+				extension: shownTitle(details.extensionName),
+				tool: shownTitle(details.toolName)
+			});
+		case 'extension_code_publish':
+			return m.apv_extension_code_publish({
+				extension: shownTitle(details.extensionName),
+				branch: shownTitle(details.branchName)
+			});
+		case 'extension_code_rollback':
+			return m.apv_extension_code_rollback({
+				extension: shownTitle(details.extensionName),
+				sha: details.targetSha.slice(0, 7)
+			});
+		case 'site_settings_update':
+			return m.apv_site_settings_update();
+		case 'post_delete':
+			return m.apv_post_delete({ title: shownTitle(details.title) });
+		case 'redirect_delete':
+			return m.apv_redirect_delete({ from: details.from, to: details.to });
+		case 'media_delete':
+			return m.apv_media_delete({ filename: shownTitle(details.filename) });
+		case 'menu_delete':
+			return m.apv_menu_delete({ name: shownTitle(details.name), slug: details.slug });
+		case 'connector_call':
+			return m.apv_connector_call({
+				connector: shownTitle(details.connectorName),
+				tool: shownTitle(details.toolName)
+			});
 	}
 }

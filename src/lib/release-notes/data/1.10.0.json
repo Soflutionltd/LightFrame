@@ -1,0 +1,60 @@
+{
+	"version": "1.10.0",
+	"date": "2026-12-10",
+	"items": [
+		{
+			"title": {
+				"fr": "Édition complète du site (FSE), thèmes portables et composants synchronisés",
+				"en": "Full Site Editing (FSE), portable themes and synced components",
+				"de": "Full-Site-Editing (FSE), portable Themes und synchronisierte Komponenten",
+				"it": "Full Site Editing (FSE), temi portatili e componenti sincronizzati",
+				"es": "Edición completa del sitio (FSE), temas portátiles y componentes sincronizados",
+				"pt": "Edição completa do site (FSE), temas portáteis e componentes sincronizados"
+			},
+			"text": {
+				"fr": "Personnalisez visuellement l'en-tête, le pied de page et les superpositions, exportez ou importez des thèmes JSON, réutilisez des blocs synchronisés sur tout le site et profitez de 9 nouveaux widgets de design, du panneau de style responsive, des animations au défilement et des liaisons CMS.",
+				"en": "Visually edit headers, footers and overlays, import or export JSON theme packs, reuse synced components across your site, and build with 9 new design widgets, responsive style controls, scroll animations and visual CMS data bindings.",
+				"de": "Bearbeiten Sie Kopfzeilen, Fußzeilen und Overlays visuell, exportieren oder importieren Sie JSON-Theme-Pakete, nutzen Sie synchronisierte Komponenten und 9 neue Design-Widgets mit responsivem Stil-Panel, Scroll-Animationen und CMS-Datenbindungen.",
+				"it": "Modifica visivamente intestazioni, piè di pagina e overlay, esporta o importa temi JSON, riutilizza componenti sincronizzati in tutto il sito e crea con 9 nuovi widget di design, controlli stile responsive, animazioni allo scorrimento e collegamenti CMS.",
+				"es": "Edita visualmente encabezados, pies de página y superposiciones, importa o exporta temas JSON, reutiliza componentes sincronizados en todo el sitio y diseña con 9 nuevos widgets, panel de estilos responsive, animaciones al desplazar y enlaces de datos CMS.",
+				"pt": "Edite visualmente cabeçalhos, rodapés e sobreposições, importe ou exporte temas JSON, reutilize componentes sincronizados em todo o site e crie com 9 novos widgets de design, painel de estilos responsivo, animações ao rolar e ligações de dados CMS."
+			}
+		},
+		{
+			"title": {
+				"fr": "Santé des extensions, coque plein écran et assistant IA accéléré",
+				"en": "Extension health bar, full-screen shell and faster AI assistant",
+				"de": "Erweiterungszustand, Vollbild-Ansicht und schnellerer KI-Assistent",
+				"it": "Stato delle estensioni, interfaccia a schermo intero e assistente IA più rapido",
+				"es": "Salud de las extensiones, vista a pantalla completa y asistente de IA más rápido",
+				"pt": "Saúde das extensões, vista em ecrã inteiro e assistente de IA mais rápido"
+			},
+			"text": {
+				"fr": "Chaque extension affiche sa version, sa date d'installation et une jauge de santé sur 100 %, s'ouvre dans une coque plein écran dédiée avec tiroir IA latéral, et l'assistant IA bénéficie du cache de prompt, de la compaction des blocs et de réglages économiques par défaut.",
+				"en": "Every extension now displays its version, install date and a 0-100% health bar, opens inside a dedicated full-screen shell with a right-side AI drawer, and the AI assistant uses prompt caching, block compaction and economical defaults.",
+				"de": "Jede Erweiterung zeigt Version, Installationsdatum und eine Zustandsanzeige in Prozent, öffnet sich in einer dedizierten Vollbild-Ansicht mit seitlicher KI-Schublade, und der KI-Assistent nutzt Prompt-Caching, Block-Kompaktierung und sparsame Standardwerte.",
+				"it": "Ogni estensione mostra versione, data di installazione e una barra di salute da 0 a 100%, si apre in un'interfaccia dedicata a schermo intero con cassetto IA laterale e l'assistente IA integra prompt caching, compattazione dei blocchi e impostazioni economiche.",
+				"es": "Cada extensión muestra su versión, fecha de instalación y una barra de salud del 0 al 100 %, se abre en una vista dedicada a pantalla completa con cajón lateral de IA y el asistente incorpora caché de prompts, compactación de bloques y ajustes económicos.",
+				"pt": "Cada extensão apresenta versão, data de instalação e uma barra de saúde de 0 a 100%, abre numa vista dedicada em ecrã inteiro com gaveta lateral de IA e o assistente inclui cache de prompts, compactação de blocos e definições económicas."
+			}
+		},
+		{
+			"title": {
+				"fr": "Identifiant de connexion, vérification e-mail et compagnon mobile",
+				"en": "Username sign-in, email verification and mobile companion",
+				"de": "Anmeldung per Benutzername, E-Mail-Verifizierung und Mobile-Begleiter",
+				"it": "Accesso con nome utente, verifica e-mail e app companion mobile",
+				"es": "Inicio de sesión con usuario, verificación por correo y compañero móvil",
+				"pt": "Início de sessão por utilizador, verificação de e-mail e companheiro móvel"
+			},
+			"text": {
+				"fr": "Connectez-vous par nom d'utilisateur ou e-mail, sécurisez la création de compte par code à 6 chiffres et double authentification renforcée, configurez un site neuf avec l'assistant en 5 étapes et connectez l'application mobile compagnon par QR code.",
+				"en": "Sign in with a username or email, verify new accounts with a 6-digit email code and stricter two-factor checks, launch new sites with the 5-step setup wizard and pair the mobile companion app via QR code.",
+				"de": "Melden Sie sich per Benutzername oder E-Mail an, sichern Sie neue Konten mit 6-stelligem Code und strengerer Zwei-Faktor-Prüfung, richten Sie neue Websites im 5-Schritte-Assistenten ein und koppeln Sie die Begleit-App per QR-Code.",
+				"it": "Accedi con nome utente o e-mail, proteggi i nuovi account con codice a 6 cifre e doppia autenticazione rafforzata, avvia nuovi siti con la procedura guidata in 5 passaggi e abbina l'app mobile companion tramite QR code.",
+				"es": "Inicia sesión con nombre de usuario o correo, protege las cuentas nuevas con código de 6 dígitos y doble factor reforzado, configura nuevos sitios con el asistente en 5 pasos y vincula la app móvil mediante código QR.",
+				"pt": "Inicie sessão com nome de utilizador ou e-mail, proteja novas contas com código de 6 dígitos e autenticação de dois fatores reforçada, configure novos sites com o assistente em 5 passos e emparelhe a app móvel por código QR."
+			}
+		}
+	]
+}

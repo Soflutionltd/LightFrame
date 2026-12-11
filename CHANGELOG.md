@@ -1,5 +1,114 @@
 # Changelog
 
+## [1.11.0](https://github.com/Soflutionltd/lightframe-internal/compare/v1.10.1...v1.11.0) (2026-12-11)
+
+
+### Nouveautés
+
+* **admin,mcp:** add direct remote HTTP MCP connectors with AES-GCM storage, anti-SSRF guards, and proxy tools ([1dd7e8f](https://github.com/Soflutionltd/lightframe-internal/commit/1dd7e8f501320b6be1cf058bcab5685fd9be59e4))
+* **admin,mcp:** add integrated site error log console, AI self-healing tools, and missing CMS MCP tools ([22246c4](https://github.com/Soflutionltd/lightframe-internal/commit/22246c443d92d40f16f40c5dc57521ff3d58083c))
+* **collab,schedule,analytics:** add comment [@mentions](https://github.com/mentions) & reviewer access, 1-min scheduled publish, and click KPI/filters ([17069b3](https://github.com/Soflutionltd/lightframe-internal/commit/17069b38132d4f631142d3dedcbf4667e5ce2be5))
+* **directory,catalog:** add online extension directory, submission portal, moderation queue with Ed25519 signing, and 15 priority catalog entries ([c91104d](https://github.com/Soflutionltd/lightframe-internal/commit/c91104d8e3ec437d24c68db8a291047f022322cc))
+* **directory,extensions:** add public directory ratings, install counters, and one-click client submission ([7db8e69](https://github.com/Soflutionltd/lightframe-internal/commit/7db8e6999a120a06e7a43d1220e4e03d1353c8a0))
+* **editor,ai:** move AI chat to left sidebar tab with multi-thread history ([fbb943e](https://github.com/Soflutionltd/lightframe-internal/commit/fbb943e25df4a2e484912a4b15b2757ee7f23717))
+* **editor:** add View site button opening live site in a new tab ([528b28f](https://github.com/Soflutionltd/lightframe-internal/commit/528b28f53fe923e6a007a77c39c946be7c2e2b99))
+* **email:** set named Reply-To on inquiry, order, and comment notifications ([33f56e0](https://github.com/Soflutionltd/lightframe-internal/commit/33f56e00287de3e4ca6333dd5c32da90cd0645a1))
+* **extension-sdk:** support X-LightFrame-Assertion and 4-section manifest fields ([35a96da](https://github.com/Soflutionltd/lightframe-internal/commit/35a96dae6c373023bc8318f8e94cdecbd069c73f))
+* **extensions:** add Ed25519 manifest signing, central advisories, and strict health scoring ([74195a5](https://github.com/Soflutionltd/lightframe-internal/commit/74195a532e0c9602571340295188ad83b1f68684))
+* **extensions:** add GitHub code bridge and preview workflow for AI code editing ([b244b6c](https://github.com/Soflutionltd/lightframe-internal/commit/b244b6ccc6f20bfc90488d43fd7553dca7eeeeab))
+* **extensions:** add scaffolder, security audit, version/date guards, and AI patch checks ([0186557](https://github.com/Soflutionltd/lightframe-internal/commit/018655710d430b273d6e4e3f0ce8cbba1b3df832))
+* **extensions:** configure dedicated Ed25519 extension signing key and clarify unsigned label ([6f5604e](https://github.com/Soflutionltd/lightframe-internal/commit/6f5604e128bb3e9066193488a8a1e3370ca5e54c))
+* **extensions:** expose extension AI tools over MCP and add 4-section shell ([61ae878](https://github.com/Soflutionltd/lightframe-internal/commit/61ae878c224b7f9799dbf1fe998869ee8330a0df))
+* **hub:** add /api/hub/v1 protocol, hourly push cron, and security links card ([17e87f1](https://github.com/Soflutionltd/lightframe-internal/commit/17e87f168e6278d12840de3f1db2f5f53d032a67))
+* **hub:** add 1-click /admin/hub-connect OAuth-style consent flow ([bf9486a](https://github.com/Soflutionltd/lightframe-internal/commit/bf9486aba3f674a58d002bee584690f7bd3d8b2b))
+* **hub:** add interactive dark product landing page and 1-click site import flow ([b82df27](https://github.com/Soflutionltd/lightframe-internal/commit/b82df274ebd8e580855e3d6fc8ac157e974b9744))
+* **hub:** add official English landing page at / and move agency console to /app ([4aee3df](https://github.com/Soflutionltd/lightframe-internal/commit/4aee3dff072e9223cf2cf14b22123314c0e3c1aa))
+* **hub:** add vertical roadmap, synced day-by-day changelog and product blog ([6efd713](https://github.com/Soflutionltd/lightframe-internal/commit/6efd7138f7a1471fa8139a170e4d28f5b68da1ac))
+* **hub:** enforce email verification and mandatory 2FA onboarding modal ([1782887](https://github.com/Soflutionltd/lightframe-internal/commit/17828873ccc13e19d95843d809bbb1507cbc80c8))
+* **hub:** redesign landing and auth pages in Lobby Suite Liquid Glass style ([4fdd8fd](https://github.com/Soflutionltd/lightframe-internal/commit/4fdd8fd6949d3b882ec3c1e400bd0158b2c5f900))
+* **hub:** scaffold standalone LightFrame Hub umbrella dashboard in /hub ([08ab650](https://github.com/Soflutionltd/lightframe-internal/commit/08ab65051d99218d5d989dbae09544c44eec1cae))
+* **hub:** turn /hub into a multi-tenant SaaS with workspaces, public signup, anti-SSRF, and audit log ([17352bb](https://github.com/Soflutionltd/lightframe-internal/commit/17352bb217f4ccfae83cc9ff698333da136c4880))
+* **i18n:** add Lingojet server backend translation provider as default auto engine ([e45fdf9](https://github.com/Soflutionltd/lightframe-internal/commit/e45fdf92c8870546b5aec9b0c5b000eb5dddb927))
+* **i18n:** add site translation toggle, Accept-Language auto-redirect and customizable LanguageSwitcher widget ([9450ce0](https://github.com/Soflutionltd/lightframe-internal/commit/9450ce0789e15f59c160eab9f89fcc6939c930d1))
+* **import:** add AI-powered website Clone button with live progress bar ([68cfee0](https://github.com/Soflutionltd/lightframe-internal/commit/68cfee0a747ea54f3aa7fb8c77f4c80772c8623d))
+* **mcp:** enable same-zone satellite fetch, publicRoutes discovery, and full client autonomy instructions ([44cfaa6](https://github.com/Soflutionltd/lightframe-internal/commit/44cfaa6aeb33c2c347b8333558ca855180afb58c))
+* **shop,events:** add standard payment provider interface, recurring subscriptions, and signed site event bus ([6c041e5](https://github.com/Soflutionltd/lightframe-internal/commit/6c041e58a9b6811af1a9b6e9716dff363b8dff61))
+* **updates:** add topbar manual update indicator and one-click/fallback modal ([a125328](https://github.com/Soflutionltd/lightframe-internal/commit/a1253286394510aef01b77f8d675ad86c64b456d))
+* **users:** allow admins to invite and promote members as admin ([cf0a949](https://github.com/Soflutionltd/lightframe-internal/commit/cf0a949d279c0f1d169cc93b6f9ff6007bbdd604))
+* **ux:** persist collapsible inspector, keyboard-safe confirm dialogs, and consistent revision avatars ([c3540bf](https://github.com/Soflutionltd/lightframe-internal/commit/c3540bfafa9f8d0091f5dbcf41a2a3e440686078))
+
+
+### Corrections
+
+* **catalog,i18n:** preserve Ed25519 signature in parsed catalog entries and refine Italian labels ([be945f0](https://github.com/Soflutionltd/lightframe-internal/commit/be945f03a59a6c5e1c17d09bc7900e1c01afdaa0))
+* **hub:** add Better Auth 1.7 twoFactor lockout and verified columns ([918fca5](https://github.com/Soflutionltd/lightframe-internal/commit/918fca50e9a40b64f02ff002c32997da35ad3fe3))
+* **hub:** allow public pages and exclude sveltekit from dev SSR bundling ([3d374d8](https://github.com/Soflutionltd/lightframe-internal/commit/3d374d841c4df32667c6009d59be7d13ab91c29d))
+* **hub:** exempt /admin/hub-connect from mono-site admin rewrite ([132d4be](https://github.com/Soflutionltd/lightframe-internal/commit/132d4be36efb1603f5b6a32141e078842392ceb5))
+* **hub:** read Worker bindings from cloudflare:workers and secure 303 redirects ([b9cb759](https://github.com/Soflutionltd/lightframe-internal/commit/b9cb759cd48d94d585fe6f734849e962ad731f73))
+* **hub:** remove language toggle from isolated auth pages ([081f1dd](https://github.com/Soflutionltd/lightframe-internal/commit/081f1dd346d53ee8af50239a33f2a31e753a23cd))
+* **i18n,tests:** update celld compatibility_flags test and localize remaining error/connector labels ([b9b2043](https://github.com/Soflutionltd/lightframe-internal/commit/b9b2043628ddc2850217734bb0588990a6a22a35))
+* **release-notes:** fill real release dates for 1.6.0, 1.7.1 and 1.8.1 ([ba27829](https://github.com/Soflutionltd/lightframe-internal/commit/ba278292e6410032730fa81499dcfd5df505d7e1))
+* **tests:** pass url to GET /api/sites/:siteId/pages unit test events ([b4eb7fc](https://github.com/Soflutionltd/lightframe-internal/commit/b4eb7fc25d2c5338fe3d26ab21eb8002af857f89))
+* **ui:** make popovers, dropdowns, modals and mobile drawers opaque ([4b22f49](https://github.com/Soflutionltd/lightframe-internal/commit/4b22f49f95c3e20951ac747797516b5b34ea27c9))
+* **whats-new:** prevent modal from reopening after dismissal or editor navigation ([295c01e](https://github.com/Soflutionltd/lightframe-internal/commit/295c01e3228dd3079f403e3343cb6164ebd5db79))
+
+
+### Performances
+
+* **admin:** make sidebar navigation instant ([083599e](https://github.com/Soflutionltd/lightframe-internal/commit/083599e9d656e5e33e2008ac1a6c46bd71778889))
+* **cache:** add R2 edge caching, 404 short cache, and lightweight page summaries ([7dd98b7](https://github.com/Soflutionltd/lightframe-internal/commit/7dd98b7cf67454db93ba7a09bc74bd2096193290))
+
+## [1.10.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.10.0...v1.10.1) (2026-12-10)
+
+
+### Corrections
+
+* **build:** bundle @opentelemetry/api into SSR output for standalone deployments ([b6918e6](https://github.com/Soflutionltd/lightframe-internal/commit/b6918e6fd90f2ff21a2ff8b999e165d8c9227229))
+* **release-notes:** add 1.10.0 and 1.10.1 release notes ([898c253](https://github.com/Soflutionltd/lightframe-internal/commit/898c25358fb2a5094e080f2d660d58ee5256afc9))
+
+## [1.10.0](https://github.com/Soflutionltd/lightframe-internal/compare/v1.9.0...v1.10.0) (2026-12-10)
+
+
+### Nouveautés
+
+* **admin:** full-screen builder-style shell for extensions ([9fb1a63](https://github.com/Soflutionltd/lightframe-internal/commit/9fb1a633193783aa721af13e6caf1ebfde963a61))
+* **ai:** enable all LightFrame tools by default with generic assistant prompt ([b5f46a6](https://github.com/Soflutionltd/lightframe-internal/commit/b5f46a68a55d8ed202c68f85e3da4575ec114e40))
+* **ai:** turn extension AI chat into a fixed right-side drawer ([1d57a73](https://github.com/Soflutionltd/lightframe-internal/commit/1d57a736598c5975014d8389431e0881efda6bb2))
+* **api:** add GET endpoint to list site pages ([23c3f2e](https://github.com/Soflutionltd/lightframe-internal/commit/23c3f2e469b3ec9512d60fdc9732eb2cbfab9105))
+* **auth:** auto-send email verification code on first sign-in and skip password re-entry on 2FA setup ([3c72820](https://github.com/Soflutionltd/lightframe-internal/commit/3c7282014f19c2abf45efe00a19a19da51913250))
+* **auth:** require 6-digit email verification code on account creation ([6fd73b2](https://github.com/Soflutionltd/lightframe-internal/commit/6fd73b26f7040f9abe90cd66acbf83e5610a8ec7))
+* **auth:** require username, first name and last name with username sign-in ([14e707b](https://github.com/Soflutionltd/lightframe-internal/commit/14e707b7d5ee8d723fc9df0573e14bb2bbe292af))
+* **builder:** full design StylePanel with responsive, hover and visibility CSS compiler ([29f6ca1](https://github.com/Soflutionltd/lightframe-internal/commit/29f6ca1e4938a52f3f9da22320daed8aa0b62d04))
+* **builder:** scroll animations, visual CMS data bindings, CollectionLoop and synced reusable components ([2da83dd](https://github.com/Soflutionltd/lightframe-internal/commit/2da83ddeeb2efeddc98b56edf1fd5961f6c4a53b))
+* **builder:** visual media/link/array editors and per-form recipientEmail ([aadaeef](https://github.com/Soflutionltd/lightframe-internal/commit/aadaeefa94121666fb90cdd50ad0db0de4c56071))
+* **editor:** add topbar page and template part switcher ([30416cd](https://github.com/Soflutionltd/lightframe-internal/commit/30416cd011ad0f380c6da5fa2f702391d7b7068e))
+* **extensions:** enforce extension versions, install dates, and health bar ([3710fc1](https://github.com/Soflutionltd/lightframe-internal/commit/3710fc162bdb4d15939654676fe36a45f68f01d0))
+* **extensions:** use /extension/&lt;slug&gt; shell URL and restore direct delete on active rows ([a6a43c8](https://github.com/Soflutionltd/lightframe-internal/commit/a6a43c83e1fe8fe6b2a335d1718436474bfd9745))
+* **mobile:** add companion mobile API foundation and QR pairing ([4344157](https://github.com/Soflutionltd/lightframe-internal/commit/43441576400c6338f9e6a3762366580a6af1e909))
+* **mobile:** add native Flutter companion app in mobile/ ([ef92c55](https://github.com/Soflutionltd/lightframe-internal/commit/ef92c55b891a7cf4f7b79d343edb16af76bf7342))
+* **setup:** add 5-step first-run owner wizard with setup token, email, and optional AI ([9ada973](https://github.com/Soflutionltd/lightframe-internal/commit/9ada97312d60d7da1962ba64d743c88ca3fafd85))
+* **themes:** FSE template parts editor, appearance UI, custom CSS, JSON theme packs and MCP tools ([37cc235](https://github.com/Soflutionltd/lightframe-internal/commit/37cc2357785e16ddc9e021361b05eeefa793af33))
+* **themes:** template_parts table, D1 adapter, API routes and sanitized customCss ([221422a](https://github.com/Soflutionltd/lightframe-internal/commit/221422a3729ffb3bec122775b7b47644d99dfab0))
+* **widgets:** add 9 static-safe design widgets and ready-to-drop section patterns ([5cf8f91](https://github.com/Soflutionltd/lightframe-internal/commit/5cf8f91489a6529f2d847f5bc5687003cf1ff1e7))
+* **widgets:** add SiteLogo, NavMenu, SideRail, FadeSlider, Video and SitePage template parts rendering ([6a9cc03](https://github.com/Soflutionltd/lightframe-internal/commit/6a9cc034b04055c784abc2eb71f050403fdf51b1))
+
+
+### Corrections
+
+* **ai:** make AI connection popup and floating panels opaque ([49bfa2f](https://github.com/Soflutionltd/lightframe-internal/commit/49bfa2f410a4ffa0d5e298405c9b374b64bf8839))
+* **auth:** remove 2FA trust-device bypass and enforce TOTP on every sign-in ([96f5dbb](https://github.com/Soflutionltd/lightframe-internal/commit/96f5dbb3540c6b1e0250943ad24dce5d164a14cb))
+* **builder:** inherit bubble text color in user AI chat messages ([183e612](https://github.com/Soflutionltd/lightframe-internal/commit/183e612e66be2c33a746b5d26bbdcd9bb8d66029))
+* **builder:** polish i18n keys and strip recipientEmail from public form props ([7a5d57a](https://github.com/Soflutionltd/lightframe-internal/commit/7a5d57a3d146dd99727a6d49154d322eeaa902a8))
+* **deps:** regenerate package-lock.json for clean npm ci ([0765847](https://github.com/Soflutionltd/lightframe-internal/commit/07658479033bd47990a249bab15dd81cefb7e0b5))
+* **extensions:** preserve linked screen metadata when toggling sidebar ([b949c18](https://github.com/Soflutionltd/lightframe-internal/commit/b949c188bb2693f40683a812789db32a01dc2880))
+* **i18n:** localize template part editor titles, default footer text and remaining menu/section labels ([c0962c8](https://github.com/Soflutionltd/lightframe-internal/commit/c0962c81f0e9026229159938dca78056f3c4b528))
+
+
+### Performances
+
+* **ai-chat:** add prompt caching, block compaction, greeting shortcut and economical defaults ([ec146ac](https://github.com/Soflutionltd/lightframe-internal/commit/ec146acf4a526c971e4774381c895ae630fadac3))
+* **public:** strip lazy preview stylesheets from static HTML ([17286f0](https://github.com/Soflutionltd/lightframe-internal/commit/17286f0bcb6b0babe2fe518e37903d62d97f16fa))
+
 ## [1.8.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.8.0...v1.8.1) (2026-12-03)
 
 

@@ -54,4 +54,43 @@ describe('bibliothèque des extensions', () => {
 		// L'entrée distante prime quand l'identifiant est déjà présent.
 		expect(merged[0].recommended).toBe(false);
 	});
+
+	it('parse les champs enrichis (catégorie, confiance, statut, manifestUrl satellite)', () => {
+		const [parsed] = parseCatalog(
+			{
+				extensions: [
+					{
+						...entry,
+						id: 'crm-partner',
+						category: 'marketing',
+						kind: 'satellite',
+						trustTier: 'verified',
+						status: 'available',
+						manifestUrl: 'https://crm.example.com/.well-known/lightframe-extension.json',
+						version: '1.2.0',
+						permissions: ['events:subscribe'],
+						ratingAvg: 4.8,
+						ratingCount: 12,
+						activeInstalls: 45,
+						totalDownloads: 63
+					}
+				]
+			},
+			'fr'
+		);
+		expect(parsed).toMatchObject({
+			id: 'crm-partner',
+			category: 'marketing',
+			kind: 'satellite',
+			trustTier: 'verified',
+			status: 'available',
+			manifestUrl: 'https://crm.example.com/.well-known/lightframe-extension.json',
+			version: '1.2.0',
+			permissions: ['events:subscribe'],
+			ratingAvg: 4.8,
+			ratingCount: 12,
+			activeInstalls: 45,
+			totalDownloads: 63
+		});
+	});
 });

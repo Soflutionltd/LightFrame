@@ -13,10 +13,6 @@ export const SESSION_IDLE_TIMEOUT_MS = SESSION_IDLE_TIMEOUT_SECONDS * 1000;
  */
 export const SESSION_REFRESH_INTERVAL_SECONDS = 10 * 60;
 
-/** Duration of the optional 2FA "remember this device" cookie when the user opts in. */
-export const TRUST_DEVICE_DAYS = 30;
-export const TRUST_DEVICE_MAX_AGE_SECONDS = TRUST_DEVICE_DAYS * 24 * 60 * 60;
-
 /** Client-side keepalive cadence while actively interacting inside an SPA screen (e.g. editor). */
 export const SESSION_KEEPALIVE_INTERVAL_MS = 15 * 60 * 1000;
 

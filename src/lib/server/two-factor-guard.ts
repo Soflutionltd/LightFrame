@@ -30,9 +30,63 @@ export async function hasVerifiedTotp(authDb: D1Like, userId: string): Promise<b
 	return row.verified !== 0;
 }
 
+const VERIFIED_TOTP_CACHE_TTL_MS = 5 * 60 * 1000;
+const VERIFIED_TOTP_CACHE_MAX_ENTRIES = 256;
+
+/** Cache positif par isolat : évite 1 à 2 requêtes `AUTH_DB` à chaque clic dans l'admin. */
+const verifiedTotpCache = new Map<string, number>();
+
+export function invalidateVerifiedTotpCache(userId?: string): void {
+	if (userId) verifiedTotpCache.delete(userId);
+	else verifiedTotpCache.clear();
+}
+
+function rememberVerifiedTotp(userId: string, now: number): void {
+	if (verifiedTotpCache.size >= VERIFIED_TOTP_CACHE_MAX_ENTRIES) {
+		for (const [id, expiresAt] of verifiedTotpCache) {
+			if (expiresAt <= now) verifiedTotpCache.delete(id);
+		}
+		if (verifiedTotpCache.size >= VERIFIED_TOTP_CACHE_MAX_ENTRIES) {
+			verifiedTotpCache.clear();
+		}
+	}
+	verifiedTotpCache.set(userId, now + VERIFIED_TOTP_CACHE_TTL_MS);
+}
+
 /** Vrai si l'utilisateur remplit l'exigence de double authentification TOTP obligatoire. */
-export async function isTwoFactorSatisfied(authDb: D1Like | undefined, user: TwoFactorUser): Promise<boolean> {
+export async function isTwoFactorSatisfied(
+	authDb: D1Like | undefined,
+	user: TwoFactorUser,
+	options: { useCache?: boolean } = {}
+): Promise<boolean> {
 	if (user.twoFactorEnabled !== true) return false;
 	if (!authDb) return true;
-	return hasVerifiedTotp(authDb, user.id);
+	const now = Date.now();
+	if (options.useCache) {
+		const cachedUntil = verifiedTotpCache.get(user.id);
+		if (cachedUntil !== undefined && cachedUntil > now) return true;
+	}
+	const verified = await hasVerifiedTotp(authDb, user.id);
+	if (verified && options.useCache) {
+		rememberVerifiedTotp(user.id, now);
+	}
+	return verified;
+}
+
+/**
+ * Retire tout cookie « appareil de confiance » (`*trust_device`) d'un en-tête Cookie HTTP.
+ * Empêche un ancien cookie résiduel de court-circuiter la vérification 2FA à la connexion.
+ */
+export function stripTrustDeviceCookie(cookieHeader: string | null): string | null {
+	if (!cookieHeader) return null;
+	const kept = cookieHeader
+		.split(';')
+		.map((part) => part.trim())
+		.filter((part) => {
+			if (!part) return false;
+			const eq = part.indexOf('=');
+			const name = (eq === -1 ? part : part.slice(0, eq)).trim().toLowerCase();
+			return !name.endsWith('trust_device');
+		});
+	return kept.length > 0 ? kept.join('; ') : null;
 }

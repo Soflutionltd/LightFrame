@@ -14,6 +14,10 @@ export interface ExtensionMeta<TId extends string = string> {
 	readonly id: TId;
 	readonly name: string;
 	readonly description: string;
+	/** Mandatory SemVer version of this built-in extension (e.g. `1.0.0`). */
+	readonly version: string;
+	/** ISO date (YYYY-MM-DD or ISO-8601) of the last update to this extension. */
+	readonly updatedAt: string;
 	/** Page builder widget component names owned by this extension. */
 	readonly components: readonly string[];
 	/** Page templates owned by this extension. */

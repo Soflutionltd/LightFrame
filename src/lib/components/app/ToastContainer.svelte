@@ -54,13 +54,11 @@
     align-items: center;
     gap: 12px;
     padding: 12px 14px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-lg);
     animation: toastIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .toast-icon {

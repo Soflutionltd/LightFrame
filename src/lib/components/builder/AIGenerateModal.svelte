@@ -118,16 +118,14 @@
 	.ai-panel {
 		width: 100%;
 		max-width: 560px;
-		background: var(--glass-bg-active);
-		border: 1px solid var(--glass-border);
+		background: var(--color-bg-solid, #ffffff);
+		border: 1px solid var(--color-border-hover);
 		border-radius: var(--radius-2xl);
-		box-shadow: var(--shadow-xl), inset 0 1px 0 var(--glass-highlight);
+		box-shadow: var(--shadow-xl);
 		padding: 22px;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-		-webkit-backdrop-filter: blur(40px) saturate(190%);
-		backdrop-filter: blur(40px) saturate(190%);
 	}
 	.ai-head {
 		display: flex;

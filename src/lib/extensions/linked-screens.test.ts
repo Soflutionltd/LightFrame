@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
 	activeLinkedScreens,
+	findLinkedScreenBySlug,
 	isLinkedScreenTrashed,
 	LINKED_SCREEN_LABEL_MAX,
 	LINKED_SCREEN_PATH_MAX,
 	LINKED_SCREENS_MAX,
 	LinkedScreenError,
+	linkedScreenSlug,
 	parseLinkedScreens,
 	trashedLinkedScreens,
 	validateLinkedScreen,
@@ -36,8 +38,31 @@ describe('validateLinkedScreen', () => {
 		expect(validateLinkedScreen(screen('/admin/catalogue?vue=liste#haut'))).toEqual(screen('/admin/catalogue?vue=liste#haut'));
 	});
 
-	it('ne garde que le libellé et le chemin', () => {
+	it('ne garde que le libellé, le chemin et les métadonnées connues', () => {
 		expect(validateLinkedScreen({ label: 'Catalogue', path: '/admin/catalogue', icon: 'x' })).toEqual(screen('/admin/catalogue'));
+		expect(
+			validateLinkedScreen({
+				label: 'Catalogue',
+				path: '/admin/catalogue',
+				version: ' 1.2.3 ',
+				installedAt: '2026-12-10T00:00:00.000Z',
+				manifestPath: '/admin/catalogue',
+				minCoreVersion: '1.9.0'
+			})
+		).toEqual({
+			label: 'Catalogue',
+			path: '/admin/catalogue',
+			version: '1.2.3',
+			installedAt: '2026-12-10T00:00:00.000Z',
+			manifestPath: '/admin/catalogue',
+			minCoreVersion: '1.9.0'
+		});
+		expect(issueOf(() => validateLinkedScreen({ ...screen('/admin/catalogue'), version: 'pas-semver' }))).toBe(
+			'version_invalid'
+		);
+		expect(issueOf(() => validateLinkedScreen({ ...screen('/admin/catalogue'), installedAt: 'invalide' }))).toBe(
+			'installed_at_invalid'
+		);
 	});
 
 	it('garde le réglage « hors de la barre latérale », et rien quand l’écran y est affiché', () => {
@@ -164,5 +189,62 @@ describe('parseLinkedScreens', () => {
 		expect(issueOf(() => validateLinkedScreen({ ...screen('/admin/b', 'B'), trashedAt: 'pas-une-date' }))).toBe(
 			'trashed_at_invalid'
 		);
+	});
+});
+
+describe('linkedScreenSlug & findLinkedScreenBySlug', () => {
+	it('dérive un slug propre depuis le chemin et le déduplique si deux écrans ont le même dernier segment', () => {
+		const screens = [
+			screen('/admin/catalogue', 'Catalogue'),
+			screen('/admin/publications', 'Publications'),
+			screen('/app/catalogue', 'Autre catalogue')
+		];
+		expect(linkedScreenSlug(screens[0], screens)).toBe('catalogue');
+		expect(linkedScreenSlug(screens[1], screens)).toBe('publications');
+		expect(linkedScreenSlug(screens[2], screens)).toBe('catalogue-2');
+
+		expect(findLinkedScreenBySlug(screens, 'catalogue')).toEqual(screens[0]);
+		expect(findLinkedScreenBySlug(screens, 'publications')).toEqual(screens[1]);
+		expect(findLinkedScreenBySlug(screens, 'catalogue-2')).toEqual(screens[2]);
+		expect(findLinkedScreenBySlug(screens, 'inconnu')).toBeNull();
+	});
+
+	it('ignore les écrans en corbeille lors de la résolution par slug', () => {
+		const screens = [
+			{ ...screen('/admin/catalogue', 'Catalogue'), trashedAt: '2026-12-08T15:30:00.000Z' },
+			screen('/admin/publications', 'Publications')
+		];
+		expect(findLinkedScreenBySlug(screens, 'catalogue')).toBeNull();
+		expect(findLinkedScreenBySlug(screens, 'publications')).toEqual(screens[1]);
+	});
+
+	it('valide publicPreviewPath et les sections structurées (content, catalog, visual, engine)', () => {
+		const valid = validateLinkedScreen({
+			label: 'Questionnaire',
+			path: '/admin/quiz',
+			publicPreviewPath: '/questionnaire',
+			sections: [
+				{ kind: 'content', label: 'Contenus', path: '/admin/quiz/contenus' },
+				{ kind: 'catalog', label: 'Catalogue', path: '/admin/quiz/catalogue' },
+				{ kind: 'visual', label: 'Visuel', path: '/admin/quiz/visuel', aiToolsEndpoint: '/admin/quiz/api/visual' },
+				{ kind: 'engine', label: 'Moteur', path: '/admin/quiz/moteur' }
+			]
+		});
+		expect(valid.publicPreviewPath).toBe('/questionnaire');
+		expect(valid.sections).toHaveLength(4);
+		expect(valid.sections?.[2]?.aiToolsEndpoint).toBe('/admin/quiz/api/visual');
+
+		expect(issueOf(() => validateLinkedScreen({ label: 'Quiz', path: '/admin/quiz', publicPreviewPath: '//evil.example/x' }))).toBe(
+			'path_invalid'
+		);
+		expect(
+			issueOf(() =>
+				validateLinkedScreen({
+					label: 'Quiz',
+					path: '/admin/quiz',
+					sections: [{ kind: 'unknown', label: 'X', path: '/admin/quiz/x' }]
+				})
+			)
+		).toBe('not_an_object');
 	});
 });

@@ -17,8 +17,12 @@ import {
 	restoreLinkedScreen,
 	setLinkedScreenSidebar
 } from '#lib/server/linked-screens.js';
-import { installSatelliteExtension } from '#lib/server/satellite-extensions.js';
+import { installSatelliteExtension, probeSatelliteManifest } from '#lib/server/satellite-extensions.js';
+import { buildCentralAdvisories } from '#lib/extensions/advisories.js';
+import type { SatelliteProbeResult } from '#lib/extensions/health.js';
+import type { LinkedScreen } from '#lib/extensions/linked-screens.js';
 import { COMPILED_EXTERNAL_EXTENSIONS } from '#lib/extensions/external-compiled.generated.js';
+import { getEnvString } from '#lib/server/platform.js';
 import {
 	clearSelfUpdateCredentials,
 	fetchLatestRelease,
@@ -84,8 +88,35 @@ async function loadUpdateInfo(installed: string, autoUpdate: boolean, mode: Upda
 	}
 }
 
-export const load: PageServerLoad = async ({ parent, url }) => {
-	const { siteRole } = await parent();
+/** Sonde en parallèle les manifestes satellites sur le même hôte sans bloquer le rendu initial. */
+async function loadSatelliteProbes(
+	origin: string,
+	screens: readonly LinkedScreen[],
+	fetcher: typeof fetch
+): Promise<Record<string, SatelliteProbeResult>> {
+	if (screens.length === 0) return {};
+	const byMount = new Map<string, Promise<SatelliteProbeResult>>();
+	const getProbe = (mountPath: string) => {
+		let pending = byMount.get(mountPath);
+		if (!pending) {
+			pending = probeSatelliteManifest(origin, mountPath, fetcher);
+			byMount.set(mountPath, pending);
+		}
+		return pending;
+	};
+
+	const entries = await Promise.all(
+		screens.map(async (screen) => {
+			const targetMount = screen.manifestPath ?? screen.path;
+			const probe = await getProbe(targetMount);
+			return [screen.path, probe] as const;
+		})
+	);
+	return Object.fromEntries(entries);
+}
+
+export const load: PageServerLoad = async ({ parent, url, fetch: eventFetch }) => {
+	const { siteRole, linkedScreens } = await parent();
 	const writable = hasD1();
 	const installed = installedVersion();
 	const autoUpdate = await getAutoUpdate();
@@ -97,8 +128,17 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	if (mode === 'self' && canUpdate) await rememberPublicOrigin(url.origin);
 
 	return {
-		catalog: EXTENSIONS.map(({ id, name, description }) => ({ id, name, description })),
+		catalog: EXTENSIONS.map(({ id, name, description, version, updatedAt }) => ({
+			id,
+			name,
+			description,
+			version,
+			updatedAt
+		})),
 		compiledExternal: COMPILED_EXTERNAL_EXTENSIONS,
+		centralAdvisories: buildCentralAdvisories(getEnvString('EXTENSION_ADVISORIES_JSON')),
+		directoryUrl: getEnvString('EXTENSION_DIRECTORY_URL') || null,
+		siteOrigin: url.origin,
 		// Activation, désactivation, barre latérale, écrans reliés : réservés aux administrateurs (owner et admin), revérifié dans chaque action.
 		canManage: siteRole !== null && roleAtLeast(siteRole, 'admin'),
 		canUpdate,
@@ -108,8 +148,9 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		inFleet,
 		updateMode: mode,
 		selfUpdateConfig,
-		// Envoyé après l'affichage : la page n'attend pas GitHub.
-		updates: loadUpdateInfo(installed, autoUpdate, mode)
+		// Envoyé après l'affichage : la page n'attend pas GitHub ni les Workers satellites.
+		updates: loadUpdateInfo(installed, autoUpdate, mode),
+		satelliteProbes: loadSatelliteProbes(url.origin, linkedScreens, eventFetch)
 	};
 };
 

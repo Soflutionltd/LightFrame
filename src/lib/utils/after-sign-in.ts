@@ -3,7 +3,7 @@
  * authentification. Seules des adresses connues sont suivies (`next`), jamais une adresse libre :
  * aucun lien piégé ne peut renvoyer vers un autre site après la connexion.
  */
-const ALLOWED_NEXT = /^\/super-admin\/[A-Za-z0-9_-]{43}$/;
+const ALLOWED_NEXT = /^(?:\/super-admin\/[A-Za-z0-9_-]{43}|\/admin\/hub-connect)$/;
 
 export function afterSignInPath(params: Pick<URLSearchParams, 'get'>, fallback = '/app'): string {
 	const next = params.get('next');

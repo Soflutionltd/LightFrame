@@ -2,8 +2,8 @@
  * LIGHTFRAME — Publication programmée.
  *
  * Une page programmée garde son brouillon modifiable jusqu'à l'heure dite : c'est le brouillon
- * de ce moment-là qui part en ligne, comme dans WordPress. Le déclencheur du Worker passe toutes
- * les cinq minutes ; une page part donc au plus tard cinq minutes après l'heure choisie.
+ * de ce moment-là qui part en ligne, comme dans WordPress. Le déclencheur du Worker passe chaque
+ * minute ; une page part donc à la minute exacte choisie.
  *
  * Un article programmé est déjà « publié » avec une date future : le site public ne le montre
  * qu'à partir de cette date, à la seconde près, sans tâche planifiée. Le passage du déclencheur
@@ -13,14 +13,15 @@ import type { D1Like } from '#lib/db/d1-adapter.js';
 import { publicPostPath } from '#lib/db/redirects.js';
 import { getServerDb } from '#lib/db/server.js';
 import { notifyIndexNow, siteOrigin } from '#lib/server/indexnow.js';
+import { schedulePublicCacheWarm } from '#lib/server/public-cache.js';
 import { publicPagePath } from '#lib/server/seo.js';
 import { BLOG_PATH } from '#lib/utils/blog.js';
 import { publishPage } from './pages.js';
 
 /** Pages mises en ligne par passage : le reste part au passage suivant. */
 const BATCH = 20;
-/** Intervalle du déclencheur (`[triggers]` de wrangler.toml). */
-export const TICK_MS = 5 * 60_000;
+/** Intervalle du déclencheur (`[triggers]` de wrangler.toml) : une minute. */
+export const TICK_MS = 60_000;
 
 /** Programme (ou, avec `at` null, déprogramme) la mise en ligne du brouillon d'une page. */
 export async function schedulePage(db: D1Like, pageId: string, at: string | null, userId: string): Promise<void> {
@@ -51,7 +52,11 @@ export async function publishDue(db: D1Like, now = Date.now()): Promise<DueResul
 			const site = await siteDb.getSite(page.site_id);
 			// Sans domaine, l'adresse publique du site est inconnue ici : rien n'est signalé.
 			const origin = site ? siteOrigin(site, '') : '';
-			if (origin) notifyIndexNow(page.site_id, origin, [publicPagePath(page)]);
+			if (origin) {
+				const path = publicPagePath(page);
+				notifyIndexNow(page.site_id, origin, [path]);
+				schedulePublicCacheWarm(origin, path);
+			}
 		} catch (err) {
 			// Une page qui ne part pas n'est pas retentée à chaque passage : sa programmation est levée.
 			await db.prepare('UPDATE pages SET publish_at = NULL WHERE id = ?1').bind(row.id).run();

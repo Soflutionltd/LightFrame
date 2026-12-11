@@ -5,15 +5,28 @@
 <script lang="ts">
   import { m } from '#lib/paraglide/messages.js';
   import { optionLabel, propLabel, widgetName } from '#lib/utils/widget-labels.js';
-  import type { Block, PropSchema } from '#lib/types/index.js';
+  import type { Block, Device, Site } from '#lib/types/index.js';
+  import type { EditorNavPage } from '#lib/utils/editor-page-switcher.js';
   import { getWidgetDefinition } from '#lib/utils/widgets.js';
   import { cleanRichDoc, plainToRichDoc, richDocHasFormatting } from '#lib/utils/rich-text.js';
   import { Copy, Trash2, Type, Palette, Settings } from '#lib/components/icons.js';
+  import { BookmarkPlus, Database } from '@lucide/svelte';
+  import ImageField from './ImageField.svelte';
+  import LinkField from './LinkField.svelte';
+  import ArrayFieldEditor from './ArrayFieldEditor.svelte';
+  import StylePanel from './StylePanel.svelte';
 
   let {
     block,
+    siteId = '',
+    sitePages = [],
+    globalStyles = undefined,
+    activeDevice = 'desktop',
+    onDeviceChange,
     onupdateProps,
     onupdateStyles,
+    onupdateBlock,
+    onsaveReusable,
     ondelete,
     onduplicate,
     lockedBy = null,
@@ -21,8 +34,15 @@
     ontakeover
   }: {
     block: Block;
+    siteId?: string;
+    sitePages?: EditorNavPage[];
+    globalStyles?: Site['global_styles'];
+    activeDevice?: Device;
+    onDeviceChange?: (device: Device) => void;
     onupdateProps?: (props: Record<string, unknown>) => void;
     onupdateStyles?: (styles: Record<string, string>) => void;
+    onupdateBlock?: (updates: Partial<Block>) => void;
+    onsaveReusable?: (name: string) => Promise<void> | void;
     ondelete?: () => void;
     onduplicate?: () => void;
     /** Quelqu'un d'autre a la main sur ce bloc : réglages en lecture seule, avec de quoi la prendre. */
@@ -33,35 +53,43 @@
   } = $props();
 
   let activeTab = $state<'content' | 'style'>('content');
-  let advancedOpen = $state(false);
+  let savingReusable = $state(false);
+  let reusableName = $state('');
+  let showSaveReusable = $state(false);
+
+  async function submitReusable() {
+    const trimmed = reusableName.trim();
+    if (!trimmed || !onsaveReusable) return;
+    savingReusable = true;
+    try {
+      await onsaveReusable(trimmed);
+      reusableName = '';
+      showSaveReusable = false;
+    } finally {
+      savingReusable = false;
+    }
+  }
+
+  function updateBinding(propKey: string, path: string) {
+    const next = { ...(block.bindings ?? {}) };
+    const cleaned = path.trim();
+    if (cleaned) {
+      next[propKey] = { kind: 'field', path: cleaned };
+    } else {
+      delete next[propKey];
+    }
+    onupdateBlock?.({ bindings: Object.keys(next).length ? next : undefined });
+  }
 
   let widgetDef = $derived(
     getWidgetDefinition(block.component.toLowerCase())
   );
 
-  // Préréglages d'espacement (vertical · horizontal). Le design reste cohérent
-  // quoi que choisisse l'utilisateur ; les valeurs exactes restent éditables
-  // dans la section « Avancé ».
-  const paddingPresets = [
-    { label: m.pp_none, value: '0' },
-    { label: m.pp_compact, value: '24px' },
-    { label: m.pp_normal, value: '48px 24px' },
-    { label: m.pp_wide, value: '80px 40px' },
-    { label: m.pp_extra_wide, value: '120px 40px' }
-  ];
-
-  const bgPresets = [
-    { label: m.pp_none, value: '', preview: 'transparent' },
-    { label: m.pp_white, value: '#ffffff', preview: '#ffffff' },
-    { label: m.pp_light, value: '#f5f5f4', preview: '#f5f5f4' },
-    { label: m.pp_dark, value: '#111111', preview: '#111111' }
-  ];
-
-  const alignOptions = [
-    { label: m.pp_left, value: 'left' },
-    { label: m.pp_center, value: 'center' },
-    { label: m.pp_right, value: 'right' }
-  ];
+  let bindableProps = $derived(
+    (widgetDef?.propsSchema ?? []).filter((s) =>
+      ['text', 'textarea', 'image', 'link', 'number'].includes(s.type)
+    )
+  );
 
   /**
    * Paragraphe mis en forme sur place (gras, liens, listes) : son texte brut ne peut plus être
@@ -91,8 +119,12 @@
     onupdateProps?.({ content, contentDoc: null });
   }
 
-  function handleStyleChange(key: string, value: string) {
-    onupdateStyles?.({ [key]: value });
+  function handleStylesUpdate(styles: Record<string, string>) {
+    onupdateStyles?.(styles);
+  }
+
+  function handleBlockUpdate(updates: Partial<Block>) {
+    onupdateBlock?.(updates);
   }
 </script>
 
@@ -101,6 +133,19 @@
   <div class="panel-header">
     <h2>{widgetName(block.component)}</h2>
     <div class="header-actions">
+      {#if onsaveReusable && block.component !== 'SyncedPart'}
+        <button
+          type="button"
+          class="action-btn"
+          onclick={() => {
+            showSaveReusable = !showSaveReusable;
+            reusableName = widgetName(block.component);
+          }}
+          title={m.pp_save_reusable()}
+        >
+          <BookmarkPlus size={16} />
+        </button>
+      {/if}
       <button class="action-btn" onclick={onduplicate} title={m.common_duplicate()}>
         <Copy size={16} />
       </button>
@@ -109,6 +154,27 @@
       </button>
     </div>
   </div>
+
+  {#if showSaveReusable && onsaveReusable}
+    <form
+      class="reusable-bar"
+      onsubmit={(e) => {
+        e.preventDefault();
+        void submitReusable();
+      }}
+    >
+      <input
+        type="text"
+        class="field-input"
+        bind:value={reusableName}
+        placeholder={m.pp_reusable_name_placeholder()}
+        aria-label={m.pp_save_reusable()}
+      />
+      <button type="submit" class="reusable-save-btn" disabled={savingReusable || !reusableName.trim()}>
+        {m.common_save()}
+      </button>
+    </form>
+  {/if}
 
   {#if lockedBy}
     <div class="lock-banner" role="status">
@@ -220,36 +286,72 @@
                     oninput={(e) => handlePropChange(schema.key, e.currentTarget.value)}
                   />
                 </div>
-              {:else if schema.type === 'image' || schema.type === 'link'}
-                <input
+              {:else if schema.type === 'image'}
+                <ImageField
                   id={schema.key}
-                  type="text"
-                  class="field-input"
-                  value={block.props[schema.key] ?? schema.default ?? ''}
-                  oninput={(e) => handlePropChange(schema.key, e.currentTarget.value)}
-                  placeholder={schema.type === 'image' ? m.pp_image_placeholder() : m.pp_link_placeholder()}
-                />
-              {:else if schema.type === 'array'}
-                <textarea
-                  id={schema.key}
-                  class="field-textarea"
-                  rows="8"
-                  spellcheck="false"
-                  value={JSON.stringify(block.props[schema.key] ?? schema.default ?? [], null, 2)}
-                  onblur={(e) => {
-                    try {
-                      const parsed = JSON.parse(e.currentTarget.value);
-                      if (Array.isArray(parsed)) {
-                        handlePropChange(schema.key, parsed);
-                      }
-                    } catch {
-                      /* invalid JSON — leave props unchanged */
+                  value={String(block.props[schema.key] ?? schema.default ?? '')}
+                  {siteId}
+                  placeholder={m.pp_image_placeholder()}
+                  onChange={(url, alt) => {
+                    handlePropChange(schema.key, url);
+                    if (
+                      alt &&
+                      !block.props.alt &&
+                      widgetDef?.propsSchema.some((s) => s.key === 'alt')
+                    ) {
+                      handlePropChange('alt', alt);
                     }
                   }}
-                ></textarea>
+                />
+              {:else if schema.type === 'link'}
+                <LinkField
+                  id={schema.key}
+                  value={String(block.props[schema.key] ?? schema.default ?? '')}
+                  pages={sitePages}
+                  placeholder={m.pp_link_placeholder()}
+                  onChange={(href) => handlePropChange(schema.key, href)}
+                />
+              {:else if schema.type === 'array'}
+                <ArrayFieldEditor
+                  value={block.props[schema.key] ?? schema.default ?? []}
+                  itemSchema={schema.itemSchema}
+                  itemLabelKey={schema.itemLabelKey}
+                  {siteId}
+                  pages={sitePages}
+                  onChange={(next) => handlePropChange(schema.key, next)}
+                />
+              {/if}
+              {#if schema.key === 'recipientEmail'}
+                <p class="field-hint">{m.pp_recipient_email_hint()}</p>
               {/if}
             </div>
           {/each}
+
+          {#if onupdateBlock && bindableProps.length > 0}
+            <details class="bindings-sec">
+              <summary class="bindings-summary">
+                <Database size={13} />
+                <span>{m.pp_bindings_title()}</span>
+              </summary>
+              <p class="field-hint">{m.pp_bindings_hint()}</p>
+              <div class="bindings-list">
+                {#each bindableProps as schema (schema.key)}
+                  {@const bindId = `bind-${schema.key}`}
+                  <div class="field">
+                    <label class="field-label" for={bindId}>{propLabel(widgetDef.id, schema)}</label>
+                    <input
+                      id={bindId}
+                      type="text"
+                      class="field-input"
+                      value={block.bindings?.[schema.key]?.path ?? ''}
+                      placeholder="item.title"
+                      oninput={(e) => updateBinding(schema.key, e.currentTarget.value)}
+                    />
+                  </div>
+                {/each}
+              </div>
+            </details>
+          {/if}
         </div>
       {:else}
         <div class="empty-message">
@@ -259,142 +361,14 @@
       {/if}
 
     {:else if activeTab === 'style'}
-      <div class="fields">
-        <!-- Espacement (préréglages) -->
-        <div class="field">
-          <span class="field-label">{m.pp_spacing()}</span>
-          <div class="preset-grid">
-            {#each paddingPresets as preset}
-              <button
-                type="button"
-                class="preset"
-                class:active={(block.styles.padding ?? '') === preset.value}
-                onclick={() => handleStyleChange('padding', preset.value)}
-              >
-                {preset.label()}
-              </button>
-            {/each}
-          </div>
-        </div>
-
-        <!-- Fond (pastilles) -->
-        <div class="field">
-          <span class="field-label">{m.pp_background()}</span>
-          <div class="swatches">
-            {#each bgPresets as sw}
-              <button
-                type="button"
-                class="swatch"
-                class:active={(block.styles.backgroundColor ?? '') === sw.value}
-                style:background={sw.preview}
-                title={sw.label()}
-                aria-label={sw.label()}
-                onclick={() => handleStyleChange('backgroundColor', sw.value)}
-              >
-                {#if sw.value === ''}<span class="swatch-none"></span>{/if}
-              </button>
-            {/each}
-            <label class="swatch custom" title={m.pp_custom_color()}>
-              <input
-                type="color"
-                value={block.styles.backgroundColor || '#ffffff'}
-                oninput={(e) => handleStyleChange('backgroundColor', e.currentTarget.value)}
-              />
-            </label>
-          </div>
-        </div>
-
-        <!-- Alignement du texte -->
-        <div class="field">
-          <span class="field-label">{m.pp_text_align()}</span>
-          <div class="preset-grid three">
-            {#each alignOptions as opt}
-              <button
-                type="button"
-                class="preset"
-                class:active={(block.styles.textAlign ?? 'left') === opt.value}
-                onclick={() => handleStyleChange('textAlign', opt.value)}
-              >
-                {opt.label()}
-              </button>
-            {/each}
-          </div>
-        </div>
-
-        <!-- Avancé : valeurs exactes, toujours disponibles -->
-        <details class="advanced" bind:open={advancedOpen}>
-          <summary>{m.pp_advanced()}</summary>
-          <div class="fields adv-fields">
-            <div class="field">
-              <label class="field-label" for="padding">{m.pp_padding()}</label>
-              <input
-                id="padding"
-                type="text"
-                class="field-input"
-                value={block.styles.padding ?? ''}
-                oninput={(e) => handleStyleChange('padding', e.currentTarget.value)}
-                placeholder={m.pp_example_or({ first: '20px', second: '20px 40px' })}
-              />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="margin">{m.pp_margin()}</label>
-              <input
-                id="margin"
-                type="text"
-                class="field-input"
-                value={block.styles.margin ?? ''}
-                oninput={(e) => handleStyleChange('margin', e.currentTarget.value)}
-                placeholder={m.pp_example({ value: '0 auto' })}
-              />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="border-radius">{m.pp_radius()}</label>
-              <input
-                id="border-radius"
-                type="text"
-                class="field-input"
-                value={block.styles.borderRadius ?? ''}
-                oninput={(e) => handleStyleChange('borderRadius', e.currentTarget.value)}
-                placeholder={m.pp_example({ value: '8px' })}
-              />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="font-size">{m.pp_font_size()}</label>
-              <input
-                id="font-size"
-                type="text"
-                class="field-input"
-                value={block.styles.fontSize ?? ''}
-                oninput={(e) => handleStyleChange('fontSize', e.currentTarget.value)}
-                placeholder={m.pp_example_or({ first: '16px', second: '1.25rem' })}
-              />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="text-color">{m.pp_text_color()}</label>
-              <div class="color-field">
-                <input
-                  type="color"
-                  class="color-picker"
-                  value={block.styles.color ?? '#000000'}
-                  oninput={(e) => handleStyleChange('color', e.currentTarget.value)}
-                />
-                <input
-                  id="text-color"
-                  type="text"
-                  class="color-text"
-                  value={block.styles.color ?? ''}
-                  oninput={(e) => handleStyleChange('color', e.currentTarget.value)}
-                  placeholder={m.pp_inherited()}
-                />
-              </div>
-            </div>
-          </div>
-        </details>
-      </div>
+      <StylePanel
+        {block}
+        {globalStyles}
+        {activeDevice}
+        {onDeviceChange}
+        onUpdateStyles={handleStylesUpdate}
+        onUpdateBlock={handleBlockUpdate}
+      />
     {/if}
   </div>
 </aside>
@@ -628,129 +602,6 @@
     cursor: pointer;
   }
 
-  .preset-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
-
-  .preset-grid.three {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .preset {
-    padding: 9px 8px;
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    color: var(--color-text-secondary);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all var(--transition-fast);
-    box-shadow: var(--shadow-xs);
-  }
-
-  .preset:hover {
-    color: var(--color-text-primary);
-    border-color: var(--color-text-muted);
-  }
-
-  .preset.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: var(--color-on-primary);
-    box-shadow: none;
-  }
-
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .swatch {
-    position: relative;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    overflow: hidden;
-    transition: all var(--transition-fast);
-    box-shadow: var(--shadow-xs);
-  }
-
-  .swatch:hover {
-    transform: translateY(-1px);
-  }
-
-  .swatch.active {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
-  }
-
-  .swatch-none {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      to top right,
-      transparent calc(50% - 1px),
-      var(--color-error, #ef4444),
-      transparent calc(50% + 1px)
-    );
-  }
-
-  .swatch.custom {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background:
-      conic-gradient(from 0deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa, #f87171);
-  }
-
-  .swatch.custom input[type='color'] {
-    opacity: 0;
-    width: 100%;
-    height: 100%;
-    cursor: pointer;
-  }
-
-  .advanced {
-    border-top: 1px solid var(--color-border);
-    padding-top: 8px;
-  }
-
-  .advanced > summary {
-    cursor: pointer;
-    list-style: none;
-    padding: 6px 0;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
-    user-select: none;
-  }
-
-  .advanced > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .advanced > summary::before {
-    content: '▸ ';
-    color: var(--color-text-muted);
-  }
-
-  .advanced[open] > summary::before {
-    content: '▾ ';
-  }
-
-  .adv-fields {
-    padding-top: 12px;
-  }
-
   .color-field {
     display: flex;
     gap: 8px;
@@ -851,5 +702,65 @@
   .empty-message p {
     margin: 0;
     font-size: 14px;
+  }
+
+  .field-hint {
+    margin: 4px 0 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  .reusable-bar {
+    display: flex;
+    gap: 6px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg-secondary, #f8fafc);
+  }
+
+  .reusable-save-btn {
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--color-primary);
+    color: var(--color-on-primary, #ffffff);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .reusable-save-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .bindings-sec {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .bindings-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .bindings-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .bindings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
   }
 </style>

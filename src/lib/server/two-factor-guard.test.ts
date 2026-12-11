@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { D1Like } from '#lib/db/d1-adapter.js';
-import { hasVerifiedTotp, isTwoFactorSatisfied } from './two-factor-guard.js';
+import {
+	hasVerifiedTotp,
+	invalidateVerifiedTotpCache,
+	isTwoFactorSatisfied,
+	stripTrustDeviceCookie
+} from './two-factor-guard.js';
 import {
 	buildTotpUri,
 	confirmTotpRotation,
@@ -54,6 +59,39 @@ describe('two-factor-guard', () => {
 		await db.prepare("INSERT INTO twoFactor (id, userId, secret, verified) VALUES ('tf2', 'u2', 'enc', NULL)").run();
 		expect(await isTwoFactorSatisfied(db, { id: 'u2', twoFactorEnabled: true })).toBe(true);
 	});
+
+	it('met en cache un résultat positif avec useCache et relit après invalidation', async () => {
+		invalidateVerifiedTotpCache();
+		const db = memoryAuthDb();
+		let queries = 0;
+		const countedDb = {
+			prepare(query: string) {
+				queries += 1;
+				return db.prepare(query);
+			}
+		} as unknown as D1Like;
+
+		await db.prepare("INSERT INTO user (id, name, email, twoFactorEnabled) VALUES ('u-cache', 'Cara', 'c@e.fr', 1)").run();
+		// Résultat négatif jamais mis en cache.
+		expect(await isTwoFactorSatisfied(countedDb, { id: 'u-cache', twoFactorEnabled: true }, { useCache: true })).toBe(false);
+		const afterFalse = queries;
+		expect(afterFalse).toBeGreaterThan(0);
+
+		await db.prepare("INSERT INTO twoFactor (id, userId, secret, verified) VALUES ('tfc', 'u-cache', 'enc', 1)").run();
+		expect(await isTwoFactorSatisfied(countedDb, { id: 'u-cache', twoFactorEnabled: true }, { useCache: true })).toBe(true);
+		const afterFirstTrue = queries;
+		expect(afterFirstTrue).toBeGreaterThan(afterFalse);
+
+		// Second appel : servi depuis le cache sans requête SQL.
+		expect(await isTwoFactorSatisfied(countedDb, { id: 'u-cache', twoFactorEnabled: true }, { useCache: true })).toBe(true);
+		expect(queries).toBe(afterFirstTrue);
+
+		// Après invalidation : relecture effective de la base.
+		invalidateVerifiedTotpCache('u-cache');
+		expect(await isTwoFactorSatisfied(countedDb, { id: 'u-cache', twoFactorEnabled: true }, { useCache: true })).toBe(true);
+		expect(queries).toBeGreaterThan(afterFirstTrue);
+		invalidateVerifiedTotpCache();
+	});
 });
 
 describe('totp-rotation', () => {
@@ -96,5 +134,18 @@ describe('totp-rotation', () => {
 		const afterOk = await db.prepare("SELECT secret, verified FROM twoFactor WHERE id = 'tf1'").first<{ secret: string; verified: number }>();
 		expect(afterOk?.secret).toBe(pending!.value);
 		expect(afterOk?.verified).toBe(1);
+	});
+});
+
+describe('stripTrustDeviceCookie', () => {
+	it('retire les variantes better-auth.trust_device et __Secure-better-auth.trust_device sans toucher aux autres cookies', () => {
+		expect(stripTrustDeviceCookie(null)).toBeNull();
+		expect(stripTrustDeviceCookie('better-auth.trust_device=tok!id')).toBeNull();
+		expect(
+			stripTrustDeviceCookie('better-auth.session_token=abc; __Secure-better-auth.trust_device=tok!id; theme=dark')
+		).toBe('better-auth.session_token=abc; theme=dark');
+		expect(
+			stripTrustDeviceCookie('better-auth.trust_device=old; __Host-better-auth.trust_device=old2; lf=1')
+		).toBe('lf=1');
 	});
 });

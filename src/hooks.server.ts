@@ -3,8 +3,13 @@
  * Better Auth handler + Security headers + garde mono-site /admin + journal de sécurité
  */
 
-import { contentLangOf, stripLangPrefix } from '#lib/content-i18n/lang.js';
-import type { Handle } from '@sveltejs/kit/hooks';
+import { contentLangOf, isLocalizablePath, stripLangPrefix } from '#lib/content-i18n/lang.js';
+import {
+  handleManualLangPick,
+  loadPrimarySiteAutoLang,
+  pickAutoRedirectTarget
+} from '#lib/server/content-i18n/auto-detect.js';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import type { RequestEvent } from '@sveltejs/kit';
 import { isHttpError, json, redirect } from '@sveltejs/kit';
 import { env, waitUntil } from 'cloudflare:workers';
@@ -13,6 +18,7 @@ import type { D1Like } from '#lib/db/d1-adapter.js';
 import { getServerD1 } from '#lib/db/server.js';
 import type { getAuth } from '#lib/server/auth-instance.js';
 import { hasSessionCookie } from '#lib/server/session-cookie.js';
+import { authenticateMobileAccessToken, extractMobileBearer } from '#lib/server/mobile/sessions.js';
 import { isCrossSiteFormForbidden } from '#lib/server/csrf.js';
 import { rememberAccountLocale } from '#lib/server/i18n.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -20,7 +26,9 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { cookieMaxAge, cookieName, type Locale } from '#lib/paraglide/runtime.js';
 import { companionRedirect } from '#lib/server/domain-watch.js';
 import { liveHostname } from '#lib/server/domains.js';
-import { isSiteInstance } from '#lib/server/site-loader.js';
+import { isSiteInstance, resolveAdminPrimarySite } from '#lib/server/site-loader.js';
+import { runInBackground } from '#lib/server/platform.js';
+import { recordSiteError } from '#lib/server/site-errors.js';
 import { appSitePathToAdmin, isAdminAuthPath, isAdminCmsPath } from '#lib/server/mono-admin.js';
 import { redirectNotFound } from '#lib/server/seo-redirects.js';
 import { isProvisionalHost } from '#lib/server/seo.js';
@@ -31,6 +39,7 @@ import {
   classifyAuthResponse,
   requiresTwoFactor
 } from '#lib/server/security/audit.js';
+import { hasAnyUser, shouldRedirectToFirstRunSetup } from '#lib/server/first-run.js';
 import { isTwoFactorSatisfied } from '#lib/server/two-factor-guard.js';
 import {
   classifyAppActivity,
@@ -104,12 +113,24 @@ async function logEvent(
   await recordSecurityEvent(db, { kind, context, userId, email: who.email, siteId: who.siteId });
 }
 
-async function requestEmail(request: Request): Promise<string | null> {
+async function requestLoginIdentifier(db: D1Like, request: Request): Promise<string | null> {
   if (Number(request.headers.get('content-length') ?? 0) > 16_384) return null;
   try {
     const body: unknown = await request.clone().json();
-    const email = (body as { email?: unknown } | null)?.email;
-    return typeof email === 'string' ? email.slice(0, 254) : null;
+    const record = body as { email?: unknown; username?: unknown } | null;
+    if (typeof record?.email === 'string' && record.email.trim()) {
+      return record.email.slice(0, 254);
+    }
+    if (typeof record?.username === 'string' && record.username.trim()) {
+      const normalized = record.username.trim().toLowerCase().slice(0, 254);
+      const matched = await db
+        .prepare('SELECT email FROM user WHERE lower(username) = ? LIMIT 1')
+        .bind(normalized)
+        .first<{ email: string }>()
+        .catch(() => null);
+      return matched?.email ?? normalized;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -152,7 +173,7 @@ async function handleAuthRequest(
     return applySecurityHeaders(await svelteKitHandler({ event, resolve, auth, building }), event);
   }
   const context = requestContext(event);
-  const email = isSignOut || authPathNeedsSession(authPath) ? null : await requestEmail(event.request);
+  const email = isSignOut || authPathNeedsSession(authPath) ? null : await requestLoginIdentifier(db, event.request);
   const before =
     isSignOut || authPathNeedsSession(authPath)
       ? await auth.api.getSession({ headers: event.request.headers }).catch(() => null)
@@ -226,11 +247,53 @@ const handleRequest: Handle = async ({ event, resolve }) => {
   const probe = probeResponse(event);
   if (probe) return probe;
 
-  if (isSiteInstance()) {
+  if (isSiteInstance() && !event.isDataRequest) {
     const target = companionRedirect(event.url, await liveHostname(getServerD1()));
     if (target) {
       const status = event.request.method === 'GET' || event.request.method === 'HEAD' ? 301 : 308;
       return applySecurityHeaders(new Response(null, { status, headers: { location: target } }), event);
+    }
+  }
+
+  // Choix manuel dans le sélecteur de langue (`?lf_lang=fr`) : pose le cookie et nettoie l'URL.
+  if (event.request.method === 'GET' && event.url.searchParams.has('lf_lang')) {
+    const picked = handleManualLangPick(event.url);
+    if (picked) return applySecurityHeaders(picked, event);
+  }
+
+  // Redirection automatique par langue du navigateur (`Accept-Language`) avant le cache HTML public.
+  if (
+    isSiteInstance() &&
+    event.request.method === 'GET' &&
+    !contentLang &&
+    isLocalizablePath(event.url.pathname) &&
+    !hasSessionCookie(event.request) &&
+    !(event.request.headers.get('cookie') ?? '').includes('lf_preview')
+  ) {
+    const autoLang = await loadPrimarySiteAutoLang(getServerD1());
+    if (autoLang?.autoDetectLanguage) {
+      const target = pickAutoRedirectTarget({
+        pathname: event.url.pathname,
+        search: event.url.search,
+        method: event.request.method,
+        accept: event.request.headers.get('accept'),
+        userAgent: event.request.headers.get('user-agent'),
+        acceptLanguage: event.request.headers.get('accept-language'),
+        cookieHeader: event.request.headers.get('cookie'),
+        mainLang: autoLang.mainLang,
+        languages: autoLang.languages,
+        translationEnabled: autoLang.translationEnabled,
+        autoDetectLanguage: autoLang.autoDetectLanguage
+      });
+      if (target) {
+        return applySecurityHeaders(
+          new Response(null, {
+            status: 302,
+            headers: { location: target, 'cache-control': 'private, no-store', vary: 'Accept-Language, Cookie' }
+          }),
+          event
+        );
+      }
     }
   }
 
@@ -282,6 +345,24 @@ const handleRequest: Handle = async ({ event, resolve }) => {
     }
   }
 
+  // Authentification par jeton d'appareil mobile (`Authorization: Bearer lfm_...`) sur les routes `/api/*`.
+  if (
+    !(event.locals as { user?: SessionUser }).user &&
+    event.url.pathname.startsWith('/api/') &&
+    !authRoute &&
+    !event.url.pathname.startsWith('/api/v1/') &&
+    env.AUTH_DB
+  ) {
+    const mobileToken = extractMobileBearer(event.request);
+    if (mobileToken) {
+      const mobileAuth = await authenticateMobileAccessToken(env.AUTH_DB, mobileToken).catch(() => null);
+      if (mobileAuth) {
+        (event.locals as any).user = mobileAuth.user;
+        event.locals.mobileDeviceId = mobileAuth.deviceId;
+      }
+    }
+  }
+
   const user = (event.locals as { user?: SessionUser }).user;
   if (user) {
     rememberAccountLocale(event.request, user.locale);
@@ -330,9 +411,21 @@ async function handleLocalized(
   const isPageRequest =
     event.isDataRequest || (event.request.headers.get('accept') ?? '').includes('text/html');
 
+  // Première installation : tant qu'aucun compte n'existe en base, guider toute visite page vers `/setup`.
+  if (
+    !user &&
+    isPageRequest &&
+    event.request.method === 'GET' &&
+    shouldRedirectToFirstRunSetup(pathname) &&
+    env.AUTH_DB &&
+    !(await hasAnyUser(env.AUTH_DB, { useCache: true }))
+  ) {
+    throw redirect(303, '/setup');
+  }
+
   // Double authentification TOTP obligatoire, imposée ici et pas seulement par l'interface.
   if (user && requiresTwoFactor(pathname, mono)) {
-    const satisfied = await isTwoFactorSatisfied(env.AUTH_DB, user);
+    const satisfied = await isTwoFactorSatisfied(env.AUTH_DB, user, { useCache: true });
     if (!satisfied) {
       const db = securityDb();
       if (db) logInBackground(logEvent(db, 'twofa_required', requestContext(event), { userId: user.id, email: user.email }));
@@ -396,13 +489,15 @@ async function handleLocalized(
   let servedStatic = false;
   // Membre connecté visitant une page publique (hors iframe d'aperçu) : reste visible dans la présence du site.
   const injectPublicPresence = Boolean(mono && user && user.twoFactorEnabled === true && !event.locals.lfPreview);
-  // Mode de l'instance inscrit dans la page : le hook `reroute` du navigateur le lit sans appel réseau.
-  const instanceMode = `data-lf-instance="${isSiteInstance() ? 'site' : 'product'}"`;
+  // Mode de l'instance et identifiant mono-site inscrits dans la page : le hook `reroute` du navigateur les lit sans appel réseau.
+  const instanceMode = `data-lf-instance="${mono ? 'site' : 'product'}"`;
+  const rawMonoSiteId = adminChrome && mono && user ? (event.params as { siteId?: string }).siteId : undefined;
+  const monoSiteAttr = rawMonoSiteId && /^[a-zA-Z0-9_-]+$/.test(rawMonoSiteId) ? ` data-lf-site-id="${rawMonoSiteId}"` : '';
   let response = await resolve(event, {
     // Sans hydratation, aucun module n'est préchargé ; sinon, le réglage par défaut de SvelteKit.
     preload: ({ type }) => type === 'css' || (type === 'js' && !event.locals.lfStatic),
     transformPageChunk: adminChrome
-      ? ({ html }) => html.replace('<html lang="fr"', `<html lang="${locale}" data-lf-admin ${instanceMode}`)
+      ? ({ html }) => html.replace('<html lang="fr"', `<html lang="${locale}" data-lf-admin ${instanceMode}${monoSiteAttr}`)
       : ({ html, done }) => {
           publicHtml += html;
           if (!done) return '';
@@ -442,7 +537,57 @@ async function handleLocalized(
   }
 
   const secured = applySecurityHeaders(response, event, Boolean(event.locals.lfPreview), Boolean(event.locals.lfPreviewToken));
-  // Seule une page servie sans hydratation à un visiteur sans session entre dans le cache.
-  if (!servedStatic || user) return secured;
-  return storePublicPage(getServerD1(), event.request, event.url, version, event.locals.lfPageGeneration ?? null, secured);
+  // Seule une page statique (ou une 404 publique courte) servie à un visiteur sans session entre dans le cache.
+  const canCacheNotFound = mono && response.status === 404 && !event.locals.lfPreview && !event.locals.lfPreviewToken;
+  if ((!servedStatic && !canCacheNotFound) || user) return secured;
+  return storePublicPage(
+    getServerD1(),
+    event.request,
+    event.url,
+    version,
+    event.locals.lfPageGeneration ?? null,
+    secured,
+    Date.now(),
+    { cacheNotFound: canCacheNotFound }
+  );
 }
+
+/** Journalise automatiquement toute erreur serveur inattendue (5xx) dans `site_errors`. */
+export const handleError: HandleServerError = async ({ kind, error, event }) => {
+  const status =
+    kind === 'framework'
+      ? error.status
+      : kind === 'unknown'
+        ? 500
+        : 0;
+  if (status >= 500) {
+    const d1 = getServerD1();
+    if (d1) {
+      const paramSiteId = (event.params as { siteId?: string }).siteId ?? null;
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
+            ? error.message
+            : String(error || 'Internal server error');
+      const errStack = error instanceof Error ? error.stack ?? null : null;
+      runInBackground(
+        (async () => {
+          const siteId = paramSiteId ?? (await resolveAdminPrimarySite())?.id ?? null;
+          if (!siteId) return;
+          await recordSiteError(d1, {
+            siteId,
+            source: 'server',
+            level: 'error',
+            statusCode: status,
+            path: event.url.pathname,
+            message: errMessage,
+            stack: errStack,
+            context: { method: event.request.method, kind }
+          });
+        })().catch(() => undefined)
+      );
+    }
+  }
+  return { message: 'Internal Error' };
+};

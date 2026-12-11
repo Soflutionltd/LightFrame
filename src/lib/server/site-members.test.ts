@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	acceptInvitation,
@@ -9,7 +11,7 @@ import {
 	listSiteMembers,
 	removeMember
 } from './site-members';
-import { assignableRoles, canManageRole } from '#lib/utils/site-roles.js';
+import { assignableRoles, canAssignRole, canManageRole } from '#lib/utils/site-roles.js';
 import { memoryD1 } from '../../test/memory-d1';
 
 const SITE = { id: 's1', user_id: 'u-owner', created_at: '2026-09-01 10:00:00' };
@@ -36,9 +38,11 @@ const roleOf = (db: ReturnType<typeof seed>['db'], userId: string) =>
 	(db.raw.prepare('SELECT role FROM site_members WHERE site_id = ? AND user_id = ?').get('s1', userId) as { role: string } | undefined)?.role;
 
 describe('rôles gérables', () => {
-	it('seuls les rôles inférieurs au sien, jamais propriétaire', () => {
+	it('permet à un admin d’attribuer admin sans gérer ses pairs ni le propriétaire', () => {
 		expect(assignableRoles('owner')).toEqual(['admin', 'editor', 'author']);
-		expect(assignableRoles('admin')).toEqual(['editor', 'author']);
+		expect(assignableRoles('admin')).toEqual(['admin', 'editor', 'author']);
+		expect(canAssignRole('admin', 'admin')).toBe(true);
+		expect(canAssignRole('admin', 'owner')).toBe(false);
 		expect(canManageRole('admin', 'admin')).toBe(false);
 		expect(canManageRole('owner', 'owner')).toBe(false);
 	});
@@ -87,6 +91,43 @@ describe('membres du site', () => {
 		});
 	});
 
+	it('expose l’identifiant du membre quand la migration 0062 est appliquée', async () => {
+		const db = memoryD1([
+			'0000_auth.sql',
+			'0001_init.sql',
+			'0002_two_factor.sql',
+			'0009_site_members.sql',
+			'0015_security.sql',
+			'0048_super_admin_transfers.sql',
+			'0059_user_last_active.sql',
+			'0062_user_identity.sql'
+		]);
+		db.raw
+			.prepare(
+				"INSERT INTO user (id, name, email, username, displayUsername, first_name, last_name) VALUES ('u-owner', 'Camille Laurent', 'owner@exemple.fr', 'studio-demo', 'Studio-Demo', 'Camille', 'Laurent')"
+			)
+			.run();
+		const members = await listSiteMembers({ content: db, auth: db }, SITE);
+		expect(members[0]).toMatchObject({
+			userId: 'u-owner',
+			name: 'Camille Laurent',
+			username: 'Studio-Demo'
+		});
+	});
+
+	it('la migration 0063 marque les comptes existants comme vérifiés', () => {
+		const db = memoryD1(['0000_auth.sql']);
+		db.raw.prepare("INSERT INTO user (id, name, email, emailVerified) VALUES ('u1', 'Ancien', 'ancien@exemple.fr', 0)").run();
+		db.raw.prepare("INSERT INTO user (id, name, email, emailVerified) VALUES ('u2', 'Déjà', 'deja@exemple.fr', 1)").run();
+		const sql = readFileSync(join(process.cwd(), 'migrations', '0063_existing_users_email_verified.sql'), 'utf8');
+		db.raw.exec(sql);
+		const rows = db.raw.prepare('SELECT id, emailVerified FROM user ORDER BY id').all() as Array<{ id: string; emailVerified: number }>;
+		expect(rows).toEqual([
+			{ id: 'u1', emailVerified: 1 },
+			{ id: 'u2', emailVerified: 1 }
+		]);
+	});
+
 	it('date le propriétaire du dernier transfert de propriété abouti', async () => {
 		const { db, dbs } = seed();
 		const transfer = db.raw.prepare(
@@ -103,18 +144,22 @@ describe('membres du site', () => {
 		await expect(changeMemberRole(db, SITE, ADMIN, 'u-owner', 'author')).rejects.toThrow('Votre rôle');
 		await expect(removeMember(db, SITE, OWNER, 'u-owner')).rejects.toThrow('propre accès');
 		await expect(removeMember(db, SITE, ADMIN, 'u-admin')).rejects.toThrow('propre accès');
-		await expect(changeMemberRole(db, SITE, ADMIN, 'u-author', 'admin')).rejects.toThrow('Rôle non autorisé');
+		await expect(changeMemberRole(db, SITE, ADMIN, 'u-author', 'owner')).rejects.toThrow('Rôle non autorisé');
 		await expect(changeMemberRole(db, SITE, ADMIN, 'u-outside', 'editor')).rejects.toThrow('pas membre');
 		const otherAdmin = { userId: 'u-other', role: 'admin' as const };
+		await expect(changeMemberRole(db, SITE, otherAdmin, 'u-admin', 'editor')).rejects.toThrow('Votre rôle');
 		await expect(removeMember(db, SITE, otherAdmin, 'u-admin')).rejects.toThrow('Votre rôle');
 	});
 
-	it('change le rôle et retire un membre de rang inférieur', async () => {
+	it('change le rôle, promeut en admin et retire un membre de rang inférieur', async () => {
 		const { db } = seed();
 		await changeMemberRole(db, SITE, ADMIN, 'u-author', 'editor');
 		expect(roleOf(db, 'u-author')).toBe('editor');
-		await changeMemberRole(db, SITE, OWNER, 'u-author', 'admin');
+		await changeMemberRole(db, SITE, ADMIN, 'u-author', 'admin');
 		expect(roleOf(db, 'u-author')).toBe('admin');
+		// Une fois promu admin, seul le propriétaire peut le rétrograder ou le retirer.
+		await expect(changeMemberRole(db, SITE, ADMIN, 'u-author', 'editor')).rejects.toThrow('Votre rôle');
+		await expect(removeMember(db, SITE, ADMIN, 'u-author')).rejects.toThrow('Votre rôle');
 		await removeMember(db, SITE, OWNER, 'u-author');
 		expect(roleOf(db, 'u-author')).toBeUndefined();
 	});
@@ -138,11 +183,17 @@ describe('invitations', () => {
 		await expect(inviteMember(dbs, SITE, ADMIN, 'author@exemple.fr', 'author')).rejects.toThrow('déjà membre');
 	});
 
-	it('refuse une adresse ou un rôle invalide', async () => {
-		const { dbs } = seed();
+	it('refuse une adresse ou un rôle invalide et permet à un admin d’inviter en admin', async () => {
+		const { db, dbs } = seed();
 		await expect(inviteMember(dbs, SITE, ADMIN, 'pas-une-adresse', 'author')).rejects.toThrow('Adresse');
-		await expect(inviteMember(dbs, SITE, ADMIN, 'new@exemple.fr', 'admin')).rejects.toThrow('Rôle');
 		await expect(inviteMember(dbs, SITE, ADMIN, 'new@exemple.fr', 'owner')).rejects.toThrow('Rôle');
+		const adminInvite = await inviteMember(dbs, SITE, ADMIN, 'co-admin@exemple.fr', 'admin');
+		if (adminInvite.kind !== 'invited') throw new Error('invitation attendue');
+		expect(await findInvitation(db, adminInvite.token)).toMatchObject({
+			siteId: 's1',
+			email: 'co-admin@exemple.fr',
+			role: 'admin'
+		});
 	});
 
 	it('crée un lien à usage unique, remplacé par une nouvelle invitation', async () => {

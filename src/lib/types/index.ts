@@ -11,6 +11,9 @@ export type {
   PropSchema,
   WidgetDefinition,
   BlockBinding,
+  BlockVisibility,
+  BlockAnimationType,
+  BlockAnimation,
   Block,
   EditableBlock
 } from './widget';
@@ -29,6 +32,7 @@ export type {
   PageContent,
   PageSEO,
   Page,
+  PageSummary,
   CreatePagePayload,
   UpdatePagePayload
 } from './page';
@@ -41,9 +45,13 @@ export type {
   SEODefaults,
   Site,
   SiteSettings,
+  TemplatePartArea,
+  TemplatePart,
+  SiteTemplateParts,
   CreateSitePayload,
   UpdateSitePayload
 } from './site';
+export { TEMPLATE_PART_AREAS, isTemplatePartArea } from './site';
 
 // User types
 export type {

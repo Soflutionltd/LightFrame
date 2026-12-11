@@ -23,6 +23,23 @@ import PressWall from '#lib/components/widgets/PressWall.svelte';
 import Figures from '#lib/components/widgets/Figures.svelte';
 import SplitFeature from '#lib/components/widgets/SplitFeature.svelte';
 import SiteSearch from '#lib/components/widgets/SiteSearch.svelte';
+import SiteLogo from '#lib/components/widgets/SiteLogo.svelte';
+import NavMenu from '#lib/components/widgets/NavMenu.svelte';
+import LanguageSwitcher from '#lib/components/widgets/LanguageSwitcher.svelte';
+import SideRail from '#lib/components/widgets/SideRail.svelte';
+import FadeSlider from '#lib/components/widgets/FadeSlider.svelte';
+import Video from '#lib/components/widgets/Video.svelte';
+import Accordion from '#lib/components/widgets/Accordion.svelte';
+import Tabs from '#lib/components/widgets/Tabs.svelte';
+import IconCards from '#lib/components/widgets/IconCards.svelte';
+import Testimonials from '#lib/components/widgets/Testimonials.svelte';
+import PricingTable from '#lib/components/widgets/PricingTable.svelte';
+import AnnouncementBar from '#lib/components/widgets/AnnouncementBar.svelte';
+import SocialLinks from '#lib/components/widgets/SocialLinks.svelte';
+import Embed from '#lib/components/widgets/Embed.svelte';
+import CustomForm from '#lib/components/widgets/CustomForm.svelte';
+import CollectionLoop from '#lib/components/widgets/CollectionLoop.svelte';
+import SyncedPart from '#lib/components/widgets/SyncedPart.svelte';
 
 export type CoreComponentName =
 	| 'Hero'
@@ -45,7 +62,24 @@ export type CoreComponentName =
 	| 'PressWall'
 	| 'Figures'
 	| 'SplitFeature'
-	| 'SiteSearch';
+	| 'SiteSearch'
+	| 'SiteLogo'
+	| 'NavMenu'
+	| 'LanguageSwitcher'
+	| 'SideRail'
+	| 'FadeSlider'
+	| 'Video'
+	| 'Accordion'
+	| 'Tabs'
+	| 'IconCards'
+	| 'Testimonials'
+	| 'PricingTable'
+	| 'AnnouncementBar'
+	| 'SocialLinks'
+	| 'Embed'
+	| 'CustomForm'
+	| 'CollectionLoop'
+	| 'SyncedPart';
 
 export const coreComponents: Record<CoreComponentName, Component<Record<string, unknown>>> = {
 	Hero,
@@ -68,5 +102,22 @@ export const coreComponents: Record<CoreComponentName, Component<Record<string, 
 	PressWall,
 	Figures,
 	SplitFeature,
-	SiteSearch
+	SiteSearch,
+	SiteLogo,
+	NavMenu,
+	LanguageSwitcher,
+	SideRail,
+	FadeSlider,
+	Video,
+	Accordion,
+	Tabs,
+	IconCards,
+	Testimonials,
+	PricingTable,
+	AnnouncementBar,
+	SocialLinks,
+	Embed,
+	CustomForm,
+	CollectionLoop,
+	SyncedPart
 };

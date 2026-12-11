@@ -13,11 +13,10 @@ export const load: PageServerLoad = async ({ params }) => {
   const db = getServerDb();
 
   let site = null;
-  let pages: Awaited<ReturnType<typeof db.getPages>> = [];
+  let pages: Awaited<ReturnType<typeof db.getPageSummaries>> = [];
 
   try {
-    site = await db.getSite(siteId);
-    pages = await db.getPages(siteId);
+    [site, pages] = await Promise.all([db.getSite(siteId), db.getPageSummaries(siteId)]);
   } catch {
     // Lecture en échec → liste vide
   }

@@ -101,13 +101,14 @@ export async function fetchSatelliteAiTools(
 	origin: string,
 	endpoint: string,
 	cookieHeader: string | null,
-	fetcher: typeof fetch = fetch
+	fetcher: typeof fetch = fetch,
+	extraHeaders?: Record<string, string>
 ): Promise<{ tools: ExtensionAiToolDefinition[]; contextSummary: string }> {
 	if (!isSameHostToolEndpoint(endpoint)) {
 		return { tools: [], contextSummary: '' };
 	}
 	const url = new URL(endpoint, origin).toString();
-	const headers: Record<string, string> = { accept: 'application/json' };
+	const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders };
 	if (cookieHeader) headers.cookie = cookieHeader;
 
 	try {
@@ -122,6 +123,125 @@ export async function fetchSatelliteAiTools(
 	}
 }
 
+function sanitizePublicRoutes(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const out: string[] = [];
+	const seen = new Set<string>();
+	for (const item of raw.slice(0, 16)) {
+		if (typeof item !== 'string') continue;
+		const trimmed = item.trim();
+		if (trimmed && isSameHostToolEndpoint(trimmed) && !seen.has(trimmed)) {
+			seen.add(trimmed);
+			out.push(trimmed);
+		}
+	}
+	return out;
+}
+
+/**
+ * Resolves and fetches satellite AI tools automatically even when `configuredEndpoint`
+ * was not explicitly saved in `sites.linked_screens`:
+ * 1. Explicit `configuredEndpoint` (if provided)
+ * 2. `<basePath>/.well-known/lightframe-extension.json` (`screens[].aiToolsEndpoint`, `publicRoutes`, `description`)
+ * 3. Conventional `<basePath>/api/ai-tools`
+ */
+export async function discoverSatelliteAiTools(
+	origin: string,
+	screenPath: string,
+	configuredEndpoint: string | undefined,
+	cookieHeader: string | null,
+	fetcher: typeof fetch = fetch,
+	extraHeaders?: Record<string, string>
+): Promise<{
+	endpoint: string | null;
+	tools: ExtensionAiToolDefinition[];
+	contextSummary: string;
+	publicRoutes: string[];
+	publicPreviewPath: string | null;
+	description: string | null;
+}> {
+	const candidates: string[] = [];
+	const pushCandidate = (candidate: string | undefined) => {
+		if (candidate && isSameHostToolEndpoint(candidate) && !candidates.includes(candidate)) {
+			candidates.push(candidate);
+		}
+	};
+
+	pushCandidate(configuredEndpoint);
+
+	let publicRoutes: string[] = [];
+	let publicPreviewPath: string | null = null;
+	let description: string | null = null;
+
+	const cleanPath = screenPath.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') || '';
+	if (cleanPath && isSameHostToolEndpoint(cleanPath)) {
+		// Always try manifest discovery so publicRoutes, description and non-default endpoints stay fresh.
+		const manifestPath = `${cleanPath}/.well-known/lightframe-extension.json`;
+		if (isSameHostToolEndpoint(manifestPath)) {
+			try {
+				const res = await fetcher(new URL(manifestPath, origin).toString(), {
+					method: 'GET',
+					headers: { accept: 'application/json' }
+				});
+				if (res.ok) {
+					const manifest = (await res.json().catch(() => null)) as {
+						aiToolsEndpoint?: unknown;
+						publicPreviewPath?: unknown;
+						publicRoutes?: unknown;
+						description?: unknown;
+						screens?: unknown;
+					} | null;
+					if (typeof manifest?.description === 'string' && manifest.description.trim()) {
+						description = manifest.description.trim().slice(0, 280);
+					}
+					if (typeof manifest?.publicPreviewPath === 'string' && isSameHostToolEndpoint(manifest.publicPreviewPath)) {
+						publicPreviewPath = manifest.publicPreviewPath;
+					}
+					const manifestRoutes = sanitizePublicRoutes(manifest?.publicRoutes);
+					if (manifestRoutes.length > 0) publicRoutes = manifestRoutes;
+
+					if (Array.isArray(manifest?.screens)) {
+						for (const item of manifest.screens) {
+							if (!item || typeof item !== 'object') continue;
+							const s = item as {
+								path?: unknown;
+								aiToolsEndpoint?: unknown;
+								publicPreviewPath?: unknown;
+								publicRoutes?: unknown;
+							};
+							if (s.path === screenPath) {
+								if (typeof s.aiToolsEndpoint === 'string') pushCandidate(s.aiToolsEndpoint);
+								if (typeof s.publicPreviewPath === 'string' && isSameHostToolEndpoint(s.publicPreviewPath)) {
+									publicPreviewPath = s.publicPreviewPath;
+								}
+								const screenRoutes = sanitizePublicRoutes(s.publicRoutes);
+								if (screenRoutes.length > 0) publicRoutes = screenRoutes;
+							}
+						}
+					}
+					if (typeof manifest?.aiToolsEndpoint === 'string') {
+						pushCandidate(manifest.aiToolsEndpoint);
+					}
+				}
+			} catch {
+				// Best-effort auto-discovery; fall through to conventional endpoint.
+			}
+		}
+		if (!configuredEndpoint) {
+			pushCandidate(`${cleanPath}/api/ai-tools`);
+		}
+	}
+
+	for (const candidate of candidates) {
+		const discovered = await fetchSatelliteAiTools(origin, candidate, cookieHeader, fetcher, extraHeaders);
+		if (discovered.tools.length > 0 || discovered.contextSummary) {
+			return { endpoint: candidate, ...discovered, publicRoutes, publicPreviewPath, description };
+		}
+	}
+
+	return { endpoint: configuredEndpoint ?? null, tools: [], contextSummary: '', publicRoutes, publicPreviewPath, description };
+}
+
 /**
  * Executes a single tool call on a same-origin satellite Worker.
  */
@@ -131,7 +251,8 @@ export async function callSatelliteAiTool(
 	tool: string,
 	args: Record<string, unknown>,
 	cookieHeader: string | null,
-	fetcher: typeof fetch = fetch
+	fetcher: typeof fetch = fetch,
+	extraHeaders?: Record<string, string>
 ): Promise<ExtensionAiToolCallResult> {
 	if (!isSameHostToolEndpoint(endpoint) || !TOOL_NAME_RE.test(tool)) {
 		return { ok: false, error: 'Invalid satellite tool endpoint or tool name.' };
@@ -139,7 +260,8 @@ export async function callSatelliteAiTool(
 	const url = new URL(endpoint, origin).toString();
 	const headers: Record<string, string> = {
 		'content-type': 'application/json',
-		accept: 'application/json'
+		accept: 'application/json',
+		...extraHeaders
 	};
 	if (cookieHeader) headers.cookie = cookieHeader;
 

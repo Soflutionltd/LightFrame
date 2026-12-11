@@ -47,6 +47,7 @@
 	let fontBody = $state(gs.fonts?.body ?? DEFAULTS.fontBody);
 	let radius = $state(gs.borderRadius ?? DEFAULTS.borderRadius);
 	let motion = $state(gs.motion === 'reveal');
+	let customCss = $state(gs.customCss ?? '');
 	let installedFonts = $state<InstalledFont[]>(gs.installedFonts ?? []);
 	let options = $derived(fontOptions(installedFonts));
 	let fontCss = $derived(siteFontFaces({ heading: fontHeading, body: fontBody }, installedFonts).css);
@@ -182,7 +183,8 @@
 			fonts: { heading: fontHeading, body: fontBody },
 			installedFonts,
 			borderRadius: radius,
-			motion: motion ? 'reveal' : 'none'
+			motion: motion ? 'reveal' : 'none',
+			customCss: customCss.trim() || undefined
 		};
 	}
 
@@ -350,6 +352,21 @@
 					<small>{m.styles_reveal_help()}</small>
 				</span>
 			</label>
+		</section>
+
+		<section class="block">
+			<h2>{m.styles_custom_css()}</h2>
+			<div class="field">
+				<textarea
+					id="custom-css"
+					class="css-input"
+					rows="6"
+					spellcheck="false"
+					bind:value={customCss}
+					placeholder=".lf-custom-header &#123; border-bottom: 1px solid var(--site-border); &#125;"
+				></textarea>
+				<small class="help-text">{m.styles_custom_css_help()}</small>
+			</div>
 		</section>
 
 		<div class="actions">
@@ -523,6 +540,26 @@
 	.toggle small {
 		display: block;
 		margin-top: 4px;
+		font-size: 12px;
+		color: var(--color-text-muted);
+	}
+
+	.css-input {
+		width: 100%;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 12.5px;
+		line-height: 1.5;
+		padding: 10px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-secondary);
+		color: var(--color-text-primary);
+		resize: vertical;
+	}
+
+	.help-text {
+		display: block;
+		margin-top: 6px;
 		font-size: 12px;
 		color: var(--color-text-muted);
 	}

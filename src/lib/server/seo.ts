@@ -66,7 +66,7 @@ export function publicPagePath(page: Pick<Page, 'slug' | 'is_homepage' | 'status
 }
 
 export function siteSitemapEntries(
-	pages: Page[],
+	pages: Array<Pick<Page, 'slug' | 'is_homepage' | 'status' | 'seo' | 'updated_at'>>,
 	extensionEntries: SitemapEntry[],
 	posts: Array<{ slug: string; updated_at: string }> = []
 ): SitemapEntry[] {

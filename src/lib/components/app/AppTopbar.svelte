@@ -16,10 +16,15 @@
     Sparkles,
     Moon,
     Sun,
+    Download,
+    Loader2,
   } from '#lib/components/icons.js';
+  import { getContext } from 'svelte';
   import { page, updated } from '$app/state';
   import { ui } from '#lib/stores/ui.svelte.js';
   import { m } from '#lib/paraglide/messages.js';
+  import { hasAvailableAdminUpdate, needsManualUpdateAttention } from '#lib/utils/manual-update.js';
+  import { EXTENSION_SHELL_CONTEXT } from './extension-shell.js';
 
   let {
     title = '',
@@ -65,8 +70,20 @@
     document.addEventListener('click', onDocClick);
     return () => document.removeEventListener('click', onDocClick);
   });
+  const isInExtensionShell = getContext<(() => boolean) | undefined>(EXTENSION_SHELL_CONTEXT);
+  let hideForExtensionShell = $derived(isInExtensionShell?.() === true);
+  let updateSummary = $derived(ui.adminUpdateSummary);
+  let showManualUpdate = $derived(showSiteActions && hasAvailableAdminUpdate(updateSummary));
+  let manualAttention = $derived(needsManualUpdateAttention(updateSummary));
+  let updateRunning = $derived(Boolean(updateSummary?.activeRun));
+  let updateAriaLabel = $derived(
+    updateRunning
+      ? m.top_manual_update_running()
+      : m.top_manual_update_available({ version: updateSummary?.latest?.version ?? '' })
+  );
 </script>
 
+{#if !hideForExtensionShell}
 <header class="topbar">
   <div class="topbar-left">
     <div class="topbar-info">
@@ -178,6 +195,28 @@
       {/if}
     </button>
 
+    {#if showManualUpdate && updateSummary}
+      <button
+        type="button"
+        class="topbar-update-btn"
+        class:is-attention={manualAttention && !updateRunning}
+        title={updateAriaLabel}
+        aria-label={updateAriaLabel}
+        aria-haspopup="dialog"
+        onclick={() => ui.openManualUpdate()}
+      >
+        {#if updateRunning}
+          <Loader2 size={16} class="spin" />
+        {:else}
+          <Download size={16} weight="duotone" />
+        {/if}
+        {#if updateSummary.latest?.version}
+          <span class="topbar-update-version">v{updateSummary.latest.version}</span>
+        {/if}
+        <span class="topbar-update-dot" aria-hidden="true"></span>
+      </button>
+    {/if}
+
     {#if showSiteActions}
       <button
         type="button"
@@ -217,6 +256,7 @@
     </button>
   </div>
 </header>
+{/if}
 
 <style>
   .topbar {
@@ -335,14 +375,10 @@
     left: 0;
     min-width: 230px;
     padding: 6px;
-    background: var(--glass-bg-active);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: 20px;
-    box-shadow:
-      var(--shadow-lg),
-      inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-lg);
     transform-origin: top left;
     animation: scaleIn 180ms var(--ease-out);
     z-index: 50;
@@ -484,6 +520,68 @@
     box-shadow: 0 0 0 2px var(--color-bg-primary);
   }
 
+  .topbar-update-btn {
+    position: relative;
+    height: 40px;
+    padding: 0 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--glass-bg-active);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-full);
+    box-shadow:
+      var(--shadow-xs),
+      inset 0 1px 0 var(--glass-highlight);
+    color: var(--color-text-primary);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--transition-normal),
+      border-color var(--transition-normal),
+      transform var(--transition-normal);
+  }
+
+  .topbar-update-btn:hover {
+    background: var(--color-bg-elevated);
+  }
+
+  .topbar-update-btn:active {
+    transform: scale(0.96);
+  }
+
+  .topbar-update-btn.is-attention {
+    border-color: color-mix(in srgb, var(--color-warning, #f59e0b) 45%, var(--glass-border));
+    background: color-mix(in srgb, var(--color-warning, #f59e0b) 12%, var(--glass-bg-active));
+  }
+
+  .topbar-update-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    flex-shrink: 0;
+  }
+
+  .topbar-update-btn.is-attention .topbar-update-dot {
+    background: var(--color-warning, #f59e0b);
+  }
+
+  .topbar-update-btn :global(.spin) {
+    animation: topbarSpin 0.9s linear infinite;
+  }
+
+  @keyframes topbarSpin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   .topbar-btn:hover {
     background: var(--color-bg-elevated);
   }
@@ -560,8 +658,21 @@
 
     .search-launcher-text,
     .search-kbd,
-    .view-site-btn span {
+    .view-site-btn span,
+    .topbar-update-version {
       display: none;
+    }
+
+    .topbar-update-btn {
+      width: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .topbar-update-dot {
+      position: absolute;
+      top: 8px;
+      right: 8px;
     }
 
     .view-site-btn {

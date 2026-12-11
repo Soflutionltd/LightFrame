@@ -56,13 +56,27 @@ export const load: PageServerLoad = async (event) => {
 	if (hasD1()) {
 		const db = getServerDb();
 		const d1 = getServerD1();
-		const [pages, posts, newInquiries, inquiries, artworks] = await Promise.all([
-			db.getPages(params.siteId),
+		const role = parentData.siteRole;
+		const now = new Date();
+		const canRunSiteChecks = Boolean(d1 && role);
+		const owner = role ? roleAtLeast(role, 'owner') : false;
+		// Lu une seule fois : le contrôle de santé et l'étape « relier un domaine » partagent la réponse.
+		const domainRead = canRunSiteChecks && d1 && owner ? getSiteDomain(d1, params.siteId) : Promise.resolve(null);
+
+		const [pages, posts, newInquiries, inquiries, artworks, overview, comments, domain, backups, access] = await Promise.all([
+			db.getPageSummaries(params.siteId),
 			db.getPosts(params.siteId),
 			countNewInquiries(params.siteId),
 			listInquiries(params.siteId, 5),
-			extensionDashboardArtworks(db, params.siteId, parentData.extensions)
+			extensionDashboardArtworks(db, params.siteId, parentData.extensions),
+			canRunSiteChecks && d1 ? visitsOverview(d1, params.siteId, now) : Promise.resolve(null),
+			// La modération est réservée aux éditeurs : un auteur ne voit ni le décompte ni le lien.
+			canRunSiteChecks && d1 && role && roleAtLeast(role, 'editor') ? countByStatus(d1, params.siteId) : Promise.resolve(null),
+			domainRead,
+			canRunSiteChecks && d1 && owner ? getBackupSettings(d1, params.siteId) : Promise.resolve(null),
+			canRunSiteChecks ? requireSiteAccess(event, params.siteId, 'author') : Promise.resolve(null)
 		]);
+
 		const visiblePages = pages.filter((page) => !page.slug.startsWith('_'));
 		counts = {
 			pagesLive: visiblePages.filter((page) => page.status === 'published').length,
@@ -79,31 +93,18 @@ export const load: PageServerLoad = async (event) => {
 			todos.push({ id: 'inquiries', label: m.nav_inquiries(), detail: m.dash_todo_inquiries({ count: newInquiries }), path: '/inquiries' });
 		}
 
-		if (d1 && parentData.siteRole) {
-			const role = parentData.siteRole;
-			const now = new Date();
-			const owner = roleAtLeast(role, 'owner');
-			// Lu une seule fois : le contrôle de santé et l'étape « relier un domaine » partagent la réponse.
-			const domainRead = owner ? getSiteDomain(d1, params.siteId) : Promise.resolve(null);
-			const [overview, health, comments, domain, backups, { site }] = await Promise.all([
-				visitsOverview(d1, params.siteId, now),
-				siteHealth({
-					content: d1,
-					security: securityDb(),
-					siteId: params.siteId,
-					role,
-					pages,
-					artworks,
-					now,
-					readDomain: () => domainRead,
-					readRelease
-				}),
-				// La modération est réservée aux éditeurs : un auteur ne voit ni le décompte ni le lien.
-				roleAtLeast(role, 'editor') ? countByStatus(d1, params.siteId) : null,
-				domainRead,
-				owner ? getBackupSettings(d1, params.siteId) : null,
-				requireSiteAccess(event, params.siteId, 'author')
-			]);
+		if (d1 && role && access) {
+			const health = await siteHealth({
+				content: d1,
+				security: securityDb(),
+				siteId: params.siteId,
+				role,
+				pages,
+				artworks,
+				now,
+				readDomain: () => domainRead,
+				readRelease
+			});
 			visits = overview;
 			if (comments && comments.pending > 0) {
 				todos.push({ id: 'comments', label: m.nav_comments(), detail: m.dash_todo_comments({ count: comments.pending }), path: '/comments' });
@@ -116,7 +117,7 @@ export const load: PageServerLoad = async (event) => {
 			}
 			if (owner && !domain) steps.push('domain');
 			if (owner && backups && backups.frequency === 'off' && backups.fullFrequency === 'off') steps.push('backups');
-			if (roleAtLeast(role, 'admin') && (site.settings?.languages ?? []).length === 0) steps.push('languages');
+			if (roleAtLeast(role, 'admin') && (access.site.settings?.languages ?? []).length === 0) steps.push('languages');
 		}
 	}
 

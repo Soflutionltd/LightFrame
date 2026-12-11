@@ -16,6 +16,8 @@ declare global {
 		interface Locals {
 			session?: unknown;
 			user?: unknown;
+			/** Identifiant de l'appareil mobile authentifié par jeton Bearer `lfm_...`. */
+			mobileDeviceId?: string;
 			/** Page servie en aperçu (brouillons) : autorisée dans le cadre de l'éditeur. */
 			lfPreview?: boolean;
 			/** Aperçu ouvert via un jeton signé (hors session admin) : autorisé dans un cadre MCP App. */

@@ -40,11 +40,18 @@ export const SITE_ROLE_DESCRIPTIONS: Record<SiteRole, string> = {
 	}
 };
 
-/** Un membre ne gère que les rôles strictement inférieurs au sien ; le propriétaire ne se donne pas. */
+/** Un membre ne gère (modifier/retirer) que les rôles strictement inférieurs au sien ; le propriétaire ne se donne pas. */
 export function canManageRole(actor: SiteRole, target: SiteRole): boolean {
 	return target !== 'owner' && ROLE_LEVEL[target] < ROLE_LEVEL[actor];
 }
 
+/** Un administrateur peut aussi attribuer le rôle administrateur (invitation ou promotion), jamais propriétaire. */
+export function canAssignRole(actor: SiteRole, target: SiteRole): boolean {
+	if (target === 'owner') return false;
+	if (actor === 'admin' && target === 'admin') return true;
+	return canManageRole(actor, target);
+}
+
 export function assignableRoles(actor: SiteRole): SiteRole[] {
-	return SITE_ROLES.filter((role) => canManageRole(actor, role)).reverse();
+	return SITE_ROLES.filter((role) => canAssignRole(actor, role)).reverse();
 }

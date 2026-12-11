@@ -7,13 +7,33 @@ import { m } from '#lib/paraglide/messages.js';
 import type { SiteSettings } from '#lib/types/index.js';
 
 export const SITE_LANGUAGES = [
-	{ id: 'fr', locale: 'fr_FR' },
-	{ id: 'en', locale: 'en_GB' },
-	{ id: 'es', locale: 'es_ES' },
-	{ id: 'it', locale: 'it_IT' },
-	{ id: 'de', locale: 'de_DE' },
-	{ id: 'pt', locale: 'pt_PT' },
-	{ id: 'nl', locale: 'nl_NL' }
+	{ id: 'fr', locale: 'fr_FR', popular: true },
+	{ id: 'en', locale: 'en_GB', popular: true },
+	{ id: 'es', locale: 'es_ES', popular: true },
+	{ id: 'it', locale: 'it_IT', popular: true },
+	{ id: 'de', locale: 'de_DE', popular: true },
+	{ id: 'pt', locale: 'pt_PT', popular: true },
+	{ id: 'nl', locale: 'nl_NL', popular: true },
+	{ id: 'pl', locale: 'pl_PL', popular: false },
+	{ id: 'sv', locale: 'sv_SE', popular: false },
+	{ id: 'da', locale: 'da_DK', popular: false },
+	{ id: 'nb', locale: 'nb_NO', popular: false },
+	{ id: 'fi', locale: 'fi_FI', popular: false },
+	{ id: 'cs', locale: 'cs_CZ', popular: false },
+	{ id: 'el', locale: 'el_GR', popular: false },
+	{ id: 'tr', locale: 'tr_TR', popular: false },
+	{ id: 'ro', locale: 'ro_RO', popular: false },
+	{ id: 'hu', locale: 'hu_HU', popular: false },
+	{ id: 'bg', locale: 'bg_BG', popular: false },
+	{ id: 'hr', locale: 'hr_HR', popular: false },
+	{ id: 'sk', locale: 'sk_SK', popular: false },
+	{ id: 'sl', locale: 'sl_SI', popular: false },
+	{ id: 'uk', locale: 'uk_UA', popular: false },
+	{ id: 'ru', locale: 'ru_RU', popular: false },
+	{ id: 'ar', locale: 'ar_SA', popular: false },
+	{ id: 'ja', locale: 'ja_JP', popular: false },
+	{ id: 'ko', locale: 'ko_KR', popular: false },
+	{ id: 'vi', locale: 'vi_VN', popular: false }
 ] as const;
 
 export type SiteLanguage = (typeof SITE_LANGUAGES)[number]['id'];
@@ -28,8 +48,12 @@ export interface ResolvedSiteSettings {
 	tagline: string;
 	/** Langue principale : celle du contenu saisi, servie sans préfixe d'adresse. */
 	language: SiteLanguage;
+	/** Traduction du site activée (Oui / Non). */
+	translationEnabled: boolean;
 	/** Langues secondaires, servies sous `/<langue>/` avec les textes traduits. */
 	languages: SiteLanguage[];
+	/** Redirection automatique du visiteur vers `/<lang>/` selon son navigateur (`Accept-Language`). */
+	autoDetectLanguage: boolean;
 	timezone: string;
 	dateStyle: DateStyle;
 	postsPerPage: number;
@@ -41,7 +65,9 @@ export interface ResolvedSiteSettings {
 export const DEFAULT_SITE_SETTINGS: ResolvedSiteSettings = {
 	tagline: '',
 	language: 'fr',
+	translationEnabled: false,
 	languages: [],
+	autoDetectLanguage: false,
 	timezone: 'Europe/Paris',
 	dateStyle: 'long',
 	postsPerPage: 10,
@@ -53,7 +79,11 @@ export function resolveSiteSettings(settings: SiteSettings | undefined): Resolve
 	const resolved = { ...DEFAULT_SITE_SETTINGS, ...settings };
 	// La langue principale n'est jamais aussi une langue secondaire, et une langue inconnue est écartée.
 	const known = new Set<string>(SITE_LANGUAGES.map((entry) => entry.id));
-	resolved.languages = [...new Set(resolved.languages ?? [])].filter((lang) => known.has(lang) && lang !== resolved.language);
+	const cleanLanguages = [...new Set(resolved.languages ?? [])].filter((lang) => known.has(lang) && lang !== resolved.language);
+	const enabled = settings?.translationEnabled !== undefined ? settings.translationEnabled === true : cleanLanguages.length > 0;
+	resolved.translationEnabled = enabled && cleanLanguages.length > 0;
+	resolved.languages = resolved.translationEnabled ? cleanLanguages : [];
+	resolved.autoDetectLanguage = resolved.translationEnabled && resolved.autoDetectLanguage === true;
 	return resolved;
 }
 
@@ -92,8 +122,18 @@ export function parseSiteSettings(form: FormData): ResolvedSiteSettings {
 	const language = text('language');
 	if (!SITE_LANGUAGES.some((entry) => entry.id === language)) throw new Error(m.set_err_language());
 
-	const languages = form.getAll('languages').map(String);
-	if (!languages.every(isSiteLanguage)) throw new Error(m.set_err_language());
+	const rawLanguages = form.getAll('languages').map(String);
+	if (!rawLanguages.every(isSiteLanguage)) throw new Error(m.set_err_language());
+	const cleanLanguages = [...new Set(rawLanguages)].filter((lang) => lang !== language) as SiteLanguage[];
+
+	const toggleField = form.get('translationEnabled');
+	const explicitToggle = toggleField !== null;
+	const translationEnabled = explicitToggle ? toggleField === 'on' || toggleField === 'true' : cleanLanguages.length > 0;
+	if (translationEnabled && cleanLanguages.length === 0) {
+		throw new Error(m.set_err_translation_min_lang());
+	}
+	const languages = translationEnabled ? cleanLanguages : [];
+	const autoDetectLanguage = translationEnabled && (form.get('autoDetectLanguage') === 'on' || form.get('autoDetectLanguage') === 'true');
 
 	const timezone = text('timezone');
 	if (!isTimeZone(timezone)) throw new Error(m.set_err_timezone());
@@ -112,7 +152,9 @@ export function parseSiteSettings(form: FormData): ResolvedSiteSettings {
 	return {
 		tagline,
 		language: language as SiteLanguage,
-		languages: [...new Set(languages)].filter((lang) => lang !== language) as SiteLanguage[],
+		translationEnabled,
+		languages,
+		autoDetectLanguage,
 		timezone,
 		dateStyle: dateStyle as DateStyle,
 		postsPerPage,

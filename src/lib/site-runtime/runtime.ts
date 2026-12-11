@@ -422,6 +422,67 @@ function initTimeline(root: Root, cleanups: Cleanup[]): void {
 	}
 }
 
+/** Diaporamas en fondu enchaîné (widget FadeSlider, zéro hydratation). */
+function initFadeSliders(root: Root, cleanups: Cleanup[], reduced: boolean): void {
+	if (reduced) return;
+	for (const slider of root.querySelectorAll<HTMLElement>('[data-lf-fade-slider]')) {
+		const slides = Array.from(slider.querySelectorAll<HTMLElement>('.lf-fade-slide'));
+		if (slides.length < 2) continue;
+		const interval = Math.max(1500, Math.min(30000, Number(slider.dataset.lfInterval) || 4500));
+		let index = slides.findIndex((slide) => slide.classList.contains('is-active'));
+		if (index < 0) index = 0;
+		const timer = setInterval(() => {
+			slides[index]?.classList.remove('is-active');
+			index = (index + 1) % slides.length;
+			slides[index]?.classList.add('is-active');
+		}, interval);
+		cleanups.push(() => clearInterval(timer));
+	}
+}
+
+/** Façade vidéo légère : l'iframe YouTube/Vimeo n'est chargée qu'au clic. */
+function initVideos(root: Root, cleanups: Cleanup[]): void {
+	for (const button of root.querySelectorAll<HTMLButtonElement>('[data-lf-video-play]')) {
+		const src = button.dataset.lfVideoSrc;
+		if (!src || !/^https:\/\/(?:www\.youtube-nocookie\.com|player\.vimeo\.com)\//.test(src)) continue;
+		listen(cleanups, button, 'click', () => {
+			const iframe = document.createElement('iframe');
+			iframe.src = src;
+			iframe.title = button.dataset.lfVideoTitle || 'Video';
+			iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+			iframe.allowFullscreen = true;
+			iframe.loading = 'eager';
+			button.replaceWith(iframe);
+		});
+	}
+}
+
+/** Animations d'apparition configurées par bloc (`data-lf-anim`). */
+function initBlockAnimations(root: Root, cleanups: Cleanup[], reduced: boolean): void {
+	const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-lf-anim]'));
+	if (nodes.length === 0) return;
+	if (reduced || typeof IntersectionObserver === 'undefined') {
+		for (const el of nodes) el.classList.add('lf-anim-in');
+		return;
+	}
+	const observer = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				const el = entry.target as HTMLElement;
+				observer.unobserve(el);
+				el.classList.add('lf-anim-in');
+			}
+		},
+		{ rootMargin: '0px 0px -6% 0px' }
+	);
+	for (const el of nodes) observer.observe(el);
+	cleanups.push(() => {
+		observer.disconnect();
+		for (const el of nodes) el.classList.add('lf-anim-in');
+	});
+}
+
 /**
  * Active les comportements du site sous `root`. Renvoie la fonction de nettoyage, à appeler
  * avant de relancer (changement de page sur un rendu hydraté).
@@ -433,7 +494,10 @@ export function initSite(root: Root = document): Cleanup {
 	initHeader(root, cleanups);
 	initFit(root, cleanups);
 	initPrint(root, cleanups);
+	initVideos(root, cleanups);
+	initFadeSliders(root, cleanups, reduced);
 	initReveal(root, cleanups, reduced);
+	initBlockAnimations(root, cleanups, reduced);
 	if (!reduced) {
 		initFigures(root, cleanups);
 		initParallax(root, cleanups);

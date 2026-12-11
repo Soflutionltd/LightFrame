@@ -27,6 +27,7 @@ import {
 } from '#lib/server/security/events.js';
 import { probeSummary } from '#lib/server/security/probes.js';
 import { latestScan, siteMembers, usersById } from '#lib/server/security/scan.js';
+import { listSiteHubLinks } from '#lib/server/hub/links.js';
 import { compareVersions } from '#lib/utils/semver.js';
 import { findingText } from '#lib/security-findings.js';
 import type { FirewallReport, ProtectionCheck } from '#lib/types/security.js';
@@ -83,7 +84,7 @@ async function versionCheck(): Promise<ProtectionCheck> {
 }
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
-	const { site, userId } = await requireSiteAccess({ locals }, params.siteId, 'admin');
+	const { site, userId, role } = await requireSiteAccess({ locals }, params.siteId, 'admin');
 	const content = getServerD1();
 	const auth = securityDb();
 	if (!content || !auth) return { available: false as const };
@@ -98,7 +99,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const users = await usersById(auth, members.map((member) => member.user_id));
 	const scope: SecurityScope = { siteId: site.id, userIds: members.map((member) => member.user_id), includeAnonymous: mono };
 
-	const [events, counts, probes, scan, version, sessions, firewall] = await Promise.all([
+	const [events, counts, probes, scan, version, sessions, firewall, hubLinks] = await Promise.all([
 		listSecurityEvents(auth, scope, { since, limit: 500 }),
 		countSecurityEvents(auth, scope, ['login_failed', 'twofa_failed', 'login_locked', 'rate_limited', 'upload_refused', 'access_denied'], since),
 		mono ? probeSummary(auth, since.slice(0, 10)) : Promise.resolve(null),
@@ -108,7 +109,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			.prepare('SELECT id, createdAt, updatedAt, ipAddress, userAgent FROM session WHERE userId = ? AND expiresAt > ? ORDER BY updatedAt DESC')
 			.bind(userId, now.toISOString())
 			.all<SessionRow>(),
-		firewallReport(days)
+		firewallReport(days),
+		listSiteHubLinks(content, auth, { siteId: site.id, viewerUserId: userId, viewerRole: role })
 	]);
 
 	const withTwoFactor = members.filter((member) => users.get(member.user_id)?.twoFactorEnabled === 1).length;
@@ -220,7 +222,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		sessions: (sessions.results ?? []).map((session) => ({
 			...session,
 			current: session.id === (locals.session as { id?: string } | undefined)?.id
-		}))
+		})),
+		hubLinks
 	};
 };
 

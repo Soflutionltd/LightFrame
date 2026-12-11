@@ -18,7 +18,7 @@ import {
 } from './member-activity.js';
 import { normalizeEmail } from './password-reset';
 import type { MemberActivityKind } from '#lib/utils/member-activity.js';
-import { SITE_ROLES, canManageRole, type SiteRole } from '#lib/utils/site-roles.js';
+import { SITE_ROLES, canAssignRole, canManageRole, type SiteRole } from '#lib/utils/site-roles.js';
 
 export const INVITATION_DAYS = 7;
 
@@ -27,6 +27,7 @@ export class MemberError extends Error {}
 export interface SiteMember {
 	userId: string;
 	name: string;
+	username: string | null;
 	email: string;
 	role: SiteRole;
 	joinedAt: string | null;
@@ -85,26 +86,28 @@ export async function listSiteMembers(dbs: Databases, site: SiteRef): Promise<Si
 	type UserAccountRow = {
 		id: string;
 		name: string | null;
+		username?: string | null;
+		displayUsername?: string | null;
 		email: string;
 		twoFactorEnabled: number | null;
 		last_active_at?: string | null;
 		last_activity_kind?: string | null;
 	};
 	const loadUsers = async (): Promise<UserAccountRow[]> => {
-		try {
-			const res = await dbs.auth
-				.prepare(`SELECT id, name, email, twoFactorEnabled, last_active_at, last_activity_kind FROM user WHERE id IN (${placeholders(ids.length)})`)
-				.bind(...ids)
-				.all<UserAccountRow>();
-			return res.results ?? [];
-		} catch {
-			// Colonnes `last_active_at` / `last_activity_kind` absentes avant migration 0059.
-			const res = await dbs.auth
-				.prepare(`SELECT id, name, email, twoFactorEnabled FROM user WHERE id IN (${placeholders(ids.length)})`)
-				.bind(...ids)
-				.all<UserAccountRow>();
-			return res.results ?? [];
+		const queries = [
+			`SELECT id, name, username, displayUsername, email, twoFactorEnabled, last_active_at, last_activity_kind FROM user WHERE id IN (${placeholders(ids.length)})`,
+			`SELECT id, name, email, twoFactorEnabled, last_active_at, last_activity_kind FROM user WHERE id IN (${placeholders(ids.length)})`,
+			`SELECT id, name, email, twoFactorEnabled FROM user WHERE id IN (${placeholders(ids.length)})`
+		];
+		for (let i = 0; i < queries.length; i += 1) {
+			try {
+				const res = await dbs.auth.prepare(queries[i]).bind(...ids).all<UserAccountRow>();
+				return res.results ?? [];
+			} catch (err) {
+				if (i === queries.length - 1) throw err;
+			}
 		}
+		return [];
 	};
 	const loadSecurityActivity = async (): Promise<Map<string, { createdAt: string; kind: string }>> => {
 		try {
@@ -152,6 +155,7 @@ export async function listSiteMembers(dbs: Databases, site: SiteRef): Promise<Si
 			return {
 				userId: user.id,
 				name: user.name?.trim() || user.email,
+				username: user.displayUsername?.trim() || user.username?.trim() || null,
 				email: user.email,
 				role: membership.role,
 				joinedAt: membership.joinedAt,
@@ -201,7 +205,7 @@ async function requireManageable(db: D1Like, site: SiteRef, actor: { userId: str
 }
 
 function parseRole(actor: SiteRole, raw: unknown): SiteRole {
-	if (!isSiteRole(raw) || !canManageRole(actor, raw)) throw new MemberError(m.member_err_role());
+	if (!isSiteRole(raw) || !canAssignRole(actor, raw)) throw new MemberError(m.member_err_role());
 	return raw;
 }
 

@@ -14,6 +14,10 @@ describe('classifyAuthResponse', () => {
 		expect(auth('/sign-in/email', 429, { code: 'LOGIN_LOCKED' })).toBe('login_locked');
 		expect(auth('/sign-in/email', 429, { message: 'Too many requests.' })).toBe('rate_limited');
 		expect(auth('/sign-in/email', 400)).toBeNull();
+		expect(auth('/sign-in/username', 200, { user: { id: 'u' } })).toBe('login_success');
+		expect(auth('/sign-in/username', 200, { twoFactorRedirect: true })).toBe('login_2fa_pending');
+		expect(auth('/sign-in/username', 401)).toBe('login_failed');
+		expect(auth('/sign-in/username', 429, { code: 'LOGIN_LOCKED' })).toBe('login_locked');
 	});
 
 	it('sépare l’activation de la 2FA d’une connexion par code', () => {

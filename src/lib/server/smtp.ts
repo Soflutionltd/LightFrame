@@ -76,12 +76,45 @@ export async function removeSmtp(db: D1Like): Promise<void> {
 	await db.prepare('DELETE FROM instance_settings WHERE key IN (?1, ?2)').bind(SETTINGS_KEY, PASSWORD_KEY).run();
 }
 
+export interface ReplyToAddress {
+	email: string;
+	name?: string;
+}
+
+export type MailReplyTo = string | ReplyToAddress;
+
 export interface OutgoingMail {
 	to: string;
 	subject: string;
 	html: string;
 	text: string;
-	replyTo?: string;
+	replyTo?: MailReplyTo;
+}
+
+/** Valide et nettoie une adresse Reply-To (anti-injection d'en-têtes CRLF). */
+export function normalizeReplyTo(replyTo?: MailReplyTo): ReplyToAddress | undefined {
+	if (!replyTo) return undefined;
+	const rawEmail = typeof replyTo === 'string' ? replyTo : replyTo.email;
+	const email = rawEmail.trim();
+	if (!email || /[\r\n]/.test(email) || !EMAIL.test(email)) return undefined;
+	if (typeof replyTo === 'string' || !replyTo.name) return { email };
+	const name = replyTo.name
+		.replace(/[\x00-\x1f\x7f"<>\\]/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, 80);
+	if (!name || name.toLowerCase() === email.toLowerCase()) return { email };
+	return { email, name };
+}
+
+/** Formate une adresse Reply-To au format RFC 5322 (`Nom <email>` ou `email`). */
+export function formatReplyToHeader(replyTo?: MailReplyTo): string | undefined {
+	const normalized = normalizeReplyTo(replyTo);
+	if (!normalized) return undefined;
+	if (!normalized.name) return normalized.email;
+	const needsQuotes = /[(),.:;@[\]]/.test(normalized.name);
+	const display = needsQuotes ? `"${normalized.name}"` : normalized.name;
+	return `${display} <${normalized.email}>`;
 }
 
 /** Envoie par le serveur SMTP réglé ; lève une erreur explicite si l'envoi échoue. */
@@ -91,6 +124,7 @@ export async function sendViaSmtp(db: D1Like, instanceSecret: string, mail: Outg
 	const stored = await db.prepare('SELECT value FROM instance_settings WHERE key = ?1').bind(PASSWORD_KEY).first<{ value: string }>();
 	if (!stored) throw new Error('SMTP : mot de passe absent.');
 	const password = await decryptSecret(stored.value, instanceSecret, PURPOSE);
+	const reply = normalizeReplyTo(mail.replyTo);
 	// Chargé à l'envoi : `cloudflare:sockets` n'existe que dans le Worker.
 	const { WorkerMailer } = await import('worker-mailer');
 	await WorkerMailer.send(
@@ -107,7 +141,7 @@ export async function sendViaSmtp(db: D1Like, instanceSecret: string, mail: Outg
 		{
 			from: smtp.fromName ? { name: smtp.fromName, email: smtp.fromEmail } : smtp.fromEmail,
 			to: mail.to,
-			reply: mail.replyTo,
+			...(reply ? { reply } : {}),
 			subject: mail.subject,
 			text: mail.text,
 			html: mail.html

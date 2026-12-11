@@ -20,7 +20,7 @@
  */
 import { decryptSecret, encryptSecret } from '#lib/server/backup/secret.js';
 import type { D1Like } from '#lib/db/d1-adapter.js';
-import type { OutgoingMail } from '#lib/server/smtp.js';
+import { formatReplyToHeader, type OutgoingMail } from '#lib/server/smtp.js';
 import { m } from '#lib/paraglide/messages.js';
 
 const API = 'https://api.resend.com';
@@ -77,6 +77,7 @@ interface Pending {
 	siteId: string;
 	userId: string;
 	origin: string;
+	returnTo?: string;
 	at: number;
 }
 
@@ -153,9 +154,29 @@ async function saveConnection(db: D1Like, connection: ResendConnection): Promise
 	await writeKey(db, STATE_KEY, JSON.stringify(connection));
 }
 
+function safeReturnTo(raw: string | undefined): string | undefined {
+	if (!raw) return undefined;
+	const trimmed = raw.trim();
+	if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return undefined;
+	return trimmed;
+}
+
 /** Prépare l'autorisation et rend l'adresse Resend où envoyer le propriétaire. */
-export async function startConnect(db: D1Like, input: { origin: string; siteId: string; userId: string }, now = Date.now()): Promise<string> {
-	const pending: Pending = { state: randomToken(24), verifier: randomToken(48), ...input, at: now };
+export async function startConnect(
+	db: D1Like,
+	input: { origin: string; siteId: string; userId: string; returnTo?: string },
+	now = Date.now()
+): Promise<string> {
+	const returnTo = safeReturnTo(input.returnTo);
+	const pending: Pending = {
+		state: randomToken(24),
+		verifier: randomToken(48),
+		origin: input.origin,
+		siteId: input.siteId,
+		userId: input.userId,
+		...(returnTo ? { returnTo } : {}),
+		at: now
+	};
 	await writeKey(db, PENDING_KEY, JSON.stringify(pending));
 	const url = new URL(`${API}/oauth/authorize`);
 	url.search = new URLSearchParams({
@@ -194,6 +215,13 @@ function tokensFrom(response: { access_token: string; refresh_token: string; exp
 export async function pendingSite(db: D1Like): Promise<string | null> {
 	const raw = await readKey(db, PENDING_KEY);
 	return raw ? (JSON.parse(raw) as Pending).siteId : null;
+}
+
+/** Chemin de retour demandé lors de `startConnect`, lu sans consommer l'autorisation en cours. */
+export async function pendingReturnTo(db: D1Like): Promise<string | null> {
+	const raw = await readKey(db, PENDING_KEY);
+	if (!raw) return null;
+	return safeReturnTo((JSON.parse(raw) as Pending).returnTo) ?? null;
 }
 
 /**
@@ -376,9 +404,10 @@ export async function sendViaResendConnect(db: D1Like, secret: string, mail: Out
 	const name = fromName.replace(/[\r\n"<>]/g, '').slice(0, 80);
 	const address = `noreply@${connection.domain.name}`;
 	const { replyTo, ...rest } = mail;
+	const replyHeader = formatReplyToHeader(replyTo);
 	await resendApi(db, secret, '/emails', {
 		method: 'POST',
-		body: JSON.stringify({ from: name ? `${name} <${address}>` : address, ...rest, ...(replyTo ? { reply_to: replyTo } : {}) })
+		body: JSON.stringify({ from: name ? `${name} <${address}>` : address, ...rest, ...(replyHeader ? { reply_to: replyHeader } : {}) })
 	});
 }
 

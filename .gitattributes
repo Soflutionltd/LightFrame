@@ -6,6 +6,8 @@
 # Notes internes.
 /LIGHTFRAME_HANDOFF.md export-ignore
 /research export-ignore
+# Application LightFrame Hub (tableau parapluie agence), autonome et privée.
+/hub export-ignore
 # Publication des versions et mise à jour de la flotte : elles tournent dans le dépôt privé.
 /.github/workflows/fleet.yml export-ignore
 /.github/workflows/recette.yml export-ignore

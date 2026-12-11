@@ -23,7 +23,7 @@ describe('release converted for celld', () => {
     expect(config).toMatchObject({
       main: 'worker/_worker.js',
       no_bundle: true,
-      compatibility_flags: ['nodejs_compat'],
+      compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
       assets: { directory: 'assets', binding: 'ASSETS' },
       d1_databases: [{ binding: 'AUTH_DB', migrations_dir: 'migrations' }],
       r2_buckets: [{ binding: 'MEDIA_BUCKET' }],

@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { formatNames } from '#lib/collab/presence.js';
+  import { avatarHexFor, formatNames, initials } from '#lib/collab/presence.js';
   import { Clock, Loader2, Upload } from '#lib/components/icons.js';
   import { getLocale } from '#lib/i18n.js';
   import { m } from '#lib/paraglide/messages.js';
@@ -101,7 +101,16 @@
     <h2 id="publish-confirm-title">{later ? m.pub_later() : m.pub_confirm_title()}</h2>
     <p>{later ? m.pub_schedule_body() : m.pub_confirm_body()}</p>
     {#if editors.length > 0}
-      <p class="editors">{m.pub_confirm_editors({ names: formatNames(editors.map((editor) => editor.name)) })}</p>
+      <p class="editors">
+        <span class="pub-avatars" aria-hidden="true">
+          {#each editors.slice(0, 4) as editor (editor.id)}
+            <span class="pub-avatar" style="--avatar-color: {avatarHexFor(editor.id)};" title={editor.name}>
+              {initials(editor.name)}
+            </span>
+          {/each}
+        </span>
+        <span>{m.pub_confirm_editors({ names: formatNames(editors.map((editor) => editor.name)) })}</span>
+      </p>
     {/if}
     {#if scheduledAt}
       <div class="scheduled" role="status">
@@ -151,13 +160,11 @@
     /* La remise à zéro globale retire la marge automatique qui centre une boîte modale. */
     margin: auto;
     padding: 0;
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-xl);
-    background: var(--glass-bg-active);
+    background: var(--color-bg-solid, #ffffff);
     color: var(--color-text-primary);
     box-shadow: var(--shadow-xl);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .confirm::backdrop {
@@ -182,7 +189,34 @@
   }
 
   .editors {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     color: var(--color-text-primary);
+  }
+
+  .pub-avatars {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .pub-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--avatar-color);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    border: 1.5px solid var(--color-bg-primary);
+  }
+
+  .pub-avatar + .pub-avatar {
+    margin-left: -6px;
   }
 
   .scheduled {

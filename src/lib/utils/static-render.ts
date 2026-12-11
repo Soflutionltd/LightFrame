@@ -37,8 +37,27 @@ const CORE_STATIC_SAFE_COMPONENTS = [
 	'Figures',
 	'SplitFeature',
 	'SiteSearch',
+	// Blocs de chrome (Template Parts) et médias légers : 100 % HTML/CSS + site-runtime.
+	'SiteLogo',
+	'NavMenu',
+	'LanguageSwitcher',
+	'SideRail',
+	'FadeSlider',
+	'Video',
 	// Formulaire : envoi natif du navigateur, contrôle anti-robot posé par le script du site.
-	'InquiryForm'
+	'InquiryForm',
+	// Blocs de design essentiels (100 % HTML/CSS natif, zéro hydratation)
+	'Accordion',
+	'Tabs',
+	'IconCards',
+	'Testimonials',
+	'PricingTable',
+	'AnnouncementBar',
+	'SocialLinks',
+	'Embed',
+	'CustomForm',
+	'CollectionLoop',
+	'SyncedPart'
 ] as const;
 
 /** Core widgets plus extension blocks declared via the extension widget registry. */
@@ -55,6 +74,9 @@ export function blocksAreStaticSafe(blocks: readonly Block[]): boolean {
 }
 
 const MODULE_PRELOAD = /<link\b[^>]*\brel="modulepreload"[^>]*>\s*/g;
+/** Feuilles CSS des composants d'aperçu chargés en paresseux, jamais montés sur une page statique. */
+const PREVIEW_STYLESHEETS =
+	/<link\b(?=[^>]*\brel="stylesheet")(?=[^>]*\bhref="[^"]*\/(?:LiveDraft|PreviewComments|PreviewShell)\.[^"]+\.css")[^>]*>\s*/g;
 /** Script de démarrage de SvelteKit : le seul <script> sans attribut qui référence `__sveltekit_`. */
 const KIT_START = /<script>\s*\{\s*__sveltekit_[\s\S]*?<\/script>\s*/;
 const SERIALIZED_FETCH = /<script type="application\/json" data-sveltekit-fetched[\s\S]*?<\/script>\s*/g;
@@ -97,6 +119,7 @@ export function toStaticHtml(html: string, runtime: string): string {
 	const inline = `<script type="module">${runtime.replaceAll('</script', '<\\/script')}</script>`;
 	return html
 		.replace(MODULE_PRELOAD, '')
+		.replace(PREVIEW_STYLESHEETS, '')
 		.replace(SERIALIZED_FETCH, '')
 		.replace(KIT_START, '')
 		.replace(' data-sveltekit-preload-data="hover"', '')

@@ -72,16 +72,20 @@
     siteId,
     canConfigure = false,
     compact = false,
+    hideWorkersAi = false,
     initialSettings = null,
     onConfigChange,
-    onLocalChange
+    onLocalChange,
+    onSettingsChange
   }: {
     siteId: string;
     canConfigure?: boolean;
     compact?: boolean;
+    hideWorkersAi?: boolean;
     initialSettings?: SiteAiSettings | null;
     onConfigChange?: (config: ActiveAiConfigPayload) => void;
     onLocalChange?: (local: LocalAiConfig) => void;
+    onSettingsChange?: (settings: SiteAiSettings) => void;
   } = $props();
 
   function emptySettings(): SiteAiSettings {
@@ -228,6 +232,7 @@
       if (!res.ok) return;
       const payload = (await res.json()) as { settings: SiteAiSettings; config: ActiveAiConfigPayload };
       settings = payload.settings;
+      onSettingsChange?.(payload.settings);
       if (payload.config) onConfigChange?.(payload.config);
 
       if (focusProvider) {
@@ -404,6 +409,7 @@
 
       if (payload.settings) {
         settings = payload.settings;
+        onSettingsChange?.(payload.settings);
         apiKeyInput = '';
         if (localConfig.enabled) {
           localConfig = saveLocalAiConfig(siteId, { ...localConfig, enabled: false });
@@ -466,6 +472,7 @@
       }
       const payload = (await res.json()) as { settings: SiteAiSettings; config: ActiveAiConfigPayload };
       settings = payload.settings;
+      onSettingsChange?.(payload.settings);
       if (payload.config) onConfigChange?.(payload.config);
       if (removeKey && isAiKeyProvider(tab)) {
         const nextProbes = { ...probeByProvider };
@@ -590,8 +597,8 @@
 
 <div class="aip" class:is-compact={compact}>
   <div class="aip-status-bar">
-    <span class="aip-status-dot" class:is-on={isLocalActive || settings.hasApiKey || settings.provider === 'workers-ai'}></span>
-    <span class="aip-status-text">{activeBannerText}</span>
+    <span class="aip-status-dot" class:is-on={isLocalActive || settings.hasApiKey || (!hideWorkersAi && settings.provider === 'workers-ai')}></span>
+    <span class="aip-status-text">{hideWorkersAi && !isLocalActive && !settings.hasApiKey ? m.clone_ai_not_connected() : activeBannerText}</span>
     {#if isLocalActive}
       <button type="button" class="aip-link-btn" onclick={disableLocalAi}>{m.aichat_local_disable()}</button>
     {/if}
@@ -648,16 +655,18 @@
         <span>{m.aichat_set_provider_gemini()}</span>
       </button>
 
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === 'workers-ai'}
-        class="aip-tab"
-        class:is-active={tab === 'workers-ai'}
-        onclick={() => selectTab('workers-ai')}
-      >
-        <span>{m.aichat_set_provider_workers()}</span>
-      </button>
+      {#if !hideWorkersAi}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'workers-ai'}
+          class="aip-tab"
+          class:is-active={tab === 'workers-ai'}
+          onclick={() => selectTab('workers-ai')}
+        >
+          <span>{m.aichat_set_provider_workers()}</span>
+        </button>
+      {/if}
     {/if}
 
     <button

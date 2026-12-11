@@ -1,5 +1,5 @@
 /**
- * LIGHTFRAME — Tasks of one pass of the Worker's `scheduled` trigger (every 5 minutes).
+ * LIGHTFRAME — Tasks of one pass of the Worker's `scheduled` trigger (every minute).
  *
  * Each task runs through the SvelteKit server (hooks, routing, its internal route), which costs CPU
  * time on every pass. Most passes have nothing to do: this module checks the database directly,
@@ -10,17 +10,20 @@
  */
 
 /** Window of one pass: a post published within it is announced to IndexNow (see TICK_MS in cms/schedule.ts). */
-export const TICK_MS = 5 * 60_000;
+export const TICK_MS = 60_000;
 
-/** Hourly tasks run on the pass between :15 and :20. */
-const HOURLY_FROM_MINUTE = 15;
-const HOURLY_TO_MINUTE = 20;
+/** Speed queue checks keep a 5-minute cadence even when the Worker wakes every minute. */
+const SPEED_CADENCE_MINUTES = 5;
+
+/** Hourly tasks run once per hour on the :15 pass. */
+const HOURLY_MINUTE = 15;
 
 /** @typedef {[name: string, path: string]} CronTask */
 
 /** @type {CronTask} */ const PUBLISH = ['Publications programmées', 'publish-cron'];
 /** @type {CronTask} */ const SPEED = ['Analyses de vitesse', 'speed-cron'];
 /** @type {CronTask} */ const UPDATE = ['Mises à jour', 'update-cron'];
+/** @type {CronTask} */ const HUB = ['Synchro Hub', 'hub-cron'];
 /** @type {CronTask[]} */
 const HOURLY = [
   ['Contrôle de sécurité', 'security-cron'],
@@ -66,7 +69,8 @@ async function hasRow(db, sql, values) {
  */
 export async function dueTasks(env, scheduledTime) {
   const minute = new Date(scheduledTime).getUTCMinutes();
-  const hourly = minute >= HOURLY_FROM_MINUTE && minute < HOURLY_TO_MINUTE;
+  const hourly = minute === HOURLY_MINUTE;
+  const speedTick = minute % SPEED_CADENCE_MINUTES === 0;
   /** @type {CronTask[]} */
   const tasks = [];
   // Same database as getServerD1() in src/lib/db/server.ts.
@@ -84,7 +88,7 @@ export async function dueTasks(env, scheduledTime) {
       [now, windowStart]
     );
     if (publishDue) tasks.push(PUBLISH);
-    if (isSet(env.PAGESPEED_API_KEY) && (await hasRow(db, 'SELECT 1 FROM speed_queue LIMIT 1', []))) tasks.push(SPEED);
+    if (speedTick && isSet(env.PAGESPEED_API_KEY) && (await hasRow(db, 'SELECT 1 FROM speed_queue LIMIT 1', []))) tasks.push(SPEED);
   }
 
   // A self-hosted instance looks for a version once an hour at most: the hourly pass is enough.
@@ -94,6 +98,14 @@ export async function dueTasks(env, scheduledTime) {
       (db !== undefined &&
         (await hasRow(db, 'SELECT 1 FROM instance_settings WHERE key = ?1 LIMIT 1', ['cf_update_credentials'])));
     if (hasSelfToken) tasks.push(UPDATE);
+  }
+  if (hourly && db !== undefined) {
+    const hasHubLinks = await hasRow(
+      db,
+      'SELECT 1 FROM hub_links WHERE revoked_at IS NULL AND hub_origin IS NOT NULL LIMIT 1',
+      []
+    );
+    if (hasHubLinks) tasks.push(HUB);
   }
   if (hourly) tasks.push(...HOURLY);
   return tasks;

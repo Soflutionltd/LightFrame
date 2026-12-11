@@ -118,6 +118,7 @@ export { default as Mail } from 'phosphor-svelte/lib/EnvelopeSimpleIcon';
 export { default as Lock } from 'phosphor-svelte/lib/LockIcon';
 export { default as KeyRound } from 'phosphor-svelte/lib/KeyIcon';
 export { default as User } from 'phosphor-svelte/lib/UserIcon';
+export { default as AtSign } from 'phosphor-svelte/lib/AtIcon';
 
 // Widget icons
 export { default as Box } from 'phosphor-svelte/lib/CubeIcon';

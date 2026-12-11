@@ -3,17 +3,20 @@
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Eye, EyeOff, Loader2, Lock, User } from '#lib/components/icons.js';
+	import { AtSign, Eye, EyeOff, Loader2, Lock, Mail, User } from '#lib/components/icons.js';
 	import { inSentence } from '#lib/i18n.js';
 	import PasswordRules from '#lib/components/PasswordRules.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_PASSWORD, MIN_PASSWORD } from '#lib/utils/password-limits.js';
+	import { MAX_NAME_PART, MAX_USERNAME, MIN_USERNAME } from '#lib/utils/user-identity.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	/** Repère remplacé par l'adresse en gras, quelle que soit sa place dans la phrase traduite. */
 	const EMAIL_SLOT = '\u0000';
+	/** Six chiffres, une espace tolérée (code recopié depuis l'e-mail). */
+	const CODE_PATTERN = '[0-9 ]{6,7}';
 
 	let sending = $state(false);
 	let password = $state('');
@@ -42,17 +45,96 @@
 	{@const [beforeEmail, afterEmail] = m.auth_invite_as({ role: inSentence(data.roleLabel), email: EMAIL_SLOT }).split(EMAIL_SLOT)}
 	<p class="auth-subtitle">{beforeEmail}<strong>{data.email}</strong>{afterEmail}</p>
 
-	{#if form?.message}
+	{#if form && 'message' in form && form.message}
 		<p class="auth-error" role="alert">{form.message}</p>
 	{/if}
 
-	{#if data.state === 'create'}
+	{#if data.state === 'verify' || (form && 'verifyEmail' in form && form.verifyEmail)}
+		{#if form && 'codeResent' in form && form.codeResent}
+			<p class="auth-success" role="status">{m.auth_verify_email_resent({ email: data.email })}</p>
+		{/if}
+		<p class="auth-subtitle">{m.auth_verify_email_subtitle({ email: data.email })}</p>
+		<form class="auth-form" method="POST" action="?/verifyEmail" use:enhance={submit}>
+			<div class="field">
+				<label class="label" for="invite-email-code">{m.auth_verify_email_code_label()}</label>
+				<div class="input-wrap">
+					<Mail class="input-icon" size={18} aria-hidden="true" />
+					<input
+						id="invite-email-code"
+						name="code"
+						class="input code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						pattern={CODE_PATTERN}
+						maxlength="7"
+						placeholder="000000"
+						required
+						disabled={sending}
+					/>
+				</div>
+			</div>
+			<button type="submit" class="btn-primary" disabled={sending}>
+				{#if sending}<Loader2 class="spin" size={20} aria-hidden="true" />{/if}
+				{m.auth_verify_email_submit()}
+			</button>
+		</form>
+		<form class="resend" method="POST" action="?/resendCode" use:enhance={submit}>
+			<button type="submit" class="btn-secondary" disabled={sending}>{m.auth_verify_email_resend()}</button>
+		</form>
+	{:else if data.state === 'create'}
 		<form class="auth-form" method="POST" action="?/create" use:enhance={submit}>
 			<div class="field">
-				<label class="label" for="invite-name">{m.auth_your_name()}</label>
+				<label class="label" for="invite-username">{m.auth_username()}</label>
 				<div class="input-wrap">
-					<User class="input-icon" size={18} aria-hidden="true" />
-					<input id="invite-name" name="name" class="input" autocomplete="name" maxlength="80" required disabled={sending} />
+					<AtSign class="input-icon" size={18} aria-hidden="true" />
+					<input
+						id="invite-username"
+						name="username"
+						type="text"
+						class="input"
+						autocomplete="username"
+						autocapitalize="none"
+						spellcheck="false"
+						minlength={MIN_USERNAME}
+						maxlength={MAX_USERNAME}
+						placeholder={m.auth_username_placeholder()}
+						required
+						disabled={sending}
+					/>
+				</div>
+			</div>
+			<div class="name-row">
+				<div class="field">
+					<label class="label" for="invite-first-name">{m.auth_first_name()}</label>
+					<div class="input-wrap">
+						<User class="input-icon" size={18} aria-hidden="true" />
+						<input
+							id="invite-first-name"
+							name="firstName"
+							type="text"
+							class="input"
+							autocomplete="given-name"
+							maxlength={MAX_NAME_PART}
+							required
+							disabled={sending}
+						/>
+					</div>
+				</div>
+				<div class="field">
+					<label class="label" for="invite-last-name">{m.auth_last_name()}</label>
+					<div class="input-wrap">
+						<User class="input-icon" size={18} aria-hidden="true" />
+						<input
+							id="invite-last-name"
+							name="lastName"
+							type="text"
+							class="input"
+							autocomplete="family-name"
+							maxlength={MAX_NAME_PART}
+							required
+							disabled={sending}
+						/>
+					</div>
 				</div>
 			</div>
 			<div class="field">
@@ -136,6 +218,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+		min-width: 0;
+	}
+
+	.name-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	@media (max-width: 480px) {
+		.name-row {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.label {
@@ -248,6 +343,47 @@
 		opacity: 0.7;
 		cursor: not-allowed;
 		transform: none;
+	}
+
+	.resend {
+		display: flex;
+		justify-content: center;
+		margin-top: 12px;
+	}
+
+	.btn-secondary {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 12px 20px;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		color: var(--color-text-primary);
+		background: transparent;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+
+	.btn-secondary:disabled {
+		opacity: 0.7;
+		cursor: not-allowed;
+	}
+
+	.auth-success {
+		margin: 0 0 20px;
+		padding: 12px 14px;
+		font-size: 0.875rem;
+		color: var(--color-text-primary);
+		background: color-mix(in srgb, var(--color-success) 8%, transparent);
+		border: 1px solid color-mix(in srgb, var(--color-success) 35%, transparent);
+		border-radius: var(--radius-md);
+	}
+
+	.input.code {
+		padding-left: 44px;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.2em;
 	}
 
 	:global(.spin) {

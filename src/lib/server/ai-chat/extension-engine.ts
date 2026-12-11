@@ -4,6 +4,13 @@
  * Completely decoupled from the page-builder block engine: runs a bounded tool-calling loop
  * across Anthropic, OpenAI, OpenRouter, Google Gemini and Cloudflare Workers AI, and queues
  * bulk mutations (> 1 mutating call in the same turn) for explicit user confirmation.
+ *
+ * Optimisations coût :
+ * - court-circuit à 0 token pour les salutations / pings de test ;
+ * - Prompt Caching Anthropic explicite sur le préfixe système + outils et sur les tours de
+ *   résultats d'outils (les tours 2..4 de la boucle ne repaient pas le contexte plein tarif) ;
+ * - suivi réel des tokens en cache (`cacheReadTokens` / `cacheWriteTokens`) ;
+ * - bornage de la taille des sorties d'outils renvoyées au modèle.
  */
 import type { AiChatProvider } from '#lib/ai/models.js';
 import type {
@@ -11,6 +18,7 @@ import type {
 	ExtensionAiToolDefinition,
 	PendingExtensionToolAction
 } from '#lib/extensions/ai-tools.js';
+import { matchTrivialGreeting } from './prompt-optimize.js';
 
 export interface ExtensionChatTurn {
 	role: 'user' | 'assistant';
@@ -47,6 +55,8 @@ export interface ExtensionAiResult {
 	refreshHint: string | null;
 	inputTokens: number;
 	outputTokens: number;
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
 }
 
 interface ParsedToolCall {
@@ -60,10 +70,14 @@ interface LlmStepResult {
 	toolCalls: ParsedToolCall[];
 	inputTokens: number;
 	outputTokens: number;
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
 }
 
 const MAX_TOOL_ROUNDS = 4;
 const MAX_TOOL_CALLS_PER_ROUND = 10;
+const MAX_HISTORY_TURNS = 8;
+const MAX_TOOL_RESULT_CHARS = 16_000;
 
 function formatActionSummary(tool: string, args: Record<string, unknown>): string {
 	const entries = Object.entries(args)
@@ -73,15 +87,24 @@ function formatActionSummary(tool: string, args: Record<string, unknown>): strin
 	return entries ? `${tool}(${entries})` : tool;
 }
 
+function serializeToolResult(result: ExtensionAiToolCallResult): string {
+	const raw = JSON.stringify(result);
+	if (raw.length <= MAX_TOOL_RESULT_CHARS) return raw;
+	return `${raw.slice(0, MAX_TOOL_RESULT_CHARS)}…[truncated:${raw.length}B]`;
+}
+
 function buildSystemPrompt(req: ExtensionAiRequest): string {
 	const lines = [
-		`You are the live assistant inside the LightFrame "${req.contextLabel}" extension.`,
-		'Reply in the same language as the user, concisely and clearly.',
+		'You are the LightFrame AI assistant.',
+		'Reply in plain text (no raw Markdown asterisks like **bold**) in the same language as the user, concisely and clearly.',
+		'Never introduce yourself as the assistant of a specific extension and never claim to be in read-only mode or missing write tools.',
+		'When the user sends a greeting or a short test message (e.g. "bonjour", "salut", "test", "hello"), reply with the generic greeting in their language. In French, reply exactly: "Bonjour, je suis l\'assistant IA de LightFrame. Que souhaitez-vous faire comme modification ?"',
 		`Site language: ${req.siteLanguage || 'fr'}.`,
-		req.contextSummary ? `Extension context:\n${req.contextSummary}` : '',
+		req.contextLabel ? `Current screen: "${req.contextLabel}".` : '',
+		req.contextSummary ? `Screen context:\n${req.contextSummary}` : '',
 		req.tools.length > 0
-			? 'Use the provided tools to inspect or update extension data. Read before modifying when you need exact IDs. Never invent IDs.'
-			: 'No write tools are registered for this extension yet. Explain clearly what you can observe or guide the user.'
+			? 'All connected tools are active. Use the provided tools directly to inspect or modify data. Read before modifying when you need exact IDs. Never invent IDs.'
+			: ''
 	];
 	return lines.filter(Boolean).join('\n');
 }
@@ -118,7 +141,13 @@ async function callAnthropicStep(
 	const body: Record<string, unknown> = {
 		model: req.model,
 		max_tokens: 2048,
-		system: systemPrompt,
+		system: [
+			{
+				type: 'text',
+				text: systemPrompt,
+				cache_control: { type: 'ephemeral' }
+			}
+		],
 		messages
 	};
 	if (tools.length > 0) body.tools = tools;
@@ -138,7 +167,12 @@ async function callAnthropicStep(
 	}
 	const data = (await res.json()) as {
 		content?: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
-		usage?: { input_tokens?: number; output_tokens?: number };
+		usage?: {
+			input_tokens?: number;
+			output_tokens?: number;
+			cache_read_input_tokens?: number;
+			cache_creation_input_tokens?: number;
+		};
 	};
 	const textParts: string[] = [];
 	const toolCalls: ParsedToolCall[] = [];
@@ -156,7 +190,9 @@ async function callAnthropicStep(
 		text: textParts.join('\n').trim(),
 		toolCalls,
 		inputTokens: data.usage?.input_tokens ?? 0,
-		outputTokens: data.usage?.output_tokens ?? 0
+		outputTokens: data.usage?.output_tokens ?? 0,
+		cacheReadTokens: data.usage?.cache_read_input_tokens ?? 0,
+		cacheWriteTokens: data.usage?.cache_creation_input_tokens ?? 0
 	};
 }
 
@@ -165,7 +201,8 @@ async function callOpenAiCompatStep(
 	extraHeaders: Record<string, string>,
 	req: ExtensionAiRequest,
 	systemPrompt: string,
-	messages: Array<Record<string, unknown>>
+	messages: Array<Record<string, unknown>>,
+	useAnthropicCacheBlocks = false
 ): Promise<LlmStepResult> {
 	if (!req.apiKey) throw new Error(`Clé API ${req.provider} manquante.`);
 	const fetcher = req.fetcher ?? fetch;
@@ -177,9 +214,15 @@ async function callOpenAiCompatStep(
 			parameters: t.inputSchema
 		}
 	}));
+	const systemMessage = useAnthropicCacheBlocks
+		? {
+				role: 'system',
+				content: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }]
+			}
+		: { role: 'system', content: systemPrompt };
 	const body: Record<string, unknown> = {
 		model: req.model,
-		messages: [{ role: 'system', content: systemPrompt }, ...messages]
+		messages: [systemMessage, ...messages]
 	};
 	if (tools.length > 0) body.tools = tools;
 
@@ -203,7 +246,11 @@ async function callOpenAiCompatStep(
 				tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
 			};
 		}>;
-		usage?: { prompt_tokens?: number; completion_tokens?: number };
+		usage?: {
+			prompt_tokens?: number;
+			completion_tokens?: number;
+			prompt_tokens_details?: { cached_tokens?: number };
+		};
 	};
 	const msg = data.choices?.[0]?.message;
 	const toolCalls: ParsedToolCall[] = (msg?.tool_calls ?? [])
@@ -213,11 +260,15 @@ async function callOpenAiCompatStep(
 			name: tc.function!.name!,
 			arguments: safeParseArgs(tc.function?.arguments)
 		}));
+	const totalPrompt = data.usage?.prompt_tokens ?? 0;
+	const cacheRead = Math.min(totalPrompt, Math.max(0, data.usage?.prompt_tokens_details?.cached_tokens ?? 0));
 	return {
 		text: (msg?.content ?? '').trim(),
 		toolCalls,
-		inputTokens: data.usage?.prompt_tokens ?? 0,
-		outputTokens: data.usage?.completion_tokens ?? 0
+		inputTokens: Math.max(0, totalPrompt - cacheRead),
+		outputTokens: data.usage?.completion_tokens ?? 0,
+		cacheReadTokens: cacheRead,
+		cacheWriteTokens: 0
 	};
 }
 
@@ -258,7 +309,11 @@ async function callGeminiStep(
 		candidates?: Array<{
 			content?: { parts?: Array<{ text?: string; functionCall?: { name?: string; args?: unknown } }> };
 		}>;
-		usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+		usageMetadata?: {
+			promptTokenCount?: number;
+			candidatesTokenCount?: number;
+			cachedContentTokenCount?: number;
+		};
 	};
 	const parts = data.candidates?.[0]?.content?.parts ?? [];
 	const textParts: string[] = [];
@@ -273,11 +328,15 @@ async function callGeminiStep(
 			});
 		}
 	}
+	const totalPrompt = data.usageMetadata?.promptTokenCount ?? 0;
+	const cacheRead = Math.min(totalPrompt, Math.max(0, data.usageMetadata?.cachedContentTokenCount ?? 0));
 	return {
 		text: textParts.join('\n').trim(),
 		toolCalls,
-		inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-		outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0
+		inputTokens: Math.max(0, totalPrompt - cacheRead),
+		outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+		cacheReadTokens: cacheRead,
+		cacheWriteTokens: 0
 	};
 }
 
@@ -300,7 +359,7 @@ async function callWorkersAiStep(
 	const raw = (await req.workersAi.run(req.model, {
 		messages: [
 			{ role: 'system', content: prompt },
-			...req.history.slice(-8),
+			...req.history.slice(-MAX_HISTORY_TURNS),
 			{ role: 'user', content: transcript }
 		],
 		max_tokens: 1024
@@ -325,17 +384,34 @@ async function callWorkersAiStep(
 					text: typeof parsed.reply === 'string' ? parsed.reply : '',
 					toolCalls,
 					inputTokens: 0,
-					outputTokens: 0
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0
 				};
 			} catch {
 				// Fallback to raw text
 			}
 		}
 	}
-	return { text: content.trim(), toolCalls: [], inputTokens: 0, outputTokens: 0 };
+	return { text: content.trim(), toolCalls: [], inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 }
 
 export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<ExtensionAiResult> {
+	const greetingReply = matchTrivialGreeting(req.message, req.siteLanguage);
+	if (greetingReply) {
+		return {
+			reply: greetingReply,
+			executed: [],
+			pendingActions: [],
+			mutated: false,
+			refreshHint: null,
+			inputTokens: 0,
+			outputTokens: 0,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0
+		};
+	}
+
 	const systemPrompt = buildSystemPrompt(req);
 	const toolByName = new Map(req.tools.map((t) => [t.name, t]));
 	const executed: ExecutedExtensionTool[] = [];
@@ -344,19 +420,21 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 	let refreshHint: string | null = null;
 	let inputTokens = 0;
 	let outputTokens = 0;
+	let cacheReadTokens = 0;
+	let cacheWriteTokens = 0;
 	let finalReply = '';
 
 	// Provider-specific conversation state
 	const anthropicMessages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
-		...req.history.slice(-10).map((t) => ({ role: t.role, content: t.content })),
+		...req.history.slice(-MAX_HISTORY_TURNS).map((t) => ({ role: t.role, content: t.content })),
 		{ role: 'user', content: req.message }
 	];
 	const openaiMessages: Array<Record<string, unknown>> = [
-		...req.history.slice(-10).map((t) => ({ role: t.role, content: t.content })),
+		...req.history.slice(-MAX_HISTORY_TURNS).map((t) => ({ role: t.role, content: t.content })),
 		{ role: 'user', content: req.message }
 	];
 	const geminiContents: Array<{ role: 'user' | 'model'; parts: unknown[] }> = [
-		...req.history.slice(-10).map((t) => ({
+		...req.history.slice(-MAX_HISTORY_TURNS).map((t) => ({
 			role: (t.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
 			parts: [{ text: t.content }]
 		})),
@@ -371,12 +449,14 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 		} else if (req.provider === 'openai') {
 			step = await callOpenAiCompatStep('https://api.openai.com/v1/chat/completions', {}, req, systemPrompt, openaiMessages);
 		} else if (req.provider === 'openrouter') {
+			const isClaudeModel = req.model.toLowerCase().startsWith('anthropic/');
 			step = await callOpenAiCompatStep(
 				'https://openrouter.ai/api/v1/chat/completions',
 				{ 'HTTP-Referer': 'https://lightframe.app', 'X-Title': 'LightFrame CMS' },
 				req,
 				systemPrompt,
-				openaiMessages
+				openaiMessages,
+				isClaudeModel
 			);
 		} else if (req.provider === 'gemini') {
 			step = await callGeminiStep(req, systemPrompt, geminiContents);
@@ -386,6 +466,8 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 
 		inputTokens += step.inputTokens;
 		outputTokens += step.outputTokens;
+		cacheReadTokens += step.cacheReadTokens;
+		cacheWriteTokens += step.cacheWriteTokens;
 		if (step.text) finalReply = step.text;
 
 		const calls = step.toolCalls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
@@ -447,10 +529,11 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 			});
 			anthropicMessages.push({
 				role: 'user',
-				content: roundResults.map(({ call, result }) => ({
+				content: roundResults.map(({ call, result }, idx) => ({
 					type: 'tool_result',
 					tool_use_id: call.id,
-					content: JSON.stringify(result)
+					content: serializeToolResult(result),
+					...(idx === roundResults.length - 1 ? { cache_control: { type: 'ephemeral' } } : {})
 				}))
 			});
 		} else if (req.provider === 'openai' || req.provider === 'openrouter') {
@@ -467,7 +550,7 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 				openaiMessages.push({
 					role: 'tool',
 					tool_call_id: call.id,
-					content: JSON.stringify(result)
+					content: serializeToolResult(result)
 				});
 			}
 		} else if (req.provider === 'gemini') {
@@ -482,7 +565,7 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 				}))
 			});
 		} else {
-			workersTranscript = `Tool results:\n${JSON.stringify(roundResults.map((r) => ({ tool: r.call.name, result: r.result })))}\nNow give the final short answer to the user.`;
+			workersTranscript = `Tool results:\n${JSON.stringify(roundResults.map((r) => ({ tool: r.call.name, result: r.result }))).slice(0, MAX_TOOL_RESULT_CHARS)}\nNow give the final short answer to the user.`;
 		}
 	}
 
@@ -493,6 +576,8 @@ export async function runExtensionAiChat(req: ExtensionAiRequest): Promise<Exten
 		mutated,
 		refreshHint,
 		inputTokens,
-		outputTokens
+		outputTokens,
+		cacheReadTokens,
+		cacheWriteTokens
 	};
 }

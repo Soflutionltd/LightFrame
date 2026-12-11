@@ -153,6 +153,12 @@ async function promptForUpdateToken(workerName) {
   }
 }
 
+export function buildSetupUrl(workerOrigin, setupToken) {
+  const base = workerOrigin.replace(/\/+$/, '');
+  const token = typeof setupToken === 'string' ? setupToken.trim() : '';
+  return token ? `${base}/setup?token=${encodeURIComponent(token)}` : `${base}/setup`;
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const skipUpdateToken = process.argv.includes('--no-update-token');
@@ -281,7 +287,11 @@ async function main() {
   wrangler(['d1', 'migrations', 'apply', 'AUTH_DB', '--remote']);
   console.log(`✓ Database schema (${release.migrations.length} migrations)`);
 
-  const secrets = { BETTER_AUTH_SECRET: randomBytes(32).toString('base64url') };
+  const setupToken = randomBytes(24).toString('base64url');
+  const secrets = {
+    BETTER_AUTH_SECRET: randomBytes(32).toString('base64url'),
+    SETUP_TOKEN: setupToken
+  };
   let updateToken = process.env.LIGHTFRAME_UPDATE_TOKEN?.trim() || null;
 
   if (!updateToken && !dryRun && !skipUpdateToken && process.env.CLOUDFLARE_API_TOKEN) {
@@ -309,7 +319,9 @@ async function main() {
 ✓ LightFrame ${release.version} is installed on your account.
 
 Next steps:
-  1. Open the workers.dev address printed above and add /setup: create your admin account and your site.
+  1. Open the workers.dev address printed above with this setup link:
+     /setup?token=${setupToken}
+     (Create your owner account, enable 2FA, connect email/AI, and create your first site.)
   2. Keep this folder: its wrangler.toml describes your instance.
 ${
   updateToken

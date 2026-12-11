@@ -215,13 +215,11 @@
     max-height: 80vh;
     display: flex;
     flex-direction: column;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-2xl);
-    box-shadow: var(--shadow-xl), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-xl);
     overflow: hidden;
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .mp-head {

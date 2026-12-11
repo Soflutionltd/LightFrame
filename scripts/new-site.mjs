@@ -82,7 +82,7 @@ function instanceConfig({ slug, name, databaseId }) {
 name = "${slug}"
 main = "../../.svelte-kit/cloudflare/_worker.js"
 compatibility_date = "2025-01-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
 [assets]
 directory = "../../.svelte-kit/cloudflare"
@@ -123,10 +123,10 @@ binding = "BROWSER"
 binding = "UPDATER"
 service = "lightframe-updater"
 
-# Toutes les 5 minutes, seulement s'il y a du travail : publications programmées, analyses de vitesse ;
-# une fois par heure (passage de :15) : sécurité, sauvegardes, traductions.
+# Chaque minute, seulement s'il y a du travail : publications programmées à la minute près ;
+# toutes les 5 minutes : analyses de vitesse ; une fois par heure (à :15) : sécurité, sauvegardes, traductions.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 # Journaux Workers : une ligne par appel, avec adresse, durée et temps de calcul (tableau de bord,
 # Workers & Pages > ce Worker > Observability). Conservés quelques jours, dans les quotas inclus du compte.

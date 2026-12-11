@@ -8,6 +8,9 @@ import { BlockTreeError, normalizeBlocks } from '#lib/collab/block-tree.js';
 import { pageUrlPath } from '#lib/db/redirects.js';
 import { RevisionConflictError } from '#lib/db/types.js';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
+import { getExtensionManifest } from '#lib/extensions/index.js';
+import { activeLinkedScreens, linkedScreenSlug } from '#lib/extensions/linked-screens.js';
+import { listExtensionCodeRepos } from '#lib/server/extensions/code-repos.js';
 import { assistantEditorId } from '#lib/server/cms/editors.js';
 import { editPageDraft, listPageJournal, listPageVersions, publishPage, revertPage, updatePageDraft } from '#lib/server/cms/pages.js';
 import { RoomBlockBusy, flushRoom } from '#lib/server/collab/rooms.js';
@@ -173,9 +176,40 @@ const siteOverview = defineTool(
 				db.getSiteSettingsDrafts(site.id),
 				siteLiveActivity(site.id, caller)
 			]);
-			const [brief, workNotes, openNotes] = d1
-				? await Promise.all([getBrief(d1, site.id), listNotes(d1, site.id, NOTES_IN_OVERVIEW), countOpenNotes(d1, site.id)])
-				: ['', [], 0];
+			const [brief, workNotes, openNotes, codeRepos] = d1
+				? await Promise.all([
+						getBrief(d1, site.id),
+						listNotes(d1, site.id, NOTES_IN_OVERVIEW),
+						countOpenNotes(d1, site.id),
+						listExtensionCodeRepos(d1, site.id)
+					])
+				: ['', [], 0, []];
+			const codeRepoByKey = new Map(codeRepos.map((r) => [r.extensionKey.toLowerCase(), r]));
+			const activeScreens = activeLinkedScreens(site.linked_screens);
+			const extensionsSummary = [
+				...site.extensions.map((extId) => ({
+					extension_id: extId,
+					kind: 'builtin' as const,
+					name: getExtensionManifest(extId).name,
+					public_routes: [] as string[],
+					code_editing_enabled: false
+				})),
+				...activeScreens.map((screen) => {
+					const slug = linkedScreenSlug(screen, activeScreens);
+					const extKey = (screen.extensionId ?? slug).toLowerCase();
+					const repo = codeRepoByKey.get(extKey) ?? codeRepoByKey.get(slug.toLowerCase()) ?? null;
+					const routes = new Set<string>(screen.publicRoutes ?? []);
+					if (screen.publicPreviewPath) routes.add(screen.publicPreviewPath);
+					return {
+						extension_id: screen.extensionId ?? slug,
+						kind: 'satellite' as const,
+						name: screen.label,
+						admin_path: screen.path,
+						public_routes: [...routes],
+						code_editing_enabled: Boolean(repo)
+					};
+				})
+			];
 			const visible = pages.filter((page) => !page.slug.startsWith('_'));
 			const slugs = menus.map((menu) => menu.slug);
 			sites.push({
@@ -189,6 +223,8 @@ const siteOverview = defineTool(
 				has_footer: slugs.includes('footer'),
 				// Styles ou menus modifiés en brouillon, pas encore mis en ligne par site_settings_publish.
 				unpublished_settings: pending.styles || pending.menus.length > 0,
+				// Extensions actives (intégrées et satellites) + routes publiques couvertes.
+				extensions_summary: extensionsSummary,
 				// Consignes permanentes écrites par un administrateur du site, dans l'administration.
 				site_brief: brief || null,
 				// Carnet tenu par les assistants : un compte rendu du travail, pas des consignes.

@@ -97,7 +97,12 @@
   /** Effacer tout le carnet se confirme en deux temps. */
   let confirmingErase = $state(false);
 
-  let totalMonthlyTokens = $derived(data.aiUsage.inputTokens + data.aiUsage.outputTokens);
+  let totalMonthlyTokens = $derived(
+    data.aiUsage.inputTokens +
+      data.aiUsage.outputTokens +
+      (data.aiUsage.cacheReadTokens ?? 0) +
+      (data.aiUsage.cacheWriteTokens ?? 0)
+  );
   const numberFormat = new Intl.NumberFormat(getLocale());
 
   async function copy(key: string, value: string) {

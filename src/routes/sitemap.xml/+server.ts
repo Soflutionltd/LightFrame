@@ -26,7 +26,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		const db = getServerDb();
 		const d1 = getServerD1();
 		const [pages, artworks, posts] = await Promise.all([
-			db.getPages(site.id),
+			db.getPageSummaries(site.id),
 			sitePublishedArtworks(db, site),
 			d1 ? publishedPostEntries(d1, site.id) : Promise.resolve([])
 		]);

@@ -3,10 +3,11 @@
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Eye, EyeOff, KeyRound, Loader2, Lock, Mail, User } from '#lib/components/icons.js';
+	import { AtSign, Eye, EyeOff, KeyRound, Loader2, Lock, Mail, User } from '#lib/components/icons.js';
 	import PasswordRules from '#lib/components/PasswordRules.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_PASSWORD, MIN_PASSWORD } from '#lib/utils/password-limits.js';
+	import { MAX_NAME_PART, MAX_USERNAME, MIN_USERNAME } from '#lib/utils/user-identity.js';
 	import type { ActionData, PageData, SubmitFunction } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -51,14 +52,93 @@
 		<p class="auth-error" role="alert">{form.message}</p>
 	{/if}
 
-	{#if data.state === 'create'}
+	{#if data.state === 'verify'}
+		{#if form && 'codeResent' in form && form.codeResent}
+			<p class="auth-success" role="status">{m.auth_verify_email_resent({ email: data.email })}</p>
+		{/if}
+		<p class="auth-subtitle">{m.auth_verify_email_subtitle({ email: data.email })}</p>
+		<form class="auth-form" method="POST" action="?/verifyEmail" use:enhance={submit}>
+			<div class="field">
+				<label class="label" for="sa-email-code">{m.auth_verify_email_code_label()}</label>
+				<div class="input-wrap">
+					<Mail class="input-icon" size={18} aria-hidden="true" />
+					<input
+						id="sa-email-code"
+						name="code"
+						class="input code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						pattern={CODE_PATTERN}
+						maxlength="7"
+						placeholder="000000"
+						required
+						disabled={sending}
+					/>
+				</div>
+			</div>
+			<button type="submit" class="btn-primary" disabled={sending}>
+				{#if sending}<Loader2 class="spin" size={20} aria-hidden="true" />{/if}
+				{m.auth_verify_email_submit()}
+			</button>
+		</form>
+		<form class="resend" method="POST" action="?/resendEmailCode" use:enhance={submit}>
+			<button type="submit" class="btn-secondary" disabled={sending}>{m.auth_verify_email_resend()}</button>
+		</form>
+	{:else if data.state === 'create'}
 		<p class="auth-subtitle">{m.sa_page_create()}</p>
 		<form class="auth-form" method="POST" action="?/create" use:enhance={submit}>
 			<div class="field">
-				<label class="label" for="sa-name">{m.auth_your_name()}</label>
+				<label class="label" for="sa-username">{m.auth_username()}</label>
 				<div class="input-wrap">
-					<User class="input-icon" size={18} aria-hidden="true" />
-					<input id="sa-name" name="name" class="input" autocomplete="name" maxlength="80" required disabled={sending} />
+					<AtSign class="input-icon" size={18} aria-hidden="true" />
+					<input
+						id="sa-username"
+						name="username"
+						type="text"
+						class="input"
+						autocomplete="username"
+						autocapitalize="none"
+						spellcheck="false"
+						minlength={MIN_USERNAME}
+						maxlength={MAX_USERNAME}
+						placeholder={m.auth_username_placeholder()}
+						required
+						disabled={sending}
+					/>
+				</div>
+			</div>
+			<div class="name-row">
+				<div class="field">
+					<label class="label" for="sa-first-name">{m.auth_first_name()}</label>
+					<div class="input-wrap">
+						<User class="input-icon" size={18} aria-hidden="true" />
+						<input
+							id="sa-first-name"
+							name="firstName"
+							type="text"
+							class="input"
+							autocomplete="given-name"
+							maxlength={MAX_NAME_PART}
+							required
+							disabled={sending}
+						/>
+					</div>
+				</div>
+				<div class="field">
+					<label class="label" for="sa-last-name">{m.auth_last_name()}</label>
+					<div class="input-wrap">
+						<User class="input-icon" size={18} aria-hidden="true" />
+						<input
+							id="sa-last-name"
+							name="lastName"
+							type="text"
+							class="input"
+							autocomplete="family-name"
+							maxlength={MAX_NAME_PART}
+							required
+							disabled={sending}
+						/>
+					</div>
 				</div>
 			</div>
 			<div class="field">
@@ -177,6 +257,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+		min-width: 0;
+	}
+
+	.name-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	@media (max-width: 480px) {
+		.name-row {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.label {

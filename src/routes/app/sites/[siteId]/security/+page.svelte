@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { AppTopbar } from '#lib/components/app/index.js';
+	import HubLinksCard from '#lib/components/app/HubLinksCard.svelte';
 	import { Check, Loader2, LogOut, ShieldCheck, TriangleAlert } from '#lib/components/icons.js';
 	import {
 		FIREWALL_ACTIONS,
@@ -450,6 +451,8 @@
 				{/each}
 			</ul>
 		</section>
+
+		<HubLinksCard {siteId} initialLinks={available.hubLinks} />
 	{/if}
 </div>
 

@@ -10,6 +10,7 @@ const TWO_FACTOR_VERIFY = ['/two-factor/verify-totp', '/two-factor/verify-otp', 
 /** Chemins de Better Auth (après /api/auth) dont la réponse est journalisée. */
 export const AUDITED_AUTH_PATHS = [
 	'/sign-in/email',
+	'/sign-in/username',
 	'/sign-up/email',
 	...TWO_FACTOR_VERIFY,
 	'/two-factor/disable',
@@ -21,7 +22,7 @@ export const AUDITED_AUTH_PATHS = [
 
 /** Chemins pour lesquels il faut connaître le compte connecté avant la réponse. */
 export function authPathNeedsSession(authPath: string): boolean {
-	return authPath !== '/sign-in/email' && authPath !== '/sign-up/email';
+	return authPath !== '/sign-in/email' && authPath !== '/sign-in/username' && authPath !== '/sign-up/email';
 }
 
 export function classifyAuthResponse(input: {
@@ -35,7 +36,7 @@ export function classifyAuthResponse(input: {
 	if (!AUDITED_AUTH_PATHS.includes(authPath)) return null;
 	if (status === 429) return body?.code === LOGIN_LOCKED_CODE ? 'login_locked' : 'rate_limited';
 	const ok = status >= 200 && status < 300;
-	if (authPath === '/sign-in/email') {
+	if (authPath === '/sign-in/email' || authPath === '/sign-in/username') {
 		if (ok) return body?.twoFactorRedirect === true ? 'login_2fa_pending' : 'login_success';
 		return status === 401 || status === 403 ? 'login_failed' : null;
 	}
@@ -79,6 +80,9 @@ const TWO_FACTOR_EXEMPT_API = [
 	'/api/collect',
 	'/api/internal/',
 	'/api/lightframe/status',
+	'/api/mobile/v1/pair/exchange',
+	'/api/mobile/v1/auth/refresh',
+	'/api/mobile/v1/auth/logout',
 	'/api/presence/client.js',
 	'/api/v1/'
 ];

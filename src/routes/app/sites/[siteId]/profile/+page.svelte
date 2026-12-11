@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { AppTopbar } from '#lib/components/app/index.js';
 	import LanguageForm from '#lib/components/app/LanguageForm.svelte';
+	import MobileDevicesCard from '#lib/components/app/MobileDevicesCard.svelte';
 	import PasswordForm from '#lib/components/app/PasswordForm.svelte';
 	import TwoFactorSection from '#lib/components/app/TwoFactorSection.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,6 +27,12 @@
 	<section class="panel lf-glass" aria-labelledby="profile-account">
 		<h2 id="profile-account" class="panel-title">{m.profile_account()}</h2>
 		<dl class="meta">
+			{#if data.username}
+				<div class="meta-row">
+					<dt>{m.profile_username()}</dt>
+					<dd>{data.username}</dd>
+				</div>
+			{/if}
 			{#if data.name}
 				<div class="meta-row">
 					<dt>{m.profile_name()}</dt>
@@ -59,6 +66,10 @@
 
 	<section class="panel lf-glass">
 		<TwoFactorSection email={data.email} emailConfigured={data.emailConfigured} authenticators={data.authenticators} />
+	</section>
+
+	<section class="panel lf-glass">
+		<MobileDevicesCard devices={data.mobileDevices} />
 	</section>
 </div>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNames, initials } from './presence';
+import { avatarHexFor, formatNames, initials, peerHex } from './presence';
 import { PEER_PALETTE, peerColor } from './protocol';
 
 describe('initials', () => {
@@ -34,6 +34,7 @@ describe('peerColor', () => {
 		for (const id of ['a', 'user-2', 'c9f0e2']) {
 			expect(peerColor(id)).toBeGreaterThanOrEqual(0);
 			expect(peerColor(id)).toBeLessThan(PEER_PALETTE.length);
+			expect(avatarHexFor(id)).toBe(peerHex({ color: peerColor(id) }));
 		}
 	});
 });

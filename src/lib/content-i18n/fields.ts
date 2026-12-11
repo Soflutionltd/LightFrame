@@ -26,7 +26,18 @@ export const TEXT_PROPS: Record<string, readonly string[]> = {
 	inquiryform: ['title', 'description', 'submitLabel', 'successMessage', 'messagePlaceholder', 'consentText', 'subjectLabel'],
 	heropremium: ['label', 'title', 'subtitle', 'ctaText'],
 	catalogueartist: ['origin', 'bio'],
-	catalogueartwork: ['technique', 'support', 'dimensions', 'price', 'leasing']
+	catalogueartwork: ['technique', 'support', 'dimensions', 'price', 'leasing'],
+	sitelogo: ['text'],
+	siderail: ['text'],
+	video: ['title'],
+	accordion: ['title'],
+	iconcards: ['title'],
+	testimonials: ['title'],
+	pricingtable: ['title', 'subtitle'],
+	announcementbar: ['text', 'ctaText'],
+	sociallinks: ['title'],
+	embed: ['title'],
+	customform: ['title', 'description', 'submitLabel', 'successMessage', 'consentText']
 };
 
 /**
@@ -43,8 +54,8 @@ export const FIXED_PROPS: Record<string, readonly string[]> = {
 	container: ['maxWidth'],
 	spacer: ['height'],
 	divider: ['borderTop'],
-	grid: ['gap'],
-	gallery: ['gap'],
+	grid: ['gap', 'templateColumns'],
+	gallery: ['gap', 'borderRadius', 'aspectRatio'],
 	bloglist: ['maxWidth'],
 	blogpost: ['date'],
 	collectiongrid: ['collectionSlug'],
@@ -52,7 +63,18 @@ export const FIXED_PROPS: Record<string, readonly string[]> = {
 	catalogueartist: ['index', 'name'],
 	catalogueartwork: ['title', 'year', 'reference', 'artist', 'askPage'],
 	hero: ['overlayOpacity', 'overlayCss'],
-	heropremium: ['overlayGradient']
+	heropremium: ['overlayGradient'],
+	sitelogo: ['maxHeight'],
+	navmenu: ['gap'],
+	languageswitcher: ['borderRadius'],
+	siderail: ['offset'],
+	fadeslider: ['aspectRatio', 'borderRadius'],
+	video: ['url', 'aspectRatio', 'borderRadius'],
+	inquiryform: ['recipientEmail'],
+	embed: ['url', 'height', 'borderRadius'],
+	customform: ['recipientEmail'],
+	collectionloop: ['collectionSlug', 'gap'],
+	syncedpart: ['componentSlug', 'label']
 };
 
 /**
@@ -62,11 +84,19 @@ export const FIXED_PROPS: Record<string, readonly string[]> = {
 export const LIST_TEXT: Record<string, Record<string, readonly string[]>> = {
 	collectiongrid: { items: ['*'] },
 	gallery: { images: ['alt'] },
+	fadeslider: { images: ['alt'] },
 	artistindex: { items: ['meta'] },
 	marquee: { items: ['*', 'text', 'alt'] },
 	exhibitiontimeline: { items: ['title', 'place', 'dates'] },
 	presswall: { items: ['excerpt', 'date'] },
-	figures: { items: ['label', 'prefix', 'suffix'] }
+	figures: { items: ['label', 'prefix', 'suffix'] },
+	accordion: { items: ['question', 'answer'] },
+	tabs: { items: ['label', 'title', 'content'] },
+	iconcards: { items: ['badge', 'title', 'description'] },
+	testimonials: { items: ['quote', 'author', 'role'] },
+	pricingtable: { items: ['name', 'price', 'period', 'description', 'features', 'ctaText'] },
+	sociallinks: { items: ['label'] },
+	customform: { fields: ['label', 'placeholder'] }
 };
 
 export const widgetIdOf = (component: string) => component.toLowerCase();

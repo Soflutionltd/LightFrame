@@ -31,6 +31,37 @@ export interface GlobalStyles {
   installedFonts?: InstalledFont[];
   /** Réglages fins `--lf-*` lus par les composants publics (voir `site-css-vars.ts`). */
   cssVars?: Record<string, string>;
+  /** CSS personnalisé administrateur, assaini côté serveur avant injection SSR. */
+  customCss?: string;
+}
+
+/** Zone globale éditable d'un site (Full Site Editing / Template Parts). */
+export type TemplatePartArea = 'header' | 'footer' | 'overlay';
+
+export const TEMPLATE_PART_AREAS: readonly TemplatePartArea[] = ['header', 'footer', 'overlay'];
+
+export function isTemplatePartArea(value: unknown): value is TemplatePartArea {
+  return value === 'header' || value === 'footer' || value === 'overlay';
+}
+
+/** Zone globale stockée en base (brouillon + version publiée, comme une page). */
+export interface TemplatePart {
+  id: string;
+  site_id: string;
+  area: TemplatePartArea;
+  title: string;
+  content: import('./page.js').PageContent;
+  published_content: import('./page.js').PageContent | null;
+  status: 'draft' | 'published';
+  created_at: string;
+  updated_at: string;
+}
+
+/** Zones globales résolues pour le rendu public d'un site (`null` = gabarit par défaut). */
+export interface SiteTemplateParts {
+  header: import('./widget.js').Block[] | null;
+  footer: import('./widget.js').Block[] | null;
+  overlay: import('./widget.js').Block[] | null;
 }
 
 /** Fichier d'une police installée : un alphabet et un style. */
@@ -73,8 +104,12 @@ export interface SEODefaults {
 export interface SiteSettings {
   tagline?: string;
   language?: import('#lib/utils/site-settings.js').SiteLanguage;
+  /** Interrupteur global de traduction du site (par défaut : actif si au moins une langue secondaire). */
+  translationEnabled?: boolean;
   /** Langues secondaires du site, traduites et servies sous `/<langue>/`. */
   languages?: import('#lib/utils/site-settings.js').SiteLanguage[];
+  /** Redirige automatiquement le visiteur vers `/<lang>/` selon la langue de son navigateur (`Accept-Language`). */
+  autoDetectLanguage?: boolean;
   timezone?: string;
   dateStyle?: import('#lib/utils/site-settings.js').DateStyle;
   postsPerPage?: number;
@@ -90,6 +125,8 @@ export interface SiteSettings {
   footerWordmark?: boolean;
   /** Extensions intégrées récemment retirées, récupérables en un clic depuis l'onglet Supprimées. */
   trashedExtensions?: ExtensionId[];
+  /** Métadonnées par extension intégrée sur ce site (date d'installation). */
+  extensionMetadata?: Partial<Record<ExtensionId, { installedAt: string }>>;
 }
 
 /** Site data */

@@ -17,10 +17,12 @@ import { inquiryRecipient, sendInquiryEmail } from '#lib/server/email.js';
 import { checkTurnstile } from '#lib/server/turnstile.js';
 import { securityDb } from '#lib/server/security/events.js';
 import { isLocale, type Locale } from '#lib/i18n.js';
+import { getServerDb, hasD1 } from '#lib/db/server.js';
 import { recordConversion } from '#lib/server/analytics/conversion.js';
 import type { CreateInquiryPayload, InquirySubjectType } from '#lib/types/inquiry.js';
+import { resolveFormRecipients } from '#lib/utils/inquiry-recipient.js';
 import { INQUIRY_LIMITS, trimTo } from '#lib/utils/inquiry-validation.js';
-import type { Site } from '#lib/types/index.js';
+import type { Block, Site } from '#lib/types/index.js';
 
 const SUBJECT_TYPES: InquirySubjectType[] = ['artwork', 'artist', 'exhibition', 'contact'];
 
@@ -114,6 +116,16 @@ export async function handleInquiry({
     return { inquiry: { ok: true } };
   }
 
+  const customLines: string[] = [];
+  for (const [key, rawVal] of form.entries()) {
+    if (!key.startsWith('cf_') || typeof rawVal !== 'string') continue;
+    const cleaned = rawVal.trim();
+    if (!cleaned) continue;
+    const label = key.replace(/^cf_\d+_/, '').trim() || key;
+    customLines.push(`${label}: ${cleaned}`);
+  }
+  const combinedMessage = [values.message, ...customLines].filter(Boolean).join('\n');
+
   const payload: CreateInquiryPayload = {
     site_id: site.id,
     subject_type: subjectType,
@@ -122,7 +134,7 @@ export async function handleInquiry({
     name: values.name,
     email: values.email,
     phone: values.phone,
-    message: values.message,
+    message: trimTo(combinedMessage, INQUIRY_LIMITS.message),
     source_path: url.pathname,
     bot_check: botCheck
   };
@@ -152,8 +164,32 @@ export async function handleInquiry({
   }).catch((err) => console.error('[inquiry] conversion non comptée', err));
   waitUntil(conversion);
 
-  const recipient = site.settings.inquiryEmail || inquiryRecipient(env);
-  if (recipient) {
+  const blockId = field(form, 'block_id');
+  const blockTrees: Array<Block[] | undefined> = [];
+  if (blockId && hasD1()) {
+    const db = getServerDb();
+    const [pages, parts] = await Promise.all([
+      db.getPages(site.id).catch(() => []),
+      db.getTemplateParts(site.id).catch(() => [])
+    ]);
+    for (const page of pages) {
+      if (page.status === 'published') {
+        blockTrees.push(page.published_content?.blocks ?? page.content?.blocks);
+      }
+    }
+    for (const part of parts) {
+      if (part.status === 'published') {
+        blockTrees.push(part.published_content?.blocks ?? part.content?.blocks);
+      }
+    }
+  }
+
+  const recipients = resolveFormRecipients({
+    blockId,
+    blockTrees,
+    fallbackEmail: site.settings.inquiryEmail || inquiryRecipient(env)
+  });
+  for (const recipient of recipients) {
     try {
       await sendInquiryEmail({
         to: recipient,

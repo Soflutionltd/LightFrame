@@ -4,11 +4,11 @@
   Les écritures sont regroupées sous le brouillon gardé juste avant elles, auquel on peut revenir.
 -->
 <script lang="ts">
-  import type { PageChange, PageChangeItem } from '#lib/types/page.js';
+  import type { PageChange, PageChangeItem, PageEditor } from '#lib/types/page.js';
   import { History, RotateCcw, Loader2 } from '#lib/components/icons.js';
   import { getLocale } from '#lib/i18n.js';
   import { widgetName } from '#lib/utils/widget-labels.js';
-  import { formatNames } from '#lib/collab/presence.js';
+  import { avatarHexFor, formatNames, initials } from '#lib/collab/presence.js';
   import { m } from '#lib/paraglide/messages.js';
 
   interface Group {
@@ -73,8 +73,14 @@
     return name;
   }
 
-  function authorsOf(changes: PageChange[]): string[] {
-    return [...new Set(changes.flatMap((change) => (change.editors ?? []).map((editor) => editor.name)))];
+  function authorsOf(changes: PageChange[]): PageEditor[] {
+    const byId = new Map<string, PageEditor>();
+    for (const change of changes) {
+      for (const editor of change.editors ?? []) {
+        if (!byId.has(editor.id)) byId.set(editor.id, editor);
+      }
+    }
+    return [...byId.values()];
   }
 
   async function restore(versionId: string) {
@@ -111,7 +117,16 @@
                 <span class="group-date">{dayFormat.format(new Date(group.changes[0].created_at))}</span>
                 <span class="group-meta">
                   {m.jrn_group_count({ count: group.changes.length })}{#if authors.length > 0}
-                    · {m.hist_edited_by({ names: formatNames(authors) })}{/if}
+                    <span class="jrn-authors">
+                      <span class="avatar-stack" aria-hidden="true">
+                        {#each authors.slice(0, 3) as author (author.id)}
+                          <span class="mini-avatar" style="--avatar-color: {avatarHexFor(author.id)};" title={author.name}>
+                            {initials(author.name)}
+                          </span>
+                        {/each}
+                      </span>
+                      <span>{m.hist_edited_by({ names: formatNames(authors.map((a) => a.name)) })}</span>
+                    </span>{/if}
                 </span>
               </div>
               {#if group.versionId}
@@ -282,8 +297,43 @@
   }
 
   .group-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
     font-size: 11px;
     color: var(--color-text-muted);
+  }
+
+  .jrn-authors {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .avatar-stack {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .mini-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--avatar-color);
+    color: #ffffff;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    border: 1.5px solid var(--color-bg-primary);
+    flex-shrink: 0;
+  }
+
+  .mini-avatar + .mini-avatar {
+    margin-left: -4px;
   }
 
   .restore {

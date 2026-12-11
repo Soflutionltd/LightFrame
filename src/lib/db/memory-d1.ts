@@ -49,7 +49,10 @@ export class MemoryD1 {
       const row = this.pages.get(values[0] as string);
       return row ? [row] : [];
     }
-    if (q.startsWith('SELECT * FROM pages WHERE site_id = ? ORDER BY')) {
+    if (
+      q.startsWith('SELECT * FROM pages WHERE site_id = ? ORDER BY') ||
+      q.startsWith('SELECT id, site_id, title, slug, seo, is_homepage')
+    ) {
       return [...this.pages.values()]
         .filter((p) => p.site_id === values[0])
         .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));

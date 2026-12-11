@@ -6,7 +6,8 @@
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import { AppTopbar } from '#lib/components/app/index.js';
-  import { CircleAlert, Loader2, Puzzle, Search, Star } from '#lib/components/icons.js';
+  import { CircleAlert, ExternalLink, Loader2, Puzzle, Search, Star } from '#lib/components/icons.js';
+  import { CATALOG_CATEGORIES, type CatalogCategory, type CatalogTrustTier } from '#lib/extensions/catalog.js';
   import { hasExtension, isExtensionId } from '#lib/extensions/index.js';
   import { extensionHome, extensionIcon } from '#lib/extensions/admin.js';
   import { m } from '#lib/paraglide/messages.js';
@@ -20,6 +21,8 @@
   let siteId = $derived(page.params.siteId ?? '');
   let basePath = $derived(data.monoSite ? '/admin' : `/app/sites/${siteId}`);
   let tab = $state<Tab>('featured');
+  let category = $state<'all' | CatalogCategory>('all');
+  let sortBy = $state<'default' | 'popular' | 'top_rated'>('default');
   let query = $state('');
   let pendingId = $state<string | null>(null);
   let activatedName = $state<string | null>(null);
@@ -30,17 +33,56 @@
     ...(data.favorites ? [{ id: 'favorites' as const, label: m.extadd_tab_favorites() }] : [])
   ]);
 
+  function categoryLabel(cat: 'all' | CatalogCategory): string {
+    switch (cat) {
+      case 'commerce':
+        return m.extadd_cat_commerce();
+      case 'payments':
+        return m.extadd_cat_payments();
+      case 'marketing':
+        return m.extadd_cat_marketing();
+      case 'operations':
+        return m.extadd_cat_operations();
+      case 'vertical':
+        return m.extadd_cat_vertical();
+      case 'community':
+        return m.extadd_cat_community();
+      default:
+        return m.extadd_cat_all();
+    }
+  }
+
+  function trustLabel(tier?: CatalogTrustTier): string {
+    if (tier === 'official') return m.extadd_trust_official();
+    if (tier === 'verified') return m.extadd_trust_verified();
+    if (tier === 'community') return m.extadd_trust_community();
+    return '';
+  }
+
   let search = $derived(query.trim().toLocaleLowerCase());
-  let visible = $derived(
-    data.catalog.filter((entry) => {
+  let visible = $derived.by(() => {
+    const list = data.catalog.filter((entry) => {
+      if (category !== 'all' && entry.category !== category) return false;
       if (search) {
         return [entry.name, entry.description, entry.author].some((text) => text.toLocaleLowerCase().includes(search));
       }
+      if (category !== 'all') return true;
       if (tab === 'featured') return entry.featured;
       if (tab === 'recommended') return entry.recommended;
       return data.favorites?.includes(entry.id) ?? false;
-    })
-  );
+    });
+    if (sortBy === 'popular') {
+      return [...list].sort(
+        (a, b) => (b.activeInstalls ?? 0) - (a.activeInstalls ?? 0) || (b.totalDownloads ?? 0) - (a.totalDownloads ?? 0)
+      );
+    }
+    if (sortBy === 'top_rated') {
+      return [...list].sort(
+        (a, b) => (b.ratingAvg ?? -1) - (a.ratingAvg ?? -1) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0)
+      );
+    }
+    return list;
+  });
 
   let emptyText = $derived(
     search
@@ -109,6 +151,39 @@
       </label>
     </div>
 
+    <div class="categories">
+      <div class="cat-pills" role="group" aria-label={m.extadd_cat_aria()}>
+        {#each (['all', ...CATALOG_CATEGORIES] as const) as cat (cat)}
+          <button
+            type="button"
+            class="cat-pill"
+            class:active={category === cat}
+            onclick={() => (category = cat)}
+          >
+            {categoryLabel(cat)}
+          </button>
+        {/each}
+      </div>
+      <div class="cat-actions">
+        <select class="sort-select" bind:value={sortBy} aria-label={m.extadd_sort_aria()}>
+          <option value="default">{m.extadd_sort_default()}</option>
+          <option value="popular">{m.extadd_sort_popular()}</option>
+          <option value="top_rated">{m.extadd_sort_top_rated()}</option>
+        </select>
+        {#if data.directoryUrl}
+          <a
+            class="submit-link"
+            href="{data.directoryUrl.replace(/\/$/, '')}/submit"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {m.extadd_submit_extension()}
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>
+        {/if}
+      </div>
+    </div>
+
     {#if visible.length === 0}
       <p class="empty">{emptyText}</p>
     {:else}
@@ -126,7 +201,11 @@
                 <p class="card-author">{m.extadd_by({ author: entry.author })}</p>
               </div>
               <div class="card-action">
-                {#if !entry.known}
+                {#if entry.status === 'coming_soon'}
+                  <span class="badge-soon">{m.extadd_coming_soon()}</span>
+                {:else if entry.kind === 'satellite' && entry.manifestUrl}
+                  <a class="btn-secondary" href="{basePath}/extensions">{m.extadd_connect_satellite()}</a>
+                {:else if !entry.known}
                   <span class="meta">{m.extadd_needs_newer()}</span>
                 {:else if active && isExtensionId(entry.id)}
                   <div class="active-actions">
@@ -166,7 +245,31 @@
               </div>
             </div>
             <div class="card-footer">
-              <span class="meta">{entry.known ? m.extp_built_in() : ''}</span>
+              <div class="footer-meta">
+                <span class="meta">{entry.known ? m.extp_built_in() : entry.kind === 'satellite' ? m.extadd_satellite_label() : ''}</span>
+                {#if trustLabel(entry.trustTier)}
+                  <span class="trust-pill tier-{entry.trustTier}">{trustLabel(entry.trustTier)}</span>
+                {/if}
+                {#if entry.ratingAvg !== undefined && entry.ratingCount}
+                  <span class="rating-pill">
+                    <Star size={12} weight="fill" />
+                    {entry.ratingAvg.toFixed(1)} ({entry.ratingCount})
+                  </span>
+                {/if}
+                {#if (entry.activeInstalls ?? 0) > 0}
+                  <span class="meta">{m.extadd_active_installs({ count: String(entry.activeInstalls) })}</span>
+                {/if}
+                {#if data.directoryUrl}
+                  <a
+                    class="reviews-link"
+                    href="{data.directoryUrl.replace(/\/$/, '')}/{entry.id}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {m.extadd_reviews_link()}
+                  </a>
+                {/if}
+              </div>
               {#if data.favorites}
                 <form method="POST" action="?/favorite" use:enhance>
                   <input type="hidden" name="id" value={entry.id} />
@@ -194,6 +297,129 @@
   .add-page {
     padding: 24px;
     max-width: 1080px;
+  }
+
+  .categories {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 18px;
+  }
+
+  .cat-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cat-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .cat-pill.active {
+    background: var(--color-text-primary);
+    color: var(--color-bg-primary);
+    border-color: var(--color-text-primary);
+  }
+
+  .cat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sort-select {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #b45309;
+  }
+
+  .reviews-link {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .reviews-link:hover {
+    color: var(--color-text-primary);
+  }
+
+  .submit-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+  }
+
+  .submit-link:hover {
+    color: var(--color-text-primary);
+  }
+
+  .badge-soon {
+    display: inline-flex;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: color-mix(in srgb, #6b7280 14%, transparent);
+    color: var(--color-text-secondary);
+  }
+
+  .footer-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .trust-pill {
+    display: inline-flex;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .trust-pill.tier-official {
+    background: color-mix(in srgb, #2563eb 12%, transparent);
+    color: #1d4ed8;
+  }
+
+  .trust-pill.tier-verified {
+    background: color-mix(in srgb, #16a34a 12%, transparent);
+    color: #15803d;
+  }
+
+  .trust-pill.tier-community {
+    background: color-mix(in srgb, #6b7280 14%, transparent);
+    color: #4b5563;
   }
 
   .notice {

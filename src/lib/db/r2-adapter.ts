@@ -7,6 +7,7 @@ import { error } from '@sveltejs/kit';
 import type { StorageAdapter, MediaItemRecord, MediaVariantsInput } from './types';
 import { detectMediaType, type MediaType } from './media-type';
 import { parseImageMeta, variantKey, VARIANT_LADDER, VARIANT_WIDTHS } from '#lib/utils/responsive-image.js';
+import { scheduleMediaCachePurge } from '#lib/server/media-cache.js';
 import { m } from '#lib/paraglide/messages.js';
 
 function verifiedMediaType(buffer: ArrayBuffer): MediaType {
@@ -138,6 +139,7 @@ export class R2StorageAdapter implements StorageAdapter {
     if (this.db) {
       await this.db.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
     }
+    scheduleMediaCachePurge([filename, ...variants]);
   }
 
   async updateAlt(id: string, altText: string): Promise<void> {
@@ -178,6 +180,7 @@ export class R2StorageAdapter implements StorageAdapter {
       .bind(file.name, type, file.size, id)
       .run();
     if (staleVariants.length) await this.r2.delete(staleVariants);
+    scheduleMediaCachePurge([key, ...staleVariants]);
 
     return {
       ...existing,
@@ -239,7 +242,10 @@ export class R2StorageAdapter implements StorageAdapter {
       throw cause;
     }
     // Les anciennes tailles ne sont plus citées nulle part.
-    if (stale.length) await this.r2.delete(stale);
+    if (stale.length) {
+      await this.r2.delete(stale);
+      scheduleMediaCachePurge(stale);
+    }
     return { ...recordOf(row), dimensions, variants: stored };
   }
 

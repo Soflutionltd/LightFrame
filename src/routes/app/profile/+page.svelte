@@ -4,6 +4,7 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import LanguageForm from '#lib/components/app/LanguageForm.svelte';
+  import MobileDevicesCard from '#lib/components/app/MobileDevicesCard.svelte';
   import PasswordForm from '#lib/components/app/PasswordForm.svelte';
   import TwoFactorSection from '#lib/components/app/TwoFactorSection.svelte';
   import { m } from '#lib/paraglide/messages.js';
@@ -35,6 +36,12 @@
   <section class="workspace-card">
     <h2 class="card-title">{m.profile_account()}</h2>
     <dl class="meta">
+      {#if data.username}
+        <div class="meta-row">
+          <dt>{m.profile_username()}</dt>
+          <dd>{data.username}</dd>
+        </div>
+      {/if}
       <div class="meta-row">
         <dt>{m.profile_name()}</dt>
         <dd>{displayName}</dd>
@@ -63,6 +70,10 @@
 
   <section class="workspace-card">
     <TwoFactorSection {email} emailConfigured={data.emailConfigured} authenticators={data.authenticators} />
+  </section>
+
+  <section class="workspace-card">
+    <MobileDevicesCard devices={data.mobileDevices} />
   </section>
 </div>
 

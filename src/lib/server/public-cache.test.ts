@@ -258,4 +258,39 @@ describe('pages rangées dans la base du site', () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it('range une 404 HTML 60 secondes quand cacheNotFound est activé et la périme à la publication', async () => {
+		const db = store();
+		db.raw.exec('CREATE TABLE pages (id TEXT, status TEXT, content TEXT)');
+		const watched = withPublicCachePurge(db);
+		const missingUrl = new URL('https://site.example/inexistante');
+		const notFoundHtml = new Response('<h1>Introuvable</h1>', {
+			status: 404,
+			headers: { 'content-type': 'text/html; charset=utf-8' }
+		});
+		const start = 1_700_000_000_000;
+		const sent = storePublicPage(db, request(missingUrl.href), missingUrl, '1', 0, notFoundHtml, start, {
+			cacheNotFound: true
+		});
+		expect(sent.status).toBe(404);
+		expect(sent.headers.get('x-lf-cache')).toBe('MISS');
+		await settle();
+
+		const hit = await matchStoredPage(db, request(missingUrl.href), missingUrl, '1', start + 30_000);
+		expect(hit.response?.status).toBe(404);
+		expect(hit.response?.headers.get('x-lf-cache')).toBe('HIT');
+		expect(await hit.response?.text()).toBe('<h1>Introuvable</h1>');
+
+		// Expirée au-delà de 60 secondes.
+		const expired = await matchStoredPage(db, request(missingUrl.href), missingUrl, '1', start + 61_000);
+		expect(expired.response).toBeNull();
+
+		// Purgée immédiatement dès qu'une page est publiée.
+		storePublicPage(db, request(missingUrl.href), missingUrl, '1', 0, new Response('<h1>404</h1>', { status: 404, headers: { 'content-type': 'text/html' } }), start, { cacheNotFound: true });
+		await settle();
+		await watched.prepare("UPDATE pages SET status = 'published' WHERE id = 'p1'").run();
+		await settle();
+		const afterPublish = await matchStoredPage(db, request(missingUrl.href), missingUrl, '1', start + 5_000);
+		expect(afterPublish.response).toBeNull();
+	});
 });

@@ -469,9 +469,9 @@
     max-height: min(560px, calc(100vh - 120px));
     overflow-y: auto;
     padding: 16px;
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-2xl);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-solid, #ffffff);
     box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.12));
   }
 
@@ -679,9 +679,9 @@
     flex-direction: column;
     margin: 0 0 4px;
     padding: 4px;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-border-hover);
     border-radius: 12px;
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-solid, #ffffff);
     box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08));
     list-style: none;
   }

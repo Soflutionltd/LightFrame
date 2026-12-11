@@ -11,7 +11,7 @@ export const MAX_COMMENT_LENGTH = 2000;
 /** Commentaires gardés par page, réponses comprises. Au-delà, il faut régler ou effacer des fils. */
 export const MAX_COMMENTS_PER_PAGE = 500;
 
-export type CommentAuthorKind = 'member' | 'assistant';
+export type CommentAuthorKind = 'member' | 'assistant' | 'reviewer';
 
 export interface PageComment {
 	id: string;
@@ -47,10 +47,15 @@ interface CommentRow {
 	resolved_at: string | null;
 }
 
+function normalizeAuthorKind(kind: string): CommentAuthorKind {
+	if (kind === 'assistant' || kind === 'reviewer') return kind;
+	return 'member';
+}
+
 const toComment = (row: CommentRow): PageComment => ({
 	id: row.id,
 	authorName: row.author_name,
-	authorKind: row.author_kind === 'assistant' ? 'assistant' : 'member',
+	authorKind: normalizeAuthorKind(row.author_kind),
 	body: row.body,
 	createdAt: row.created_at
 });
@@ -100,7 +105,8 @@ export interface NewComment {
 	/** Fil auquel répondre ; absent pour ouvrir un fil. */
 	threadId?: string | null;
 	body: string;
-	authorId: string;
+	/** Identifiant du compte ou de l'assistant ; null pour un relecteur externe par lien d'aperçu. */
+	authorId?: string | null;
 	authorName: string;
 	authorKind: CommentAuthorKind;
 }
@@ -138,7 +144,7 @@ export async function addComment(db: D1Like, input: NewComment): Promise<{ id: s
 			input.pageId,
 			threadId ? null : (input.blockId ?? null),
 			threadId,
-			input.authorId,
+			input.authorId ?? null,
 			input.authorName.trim().slice(0, 120) || '?',
 			input.authorKind,
 			body,
@@ -178,4 +184,17 @@ export async function deleteThread(db: D1Like, pageId: string, threadId: string)
 		.bind(pageId, threadId)
 		.run();
 	return changesOf(result) > 0;
+}
+
+/** Comptes membres ayant déjà participé à un fil (pour les prévenir des nouvelles réponses). */
+export async function listThreadParticipantIds(db: D1Like, pageId: string, threadId: string): Promise<string[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT DISTINCT author_id FROM page_comments
+			 WHERE page_id = ?1 AND (id = ?2 OR parent_id = ?2)
+			   AND author_kind = 'member' AND author_id IS NOT NULL`
+		)
+		.bind(pageId, threadId)
+		.all<{ author_id: string }>();
+	return (results ?? []).map((row) => row.author_id).filter(Boolean);
 }

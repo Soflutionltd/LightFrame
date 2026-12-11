@@ -5,12 +5,12 @@
 -->
 <script lang="ts">
   import type { Block, PageContent } from '#lib/types/index.js';
-  import type { PageVersion } from '#lib/types/page.js';
+  import type { PageEditor, PageVersion } from '#lib/types/page.js';
   import { diffBlocks, withContext, type BlockChange } from '#lib/utils/revision-diff/index.js';
   import { Globe, History, RotateCcw, Loader2 } from '#lib/components/icons.js';
   import { getLocale } from '#lib/i18n.js';
   import { widgetName } from '#lib/utils/widget-labels.js';
-  import { formatNames } from '#lib/collab/presence.js';
+  import { avatarHexFor, formatNames, initials } from '#lib/collab/presence.js';
   import { m } from '#lib/paraglide/messages.js';
   import JournalPanel from './JournalPanel.svelte';
 
@@ -21,8 +21,8 @@
     title: string;
     date: string | null;
     content: PageContent;
-    /** Noms des comptes à l'origine de ce contenu. */
-    editors: string[];
+    /** Comptes à l'origine de ce contenu (id + nom, même couleur que la présence temps réel). */
+    editors: PageEditor[];
   }
 
   let {
@@ -65,7 +65,7 @@
       title: titleOf(version),
       date: version.created_at,
       content: version.content,
-      editors: (version.editors ?? []).map((editor) => editor.name)
+      editors: version.editors ?? []
     }));
     if (publishedContent) {
       list.unshift({
@@ -175,7 +175,16 @@
                   <span class="entry-date">{dateFormat.format(new Date(entry.date))}</span>
                 {/if}
                 {#if entry.editors.length > 0}
-                  <span class="entry-date">{m.hist_edited_by({ names: formatNames(entry.editors) })}</span>
+                  <span class="entry-editors">
+                    <span class="avatar-stack" aria-hidden="true">
+                      {#each entry.editors.slice(0, 3) as editor (editor.id)}
+                        <span class="mini-avatar" style="--avatar-color: {avatarHexFor(editor.id)};" title={editor.name}>
+                          {initials(editor.name)}
+                        </span>
+                      {/each}
+                    </span>
+                    <span class="entry-date">{m.hist_edited_by({ names: formatNames(entry.editors.map((e) => e.name)) })}</span>
+                  </span>
                 {/if}
               </span>
             </button>
@@ -399,6 +408,38 @@
   .entry-date {
     font-size: 12px;
     color: var(--color-text-muted);
+  }
+
+  .entry-editors {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .avatar-stack {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .mini-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--avatar-color);
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    border: 1.5px solid var(--color-bg-primary);
+    flex-shrink: 0;
+  }
+
+  .mini-avatar + .mini-avatar {
+    margin-left: -5px;
   }
 
   .compare {

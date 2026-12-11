@@ -4,13 +4,18 @@
 
 import { getLocale, type Locale } from '#lib/i18n.js';
 import { m } from '#lib/paraglide/messages.js';
-import { PEER_PALETTE, type Peer } from './protocol';
+import { PEER_PALETTE, peerColor, type Peer } from './protocol';
 
 /** Au-delà, les noms suivants sont résumés (« Maya, Matt et 2 autres personnes »). */
 const NAMES_SHOWN = 2;
 
 export function peerHex(peer: Pick<Peer, 'color'>): string {
 	return PEER_PALETTE[peer.color % PEER_PALETTE.length];
+}
+
+/** Couleur d'avatar déterministe pour un identifiant de compte, identique à la présence temps réel. */
+export function avatarHexFor(userId: string): string {
+	return PEER_PALETTE[peerColor(userId)];
 }
 
 /** Une ou deux initiales : « Ana Martin » donne « AM », une adresse donne sa première lettre. */

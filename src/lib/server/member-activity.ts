@@ -64,7 +64,7 @@ export function classifyAuthActivity(input: {
 }): MemberActivityKind | null {
 	const { authPath, status, body } = input;
 	if (status < 200 || status >= 300) return null;
-	if (authPath === '/sign-in/email') {
+	if (authPath === '/sign-in/email' || authPath === '/sign-in/username') {
 		return body?.twoFactorRedirect === true ? null : 'login';
 	}
 	if (TWO_FACTOR_VERIFY_PATHS.has(authPath)) {

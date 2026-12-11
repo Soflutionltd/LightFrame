@@ -4,8 +4,72 @@
  * Partagé par le serveur et le navigateur (réécriture d'adresse), sans dépendance lourde.
  */
 
+/** Les 7 langues européennes les plus courantes, proposées en premier dans les réglages. */
+export const POPULAR_CONTENT_LANGS = ['fr', 'en', 'es', 'it', 'de', 'pt', 'nl'] as const;
+
+/** Langues supplémentaires toutes supportées par le serveur de traduction Lingojet. */
+export const EXTRA_CONTENT_LANGS = [
+	'pl',
+	'sv',
+	'da',
+	'nb',
+	'fi',
+	'cs',
+	'el',
+	'tr',
+	'ro',
+	'hu',
+	'bg',
+	'hr',
+	'sk',
+	'sl',
+	'uk',
+	'ru',
+	'ar',
+	'ja',
+	'ko',
+	'vi'
+] as const;
+
 /** Codes des langues de site ; même liste que SITE_LANGUAGES (#lib/utils/site-settings). */
-export const CONTENT_LANGS = ['fr', 'en', 'es', 'it', 'de', 'pt', 'nl'] as const;
+export const CONTENT_LANGS = [...POPULAR_CONTENT_LANGS, ...EXTRA_CONTENT_LANGS] as const;
+
+export type ContentLang = (typeof CONTENT_LANGS)[number];
+
+/** Drapeau représentatif de chaque langue pour le sélecteur d'en-tête. */
+export const CONTENT_LANG_FLAGS: Record<ContentLang, string> = {
+	fr: '🇫🇷',
+	en: '🇬🇧',
+	es: '🇪🇸',
+	it: '🇮🇹',
+	de: '🇩🇪',
+	pt: '🇵🇹',
+	nl: '🇳🇱',
+	pl: '🇵🇱',
+	sv: '🇸🇪',
+	da: '🇩🇰',
+	nb: '🇳🇴',
+	fi: '🇫🇮',
+	cs: '🇨🇿',
+	el: '🇬🇷',
+	tr: '🇹🇷',
+	ro: '🇷🇴',
+	hu: '🇭🇺',
+	bg: '🇧🇬',
+	hr: '🇭🇷',
+	sk: '🇸🇰',
+	sl: '🇸🇮',
+	uk: '🇺🇦',
+	ru: '🇷🇺',
+	ar: '🇸🇦',
+	ja: '🇯🇵',
+	ko: '🇰🇷',
+	vi: '🇻🇳'
+};
+
+export function languageFlag(lang: string): string {
+	return CONTENT_LANG_FLAGS[lang as ContentLang] ?? '🌐';
+}
 
 const PREFIX = new RegExp(`^/(${CONTENT_LANGS.join('|')})(?=/|$)`);
 

@@ -4,8 +4,9 @@
 -->
 <script lang="ts">
   import { getContext } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { page } from '$app/state';
+  import { match } from '$app/paths';
+  import { afterNavigate, beforeNavigate, goto, preloadCode, preloadData } from '$app/navigation';
+  import { navigating, page } from '$app/state';
   import {
     LayoutDashboard,
     FileText,
@@ -27,6 +28,7 @@
     BarChart3,
     Gauge,
     ShieldCheck,
+    TriangleAlert,
     Archive,
     Languages,
     Search,
@@ -41,11 +43,13 @@
   import { ALWAYS_SHOWN, orderSections, visibleSections, type SidebarPreferences } from '#lib/utils/user-preferences.js';
   import { signOut } from '#lib/auth-client.js';
   import type { ExtensionId } from '#lib/extensions/index.js';
-  import type { LinkedScreen } from '#lib/extensions/linked-screens.js';
+  import { linkedScreenSlug, type LinkedScreen } from '#lib/extensions/linked-screens.js';
   import type { SidebarCollection } from '#lib/utils/collections.js';
   import { roleAtLeast, type SiteRole } from '#lib/utils/site-roles.js';
   import { extensionAdmin } from '#lib/extensions/admin.js';
   import { hiddenSidebarExtensions, sidebarExtensions, sidebarLinkedScreens } from '#lib/extensions/sidebar.js';
+  import { ui } from '#lib/stores/ui.svelte.js';
+  import { hasAvailableAdminUpdate, needsManualUpdateAttention } from '#lib/utils/manual-update.js';
   import { m } from '#lib/paraglide/messages.js';
 
   type AppUser = { id: string; email: string; name?: string | null };
@@ -105,11 +109,91 @@
   let basePath = $derived(
     monoSite ? '/admin' : siteId ? `/app/sites/${siteId}` : '/app'
   );
-  let currentPath = $derived(
+  let actualPath = $derived(
     monoSite
       ? page.url.pathname.replace(/^\/app\/sites\/[^/]+/, '/admin')
       : page.url.pathname
   );
+  /** Destination en cours de clic/navigation : active la rubrique sans attendre la réponse serveur. */
+  let pendingHref = $state<string | null>(null);
+  let currentPath = $derived(pendingHref ? pendingHref.split('?')[0] : actualPath);
+  let currentSearch = $derived(
+    pendingHref ? (pendingHref.includes('?') ? `?${pendingHref.split('?')[1]}` : '') : page.url.search
+  );
+  let currentFullHref = $derived(`${currentPath}${currentSearch}`);
+
+  let lastWarmedHref = '';
+  let lastWarmedAt = 0;
+  let optimisticResetTimer: ReturnType<typeof setTimeout> | null = null;
+  const preloadedCodeHrefs = new Set<string>();
+
+  function warmRoute(href: string | null | undefined) {
+    if (!href || !href.startsWith('/') || href === currentFullHref) return;
+    const now = Date.now();
+    if (href === lastWarmedHref && now - lastWarmedAt < 3000) return;
+    lastWarmedHref = href;
+    lastWarmedAt = now;
+    void preloadData(href);
+  }
+
+  function startOptimisticNav(href: string) {
+    if (!href.startsWith('/') || href === currentFullHref) return;
+    pendingHref = href;
+    if (optimisticResetTimer) clearTimeout(optimisticResetTimer);
+    // Si l'utilisateur relâche le clic hors du bouton (navigation jamais lancée), on rétablit l'état réel.
+    optimisticResetTimer = setTimeout(() => {
+      if (!navigating.to) pendingHref = null;
+      optimisticResetTimer = null;
+    }, 350);
+  }
+
+  function navAnchorOf(target: EventTarget | null): HTMLAnchorElement | null {
+    if (!(target instanceof Element)) return null;
+    const anchor = target.closest('a[href]');
+    if (!(anchor instanceof HTMLAnchorElement)) return null;
+    if (anchor.hasAttribute('data-sveltekit-reload')) return null;
+    return anchor;
+  }
+
+  function onNavPointerOver(event: PointerEvent) {
+    if (event.pointerType !== 'mouse') return;
+    const anchor = navAnchorOf(event.target);
+    if (anchor) warmRoute(anchor.getAttribute('href'));
+  }
+
+  function onNavFocusIn(event: FocusEvent) {
+    const anchor = navAnchorOf(event.target);
+    if (anchor) warmRoute(anchor.getAttribute('href'));
+  }
+
+  function onNavPointerDown(event: PointerEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = navAnchorOf(event.target);
+    const href = anchor?.getAttribute('href');
+    if (!href) return;
+    warmRoute(href);
+    startOptimisticNav(href);
+  }
+
+  beforeNavigate((nav) => {
+    if (nav.willUnload || !nav.to?.url) return;
+    const nextPath = monoSite
+      ? nav.to.url.pathname.replace(/^\/app\/sites\/[^/]+/, '/admin')
+      : nav.to.url.pathname;
+    pendingHref = `${nextPath}${nav.to.url.search}`;
+    if (optimisticResetTimer) {
+      clearTimeout(optimisticResetTimer);
+      optimisticResetTimer = null;
+    }
+  });
+
+  afterNavigate(() => {
+    pendingHref = null;
+    if (optimisticResetTimer) {
+      clearTimeout(optimisticResetTimer);
+      optimisticResetTimer = null;
+    }
+  });
 
   type IconComp = typeof LayoutDashboard;
 
@@ -197,7 +281,10 @@
       href: `${basePath}/speed`
     },
     ...(siteRole === null || roleAtLeast(siteRole, 'admin')
-      ? [{ id: 'security', label: m.nav_security(), icon: ShieldCheck, href: `${basePath}/security` }]
+      ? [
+          { id: 'security', label: m.nav_security(), icon: ShieldCheck, href: `${basePath}/security` },
+          { id: 'errors', label: m.nav_errors(), icon: TriangleAlert, href: `${basePath}/errors` }
+        ]
       : []),
     ...(siteRole === null || siteRole === 'owner'
       ? [{ id: 'backups', label: m.nav_backups(), icon: Archive, href: `${basePath}/backups` }]
@@ -261,13 +348,13 @@
       icon: Puzzle,
       children: [
         { label: m.nav_manage_extensions(), href: `${basePath}/extensions`, active: 'exact' },
-        ...(siteRole === null || siteRole === 'owner'
+        ...(siteRole === null || roleAtLeast(siteRole, 'admin')
           ? [{ label: m.nav_add_extension(), href: `${basePath}/extensions/add` }]
           : []),
         // Ouvert dans la coque LightFrame pour conserver une seule sidebar et la barre IA flottante en bas.
         ...sidebarLinkedScreens(linkedScreens).map((screen) => ({
           label: screen.label,
-          href: `${basePath}/screen?path=${encodeURIComponent(screen.path)}`,
+          href: `${basePath}/extension/${linkedScreenSlug(screen, linkedScreens)}`,
           active: 'exact' as const
         }))
       ],
@@ -276,6 +363,9 @@
     },
     // Chaque membre connecte ses propres assistants : ils agissent avec son rôle.
     { id: 'connect', label: m.nav_connect_ai(), icon: PlugsConnected, href: `${basePath}/connect` },
+    ...(siteRole === null || roleAtLeast(siteRole, 'admin')
+      ? [{ id: 'connectors', label: m.nav_connectors(), icon: Globe, href: `${basePath}/connectors` }]
+      : []),
     {
       id: 'users',
       label: m.nav_users(),
@@ -381,7 +471,7 @@
     if (mode === 'exact') {
       const h = child.href;
       if (h.includes('?')) {
-        return `${currentPath}${page.url.search}` === h;
+        return `${currentPath}${currentSearch}` === h;
       }
       return currentPath === h || currentPath === `${h}/`;
     }
@@ -423,8 +513,62 @@
   let sectionOpenOverride = $state<Record<string, boolean | undefined>>({});
 
   $effect(() => {
+    if (!monoSite || !siteId) return;
+    document.documentElement.dataset.lfSiteId = siteId;
+    return () => {
+      delete document.documentElement.dataset.lfSiteId;
+    };
+  });
+
+  $effect(() => {
     void currentPath;
     sectionOpenOverride = {};
+  });
+
+  // Précharge en tâche de fond les modules JS des rubriques visibles (zéro requête serveur)
+  // pour que chaque clic bascule sans attendre le téléchargement du bundle de l'écran cible.
+  $effect(() => {
+    const saveData =
+      typeof navigator !== 'undefined' &&
+      'connection' in navigator &&
+      Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+    if (saveData) return;
+
+    const toPreload: string[] = [];
+    const editorPath = `${basePath}/editor`;
+    const collect = (href: string | undefined, reload?: boolean) => {
+      if (!href || reload || !href.startsWith('/') || href === editorPath) return;
+      const pathOnly = href.split('?')[0];
+      if (!preloadedCodeHrefs.has(pathOnly)) {
+        preloadedCodeHrefs.add(pathOnly);
+        toPreload.push(pathOnly);
+      }
+    };
+
+    for (const section of shownSections) {
+      collect(section.href);
+      for (const child of section.children ?? []) collect(child.href, child.reload);
+      for (const group of section.groups ?? []) {
+        for (const child of group.children) collect(child.href, child.reload);
+      }
+    }
+    if (toPreload.length === 0) return;
+
+    const run = () => {
+      void Promise.all(
+        toPreload.map(async (href) => {
+          const matched = await match(href);
+          if (matched) await preloadCode(matched.id);
+        })
+      );
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void });
+    if (typeof ric.requestIdleCallback === 'function') {
+      const id = ric.requestIdleCallback(run, { timeout: 600 });
+      return () => ric.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(run, 120);
+    return () => window.clearTimeout(timer);
   });
 
   /** Une rubrique se déplie quand on est dedans : son nom mène à sa page principale, il ne la replie pas. */
@@ -527,6 +671,8 @@
   );
 
   let userEmail = $derived(auth?.user?.email ?? '');
+  let hasExtensionUpdate = $derived(hasAvailableAdminUpdate(ui.adminUpdateSummary));
+  let extensionUpdateNeedsAttention = $derived(needsManualUpdateAttention(ui.adminUpdateSummary));
 
   async function handleLogout() {
     await signOut();
@@ -615,7 +761,13 @@
       </div>
     </div>
   {:else}
-  <nav class="sidebar-nav" aria-label={m.nav_aria()}>
+  <nav
+    class="sidebar-nav"
+    aria-label={m.nav_aria()}
+    onpointerover={onNavPointerOver}
+    onfocusin={onNavFocusIn}
+    onpointerdown={onNavPointerDown}
+  >
     <ul class="nav-root">
       {#each shownSections as section (section.id)}
         {@const links = distinctChildren(section)}
@@ -648,6 +800,18 @@
               data-sveltekit-preload-data="hover"
             >
               <section.icon size={20} weight={sectionActive(section) ? 'fill' : 'duotone'} aria-hidden="true" />
+              {#if section.id === 'extensions' && hasExtensionUpdate}
+                <span
+                  class="nav-update-dot nav-update-dot-collapsed"
+                  class:is-attention={extensionUpdateNeedsAttention}
+                  aria-hidden="true"
+                ></span>
+                <span class="sr-only">
+                  {ui.adminUpdateSummary?.activeRun
+                    ? m.top_manual_update_running()
+                    : m.top_manual_update_available({ version: ui.adminUpdateSummary?.latest?.version ?? '' })}
+                </span>
+              {/if}
             </a>
           {:else if links.length > 1 || section.groups?.length}
             {@const expanded = sectionIsExpanded(section)}
@@ -662,6 +826,18 @@
               <span class="section-header-left">
                 <section.icon size={20} weight={sectionActive(section) ? 'fill' : 'duotone'} aria-hidden="true" />
                 <span class="section-header-label">{section.label}</span>
+                {#if section.id === 'extensions' && hasExtensionUpdate}
+                  <span
+                    class="nav-update-dot"
+                    class:is-attention={extensionUpdateNeedsAttention}
+                    aria-hidden="true"
+                  ></span>
+                  <span class="sr-only">
+                    {ui.adminUpdateSummary?.activeRun
+                      ? m.top_manual_update_running()
+                      : m.top_manual_update_available({ version: ui.adminUpdateSummary?.latest?.version ?? '' })}
+                  </span>
+                {/if}
               </span>
               <!-- Petite flèche : la rubrique a des sous-pages (au survol si elle est fermée, dessous si elle est ouverte). -->
               <span class="submenu-arrow" class:submenu-arrow-open={expanded}>
@@ -1071,7 +1247,7 @@
     flex-shrink: 0;
     display: flex;
     color: var(--color-text-muted);
-    transition: transform 0.25s ease;
+    transition: transform 0.12s ease;
   }
 
   .chevron-wrap.chevron-open {
@@ -1087,12 +1263,10 @@
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 8px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-highlight);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
+    box-shadow: var(--shadow-lg);
     animation: fadeIn 100ms ease;
   }
 
@@ -1157,7 +1331,7 @@
   .submenu-wrap {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows 0.28s ease;
+    transition: grid-template-rows 0.12s ease;
   }
 
   .submenu-wrap.expanded {
@@ -1264,6 +1438,7 @@
   }
 
   .nav-collapsed-icon {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1273,6 +1448,25 @@
     color: var(--color-text-secondary);
     text-decoration: none;
     transition: all var(--transition-fast);
+  }
+
+  .nav-update-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    flex-shrink: 0;
+  }
+
+  .nav-update-dot.is-attention {
+    background: var(--color-warning, #f59e0b);
+  }
+
+  .nav-update-dot-collapsed {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    box-shadow: 0 0 0 2px var(--color-bg-secondary);
   }
 
   .nav-collapsed-icon:hover {
@@ -1565,7 +1759,7 @@
       width: min(280px, 85vw);
       height: auto;
       margin: 0;
-      background: var(--glass-bg-active);
+      background: var(--color-bg-solid, #ffffff);
       transform: translateX(-100%);
       visibility: hidden;
       transition:

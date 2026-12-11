@@ -5,8 +5,10 @@
 -->
 <script lang="ts">
   import CommandPalette from './CommandPalette.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import ToastContainer from './ToastContainer.svelte';
 </script>
 
 <CommandPalette />
+<ConfirmDialog />
 <ToastContainer />

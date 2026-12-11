@@ -10,17 +10,21 @@ import { modelDisplayLabel, presetsForProvider } from '#lib/ai/models.js';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
 import {
 	callSatelliteAiTool,
+	discoverSatelliteAiTools,
 	fetchSatelliteAiTools,
 	type ExtensionAiTool,
 	type ExtensionAiToolCallResult,
 	type ExtensionAiToolDefinition
 } from '#lib/extensions/ai-tools.js';
 import { getExtensionManifest, isExtensionId, type ExtensionId } from '#lib/extensions/index.js';
-import { activeLinkedScreens, type LinkedScreen } from '#lib/extensions/linked-screens.js';
-import { extensionAiTools } from '#lib/extensions/server.js';
+import { activeLinkedScreens, linkedScreenSlug, type LinkedScreen } from '#lib/extensions/linked-screens.js';
+import { allExtensionAiTools } from '#lib/extensions/server.js';
 import { m } from '#lib/paraglide/messages.js';
+import { CMS_AI_TOOLS } from '#lib/server/ai-chat/cms-tools.js';
 import { runExtensionAiChat, type ExtensionChatTurn } from '#lib/server/ai-chat/extension-engine.js';
 import { resolveSiteAiRuntime } from '#lib/server/ai-chat/settings.js';
+import { buildExtensionCodeAiTools } from '#lib/server/extensions/code-ai-tools.js';
+import { getExtensionCodeRepo } from '#lib/server/extensions/code-repos.js';
 import { getEnvString, getWorkersAiBinding } from '#lib/server/platform.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { roleAtLeast, type SiteRole } from '#lib/utils/site-roles.js';
@@ -31,16 +35,46 @@ const MAX_MESSAGE_LENGTH = 4000;
 interface ResolvedExtensionScope {
 	kind: 'builtin' | 'satellite';
 	label: string;
-	builtinTools: readonly ExtensionAiTool[];
-	satelliteEndpoint: string | null;
+	localTools: readonly ExtensionAiTool[];
+	satelliteEndpointsByTool: ReadonlyMap<string, string>;
 	definitions: ExtensionAiToolDefinition[];
 	contextSummary: string;
+}
+
+function mergeToolCatalog(
+	satelliteEntries: readonly { definition: ExtensionAiToolDefinition; endpoint: string }[],
+	localTools: readonly ExtensionAiTool[]
+): {
+	definitions: ExtensionAiToolDefinition[];
+	localTools: ExtensionAiTool[];
+	satelliteEndpointsByTool: Map<string, string>;
+} {
+	const seen = new Set<string>();
+	const definitions: ExtensionAiToolDefinition[] = [];
+	const satelliteEndpointsByTool = new Map<string, string>();
+	const keptLocalTools: ExtensionAiTool[] = [];
+
+	for (const entry of satelliteEntries) {
+		if (seen.has(entry.definition.name)) continue;
+		seen.add(entry.definition.name);
+		satelliteEndpointsByTool.set(entry.definition.name, entry.endpoint);
+		definitions.push(entry.definition);
+	}
+	for (const tool of localTools) {
+		if (seen.has(tool.definition.name)) continue;
+		seen.add(tool.definition.name);
+		keptLocalTools.push(tool);
+		definitions.push(tool.definition);
+	}
+	return { definitions, localTools: keptLocalTools, satelliteEndpointsByTool };
 }
 
 async function resolveScope(params: {
 	kind: string;
 	extensionId?: string;
 	screenPath?: string;
+	siteId: string;
+	role: SiteRole;
 	siteExtensions: readonly ExtensionId[];
 	linkedScreens: readonly LinkedScreen[];
 	origin: string;
@@ -48,14 +82,15 @@ async function resolveScope(params: {
 	fetcher: typeof fetch;
 }): Promise<ResolvedExtensionScope> {
 	if (params.kind === 'builtin' && params.extensionId && isExtensionId(params.extensionId)) {
-		const tools = extensionAiTools(params.extensionId, params.siteExtensions);
+		const extTools = allExtensionAiTools(params.siteExtensions, params.extensionId);
 		const manifest = getExtensionManifest(params.extensionId);
+		const merged = mergeToolCatalog([], [...extTools, ...CMS_AI_TOOLS]);
 		return {
 			kind: 'builtin',
 			label: manifest.name,
-			builtinTools: tools,
-			satelliteEndpoint: null,
-			definitions: tools.map((t) => t.definition),
+			localTools: merged.localTools,
+			satelliteEndpointsByTool: merged.satelliteEndpointsByTool,
+			definitions: merged.definitions,
 			contextSummary: manifest.description
 		};
 	}
@@ -63,16 +98,61 @@ async function resolveScope(params: {
 	if (params.kind === 'satellite' && params.screenPath) {
 		const screen = activeLinkedScreens(params.linkedScreens).find((s) => s.path === params.screenPath);
 		if (!screen) throw error(404, m.common_invalid_request());
-		const discovered = screen.aiToolsEndpoint
-			? await fetchSatelliteAiTools(params.origin, screen.aiToolsEndpoint, params.cookieHeader, params.fetcher)
-			: { tools: [], contextSummary: '' };
+		const discovered = await discoverSatelliteAiTools(
+			params.origin,
+			screen.path,
+			screen.aiToolsEndpoint,
+			params.cookieHeader,
+			params.fetcher
+		);
+		const satelliteEntries: Array<{ definition: ExtensionAiToolDefinition; endpoint: string }> = [];
+		const summaries: string[] = [];
+		if (discovered.endpoint) {
+			for (const def of discovered.tools) {
+				satelliteEntries.push({ definition: def, endpoint: discovered.endpoint });
+			}
+		}
+		if (discovered.contextSummary) summaries.push(discovered.contextSummary);
+
+		const extraEndpoints = new Set<string>();
+		for (const section of screen.sections ?? []) {
+			if (section.aiToolsEndpoint && section.aiToolsEndpoint !== discovered.endpoint) {
+				extraEndpoints.add(section.aiToolsEndpoint);
+			}
+		}
+		for (const endpoint of extraEndpoints) {
+			const extra = await fetchSatelliteAiTools(params.origin, endpoint, params.cookieHeader, params.fetcher);
+			for (const def of extra.tools) {
+				satelliteEntries.push({ definition: def, endpoint });
+			}
+			if (extra.contextSummary) summaries.push(extra.contextSummary);
+		}
+
+		const extTools = allExtensionAiTools(params.siteExtensions);
+		let codeTools: ExtensionAiTool[] = [];
+		if (roleAtLeast(params.role, 'admin')) {
+			const d1 = getServerD1();
+			if (d1) {
+				const active = activeLinkedScreens(params.linkedScreens);
+				const slug = linkedScreenSlug(screen, active);
+				const extKey = screen.extensionId ?? slug;
+				const repo = (await getExtensionCodeRepo(d1, params.siteId, extKey)) ?? (extKey !== slug ? await getExtensionCodeRepo(d1, params.siteId, slug) : null);
+				if (repo) {
+					codeTools = buildExtensionCodeAiTools(repo.extensionKey);
+					summaries.push(
+						`Extension source code repository connected (${repo.repoFullName}, allowed paths: ${repo.allowedPaths.join(', ')}). Use extension_code_* tools to inspect and propose draft code patches on ai-draft/* branches.`
+					);
+				}
+			}
+		}
+		const merged = mergeToolCatalog(satelliteEntries, [...codeTools, ...extTools, ...CMS_AI_TOOLS]);
 		return {
 			kind: 'satellite',
 			label: screen.label,
-			builtinTools: [],
-			satelliteEndpoint: screen.aiToolsEndpoint ?? null,
-			definitions: discovered.tools,
-			contextSummary: discovered.contextSummary
+			localTools: merged.localTools,
+			satelliteEndpointsByTool: merged.satelliteEndpointsByTool,
+			definitions: merged.definitions,
+			contextSummary: summaries.join('\n').slice(0, 2000)
 		};
 	}
 
@@ -92,25 +172,23 @@ async function executeScopedTool(
 		fetcher: typeof fetch;
 	}
 ): Promise<ExtensionAiToolCallResult> {
-	if (scope.kind === 'builtin') {
-		const tool = scope.builtinTools.find((t) => t.definition.name === name);
-		if (!tool) return { ok: false, error: `Unknown tool "${name}".` };
-		const d1 = getServerD1();
-		if (!d1) return { ok: false, error: m.common_db_unavailable() };
-		return tool.execute(args, {
-			db: getServerDb(),
-			d1,
-			siteId: ctx.siteId,
-			userId: ctx.userId,
-			role: ctx.role,
-			origin: ctx.origin
-		});
+	const satelliteEndpoint = scope.satelliteEndpointsByTool.get(name);
+	if (satelliteEndpoint) {
+		return callSatelliteAiTool(ctx.origin, satelliteEndpoint, name, args, ctx.cookieHeader, ctx.fetcher);
 	}
 
-	if (!scope.satelliteEndpoint) {
-		return { ok: false, error: 'Cette extension satellite n’expose pas encore d’endpoint aiToolsEndpoint.' };
-	}
-	return callSatelliteAiTool(ctx.origin, scope.satelliteEndpoint, name, args, ctx.cookieHeader, ctx.fetcher);
+	const tool = scope.localTools.find((t) => t.definition.name === name);
+	if (!tool) return { ok: false, error: `Unknown tool "${name}".` };
+	const d1 = getServerD1();
+	if (!d1) return { ok: false, error: m.common_db_unavailable() };
+	return tool.execute(args, {
+		db: getServerDb(),
+		d1,
+		siteId: ctx.siteId,
+		userId: ctx.userId,
+		role: ctx.role,
+		origin: ctx.origin
+	});
 }
 
 export const GET: RequestHandler = async ({ params, url, locals, request, fetch: svelteFetch }) => {
@@ -123,6 +201,8 @@ export const GET: RequestHandler = async ({ params, url, locals, request, fetch:
 		kind,
 		extensionId,
 		screenPath,
+		siteId: params.siteId,
+		role,
 		siteExtensions: site.extensions,
 		linkedScreens: site.linked_screens,
 		origin: url.origin,
@@ -144,7 +224,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request, fetch:
 	return json({
 		contextLabel: scope.label,
 		kind: scope.kind,
-		hasAiToolsEndpoint: scope.kind === 'builtin' ? scope.definitions.length > 0 : Boolean(scope.satelliteEndpoint),
+		hasAiToolsEndpoint: scope.definitions.length > 0,
 		tools: scope.definitions,
 		config: runtime
 			? {
@@ -191,6 +271,8 @@ export const POST: RequestHandler = async ({ params, request, url, locals, fetch
 		kind: typeof body.kind === 'string' ? body.kind : '',
 		extensionId: typeof body.extensionId === 'string' ? body.extensionId : undefined,
 		screenPath: typeof body.screenPath === 'string' ? body.screenPath : undefined,
+		siteId: params.siteId,
+		role,
 		siteExtensions: site.extensions,
 		linkedScreens: site.linked_screens,
 		origin: url.origin,

@@ -126,6 +126,9 @@ export interface Page {
   updated_at: string;
 }
 
+/** Page metadata without large block JSON payloads (`content` / `published_content`). */
+export type PageSummary = Omit<Page, 'content' | 'published_content'>;
+
 /** Create page payload */
 export interface CreatePagePayload {
   site_id: string;

@@ -221,11 +221,13 @@ export function rowLabel(dimension: AnalyticsDimension | AnalyticsFilterDimensio
 
 /** Dimensions qui peuvent filtrer tout le rapport d'un clic sur leur ligne. */
 export function isFilterDimension(dimension: AnalyticsDimension): dimension is AnalyticsFilterDimension {
-	return !['click', 'contact', 'outbound', 'download', 'form', 'block', 'goal'].includes(dimension);
+	return !['contact', 'outbound', 'download', 'form', 'goal'].includes(dimension);
 }
 
 export const FILTER_TITLES: Record<AnalyticsFilterDimension, Label> = {
 	page: m.stats_filter_page,
+	click: m.stats_filter_click,
+	block: m.stats_filter_block,
 	landing: m.stats_filter_landing,
 	channel: m.stats_filter_channel,
 	source: m.stats_filter_source,
@@ -254,6 +256,7 @@ export type MetricId =
 	| 'visitors'
 	| 'sessions'
 	| 'pageviews'
+	| 'clicks'
 	| 'engagement'
 	| 'bounceRate'
 	| 'conversions'
@@ -294,6 +297,13 @@ export const METRICS: MetricDefinition[] = [
 		value: (metrics) => metrics.pageviews,
 		format: formatNumber,
 		hint: m.stats_metric_pageviews_hint
+	},
+	{
+		id: 'clicks',
+		label: m.stats_metric_clicks,
+		value: (metrics) => metrics.clicks,
+		format: formatNumber,
+		hint: m.stats_metric_clicks_hint
 	},
 	{
 		id: 'engagement',

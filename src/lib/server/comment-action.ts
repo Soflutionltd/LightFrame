@@ -102,6 +102,7 @@ export async function handleComment({
 						siteName: site.name,
 						postTitle: post.title,
 						authorName: values.name,
+						authorEmail: values.email,
 						content: values.content,
 						moderationUrl: `${url.origin}/admin/comments`,
 						unverified: botCheck === 'unverified',

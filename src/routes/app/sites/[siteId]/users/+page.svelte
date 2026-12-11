@@ -174,6 +174,7 @@
 									<div class="person-text">
 										<span class="person-name">
 											{member.name}
+											{#if member.username}<span class="person-handle">@{member.username}</span>{/if}
 											{#if member.userId === data.currentUserId}<span class="you">{m.users_you()}</span>{/if}
 										</span>
 										{#if member.name !== member.email}<span class="person-email">{member.email}</span>{/if}
@@ -605,9 +606,16 @@
 
 	.person-name {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
 		font-weight: 600;
+	}
+
+	.person-handle {
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--color-text-secondary);
 	}
 
 	.person-email {

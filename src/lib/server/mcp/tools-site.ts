@@ -3,10 +3,14 @@
  */
 import * as z from 'zod';
 import { getServerD1, getServerDb } from '#lib/db/server.js';
+import { EXTENSIONS, isExtensionId, type ExtensionId } from '#lib/extensions/index.js';
 import { requestTranslation } from '#lib/server/content-i18n/context.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import type { MenuItem } from '#lib/types/content.js';
-import type { GlobalStyles } from '#lib/types/site.js';
+import { TEMPLATE_PART_AREAS, type GlobalStyles, type PageContent, type SEODefaults, type SiteSettings } from '#lib/types/index.js';
+import { SITE_LANGUAGES, type SiteLanguage } from '#lib/utils/site-settings.js';
+import { UNSAFE_BLOCKS, unsafeBlockValue } from './block-safety.js';
+import { sanitizeCustomCss } from '#lib/utils/custom-css.js';
 import { FONT_OPTIONS } from '#lib/utils/fonts.js';
 import { safeLinkHref } from '#lib/utils/rich-text.js';
 import { createBlockFromWidget, widgetDefinitions } from '#lib/utils/widgets.js';
@@ -183,7 +187,8 @@ const stylesGet = defineTool(
 			fonts: { heading: fontLabel(styles.fonts?.heading), body: fontLabel(styles.fonts?.body) },
 			available_fonts: fontLabels,
 			border_radius: styles.borderRadius ?? null,
-			motion: styles.motion ?? 'none'
+			motion: styles.motion ?? 'none',
+			custom_css: styles.customCss ?? ''
 		});
 	}
 );
@@ -193,7 +198,7 @@ const stylesUpdate = defineTool(
 		name: 'styles_update',
 		title: 'Change the look of the site',
 		description:
-			'Changes colours, fonts, corner radius or scroll animations of the whole site, as a DRAFT: visitors see nothing until site_settings_publish. Only the fields given are changed. Pass the version returned by styles_get so you never overwrite someone else\'s edits. Needs the admin role.',
+			'Changes colours, fonts, corner radius, scroll animations or custom CSS of the whole site, as a DRAFT: visitors see nothing until site_settings_publish. Only the fields given are changed. Pass the version returned by styles_get so you never overwrite someone else\'s edits. Needs the admin role.',
 		inputSchema: z.object({
 			site_id: z.string(),
 			version: z.string().trim().min(1).max(64).describe('Required: the version returned by styles_get. The write is refused if styles changed since.'),
@@ -215,7 +220,8 @@ const stylesUpdate = defineTool(
 				.regex(/^\d{1,3}(?:\.\d{1,2})?(?:px|rem|em)$/)
 				.optional()
 				.describe('Corner radius, e.g. "8px".'),
-			motion: z.enum(['none', 'reveal']).optional().describe('"reveal" fades blocks in while scrolling.')
+			motion: z.enum(['none', 'reveal']).optional().describe('"reveal" fades blocks in while scrolling.'),
+			custom_css: z.string().max(32768).optional().describe('Optional custom CSS rules scoped to the site (sanitized server-side).')
 		}),
 		annotations: DRAFT_WRITE
 	},
@@ -238,6 +244,10 @@ const stylesUpdate = defineTool(
 		}
 		if (input.border_radius !== undefined) next.borderRadius = input.border_radius;
 		if (input.motion !== undefined) next.motion = input.motion;
+		if (input.custom_css !== undefined) {
+			const clean = sanitizeCustomCss(input.custom_css);
+			next.customCss = clean || undefined;
+		}
 		if (JSON.stringify(next) === JSON.stringify(current)) return failure('Nothing to change: the values given are the current ones.');
 		await getServerDb().updateSite(input.site_id, { global_styles: next });
 		return success({
@@ -331,4 +341,304 @@ const blocksCatalog = defineTool(
 	}
 );
 
-export const siteTools = [menusList, menuSave, stylesGet, stylesUpdate, siteSettingsPublish, blocksCatalog];
+const areaSchema = z.enum(TEMPLATE_PART_AREAS);
+
+const templatePartGet = defineTool(
+	{
+		name: 'template_part_get',
+		title: 'Read a global template part',
+		description:
+			'Returns the draft and published block tree for a site template part (header, footer, or overlay), or all template parts when area is omitted.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			area: areaSchema.optional().describe('Template part area to inspect: header, footer, or overlay.')
+		}),
+		annotations: READ_ONLY
+	},
+	async (caller, input) => {
+		await requireSiteAccess(eventOf(caller), input.site_id, 'editor');
+		const db = getServerDb();
+		if (input.area) {
+			const part = await db.getTemplatePart(input.site_id, input.area);
+			return success({
+				conclusion: part
+					? `Template part "${input.area}" (${part.status}, ${part.content.blocks.length} top-level block(s)).`
+					: `No custom template part for "${input.area}" (default layout active).`,
+				template_part: part
+			});
+		}
+		const parts = await db.getTemplateParts(input.site_id);
+		return success({
+			conclusion: `${parts.length} custom template part(s) configured.`,
+			template_parts: parts
+		});
+	}
+);
+
+const templatePartSave = defineTool(
+	{
+		name: 'template_part_save',
+		title: 'Save a template part draft',
+		description:
+			'Creates or updates a site template part (header, footer, or overlay) in draft without affecting the live site. Call template_part_publish to push it live. Needs the admin role.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			area: areaSchema.describe('Template part area: header, footer, or overlay.'),
+			title: z.string().trim().max(120).optional().describe('Optional label for this template part.'),
+			blocks: z.array(z.record(z.string(), z.unknown())).describe('Top-level block tree for this template part.')
+		}),
+		annotations: DRAFT_WRITE
+	},
+	async (caller, input) => {
+		await requireSiteAccess(eventOf(caller), input.site_id, 'admin');
+		const content = { blocks: input.blocks } as unknown as PageContent;
+		const unsafe = unsafeBlockValue(content.blocks);
+		if (unsafe !== null) return failure(`${UNSAFE_BLOCKS} (${unsafe})`);
+		const db = getServerDb();
+		const part = await db.upsertTemplatePart(input.site_id, input.area, content, {
+			title: input.title
+		});
+		return success({
+			conclusion: `Template part "${input.area}" saved as draft (${part.content.blocks.length} block(s)). Call template_part_publish to put it live.`,
+			template_part: part
+		});
+	}
+);
+
+const templatePartPublish = defineTool(
+	{
+		name: 'template_part_publish',
+		title: 'Publish a template part',
+		description:
+			'Publishes the draft of a template part (header, footer, or overlay) to the live site. Needs the user\'s agreement before writing live.',
+		inputSchema: z.object({
+			site_id: z.string(),
+			area: areaSchema.describe('Template part area to publish: header, footer, or overlay.'),
+			approval_id: approvalIdSchema
+		}),
+		annotations: LIVE_WRITE
+	},
+	async (caller, input) => {
+		await requireSiteAccess(eventOf(caller), input.site_id, 'admin');
+		const db = getServerDb();
+		const current = await db.getTemplatePart(input.site_id, input.area);
+		if (!current) return failure(`Template part "${input.area}" does not exist yet. Call template_part_save first.`);
+		const summary = `Put online the "${input.area}" template part (${current.content.blocks.length} top-level block(s)): every page of the public site changes at once.`;
+		const pending = await awaitingApproval(caller, {
+			tool: 'template_part_publish',
+			siteId: input.site_id,
+			request: { site_id: input.site_id, area: input.area, updated_at: current.updated_at },
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'settings_publish', styles: null, menus: [] }
+		});
+		if (pending) return pending;
+		const published = await db.publishTemplatePart(input.site_id, input.area);
+		if (!published) return failure(`Template part "${input.area}" could not be published.`);
+		return liveWriteDone(
+			caller,
+			{ tool: 'template_part_publish', siteId: input.site_id, summary },
+			{ conclusion: `Template part "${input.area}" is now live.`, template_part: published }
+		);
+	}
+);
+
+const SITE_LANG_IDS = SITE_LANGUAGES.map((entry) => entry.id) as [SiteLanguage, ...SiteLanguage[]];
+const siteLangSchema = z.enum(SITE_LANG_IDS);
+
+const siteSettingsGet = defineTool(
+	{
+		name: 'site_settings_get',
+		title: 'Read site general settings',
+		description:
+			'Reads general settings of a site: name, slug, favicon, SEO defaults, primary language, translation languages and auto-detect setting, tagline, logo, comments, inquiry email, and active built-in extensions.',
+		inputSchema: z.object({ site_id: z.string().describe('Site id from site_overview.') }),
+		annotations: READ_ONLY
+	},
+	async (caller, input) => {
+		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'author');
+		return success({
+			conclusion: `General settings of "${site.name}".`,
+			site_id: site.id,
+			name: site.name,
+			slug: site.slug,
+			favicon_url: site.favicon_url ?? null,
+			seo_defaults: site.seo_defaults,
+			settings: site.settings,
+			extensions: site.extensions,
+			available_extensions: EXTENSIONS.map((ext) => ({ id: ext.id, name: ext.name, description: ext.description })),
+			is_published: site.is_published
+		});
+	}
+);
+
+const siteSettingsUpdate = defineTool(
+	{
+		name: 'site_settings_update',
+		title: 'Update site general settings',
+		description:
+			'Updates general site settings: site name, favicon, default SEO metadata (title, description, image, noindex, disallowAiTraining), language & translations (language, translationEnabled, languages, autoDetectLanguage), tagline, logo, inquiryEmail, comments, footerWordmark, or active built-in extensions. Needs admin role and user approval.',
+		inputSchema: z.object({
+			site_id: z.string().describe('Site id from site_overview.'),
+			name: z.string().trim().min(1).max(120).optional(),
+			favicon_url: z.string().trim().max(500).nullable().optional(),
+			seo_defaults: z
+				.object({
+					title: z.string().trim().max(120).optional(),
+					description: z.string().trim().max(320).optional(),
+					image: z.string().trim().max(500).optional(),
+					disallowAiTraining: z.boolean().optional(),
+					noindex: z.boolean().optional()
+				})
+				.optional(),
+			settings: z
+				.object({
+					tagline: z.string().trim().max(160).optional(),
+					language: siteLangSchema.optional(),
+					translationEnabled: z.boolean().optional(),
+					languages: z.array(siteLangSchema).max(26).optional(),
+					autoDetectLanguage: z.boolean().optional(),
+					postsPerPage: z.number().int().min(1).max(50).optional(),
+					inquiryEmail: z.string().trim().max(160).optional(),
+					comments: z.boolean().optional(),
+					logo: z.string().trim().max(500).optional(),
+					footerWordmark: z.boolean().optional()
+				})
+				.optional(),
+			extensions: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+			approval_id: approvalIdSchema
+		}),
+		annotations: LIVE_WRITE
+	},
+	async (caller, input) => {
+		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'admin');
+		const changed: string[] = [];
+
+		let nextExtensions: ExtensionId[] | undefined;
+		if (input.extensions !== undefined) {
+			const invalid = input.extensions.filter((id) => !isExtensionId(id));
+			if (invalid.length > 0) {
+				return failure(`Unknown built-in extension(s): ${invalid.join(', ')}. Call site_settings_get to see available_extensions.`);
+			}
+			nextExtensions = [...new Set(input.extensions)] as ExtensionId[];
+			changed.push(`extensions=[${nextExtensions.join(', ')}]`);
+		}
+
+		if (input.name !== undefined) changed.push(`name="${input.name}"`);
+		if (input.favicon_url !== undefined) changed.push('favicon_url');
+		if (input.seo_defaults !== undefined) changed.push('seo_defaults');
+		if (input.settings !== undefined) changed.push(`settings(${Object.keys(input.settings).join(', ')})`);
+
+		if (changed.length === 0) return failure('Nothing to update: provide at least one setting field.');
+
+		const summary = `Update general settings of "${site.name}": ${changed.join(', ')}. Changes take effect immediately on the public site.`;
+		const request = {
+			site_id: site.id,
+			name: input.name,
+			favicon_url: input.favicon_url,
+			seo_defaults: input.seo_defaults,
+			settings: input.settings,
+			extensions: nextExtensions
+		};
+		const pending = await awaitingApproval(caller, {
+			tool: 'site_settings_update',
+			siteId: site.id,
+			request,
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'site_settings_update', summary }
+		});
+		if (pending) return pending;
+
+		const nextSeo: SEODefaults | undefined = input.seo_defaults
+			? { ...site.seo_defaults, ...input.seo_defaults }
+			: undefined;
+		const nextSettings: SiteSettings | undefined = input.settings
+			? {
+					...site.settings,
+					...input.settings,
+					...(input.settings.languages
+						? {
+								languages: [...new Set(input.settings.languages)].filter(
+									(lang) => lang !== (input.settings?.language ?? site.settings.language ?? 'fr')
+								)
+							}
+						: {})
+				}
+			: undefined;
+
+		const updated = await getServerDb().updateSite(site.id, {
+			...(input.name !== undefined ? { name: input.name } : {}),
+			...(input.favicon_url !== undefined ? { favicon_url: input.favicon_url ?? '' } : {}),
+			...(nextSeo !== undefined ? { seo_defaults: nextSeo } : {}),
+			...(nextSettings !== undefined ? { settings: nextSettings } : {}),
+			...(nextExtensions !== undefined ? { extensions: nextExtensions } : {})
+		});
+
+		return liveWriteDone(
+			caller,
+			{ tool: 'site_settings_update', siteId: site.id, summary },
+			{
+				conclusion: `General settings of "${updated.name}" updated.`,
+				name: updated.name,
+				seo_defaults: updated.seo_defaults,
+				settings: updated.settings,
+				extensions: updated.extensions
+			}
+		);
+	}
+);
+
+const menuDelete = defineTool(
+	{
+		name: 'menu_delete',
+		title: 'Delete a menu',
+		description:
+			'Permanently deletes a menu of the site (identified by slug from menus_list). Needs editor role and user approval.',
+		inputSchema: z.object({
+			site_id: z.string().describe('Site id from site_overview.'),
+			slug: z.string().trim().min(1).max(60).describe('Menu slug from menus_list.'),
+			approval_id: approvalIdSchema
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: true }
+	},
+	async (caller, input) => {
+		const { site } = await requireSiteAccess(eventOf(caller), input.site_id, 'editor');
+		const db = getServerDb();
+		const menu = await db.getMenuBySlug(site.id, input.slug);
+		if (!menu) return failure(`No menu with slug "${input.slug}" on this site.`);
+
+		const summary = `Permanently delete the menu "${menu.name}" (${menu.slug}) on "${site.name}".`;
+		const pending = await awaitingApproval(caller, {
+			tool: 'menu_delete',
+			siteId: site.id,
+			request: { site_id: site.id, menu_id: menu.id, slug: menu.slug },
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'menu_delete', slug: menu.slug, name: menu.name }
+		});
+		if (pending) return pending;
+
+		await db.deleteMenu(menu.id);
+		return liveWriteDone(
+			caller,
+			{ tool: 'menu_delete', siteId: site.id, summary },
+			{ conclusion: `Menu "${menu.name}" (${menu.slug}) deleted.` }
+		);
+	}
+);
+
+export const siteTools = [
+	menusList,
+	menuSave,
+	menuDelete,
+	stylesGet,
+	stylesUpdate,
+	siteSettingsGet,
+	siteSettingsUpdate,
+	siteSettingsPublish,
+	blocksCatalog,
+	templatePartGet,
+	templatePartSave,
+	templatePartPublish
+];

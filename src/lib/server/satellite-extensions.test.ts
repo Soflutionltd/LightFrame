@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	fetchSatelliteManifest,
+	probeSatelliteManifest,
 	resolveSatelliteManifestUrl,
 	screensFromSatelliteManifest
 } from './satellite-extensions.js';
@@ -51,10 +52,26 @@ describe('satellite extension manifest installer', () => {
 
 		const result = await fetchSatelliteManifest('https://site.example', '/admin/crm', fakeFetch);
 		expect(result.manifest.id).toBe('crm-lite');
-		expect(result.screens).toEqual([
-			{ label: 'Clients', path: '/admin/crm' },
-			{ label: 'Paramètres CRM', path: '/admin/crm/settings', sidebar: false }
-		]);
+		expect(result.screens).toHaveLength(2);
+		expect(result.screens[0]).toMatchObject({
+			label: 'Clients',
+			path: '/admin/crm',
+			version: '1.0.0',
+			manifestPath: '/admin/crm',
+			extensionId: 'crm-lite',
+			author: 'MonApp',
+			description: 'Gestion clients.'
+		});
+		expect(result.screens[0].installedAt).toBeTruthy();
+		expect(result.screens[0].approvedPermissions).toEqual(['site:read', 'collections:write']);
+		expect(result.screens[1]).toMatchObject({
+			label: 'Paramètres CRM',
+			path: '/admin/crm/settings',
+			sidebar: false,
+			version: '1.0.0',
+			manifestPath: '/admin/crm',
+			extensionId: 'crm-lite'
+		});
 	});
 
 	it('rejects compiled manifests when installing as a satellite', () => {
@@ -73,5 +90,48 @@ describe('satellite extension manifest installer', () => {
 				'/admin/compiled'
 			)
 		).toThrow(ExtensionManifestError);
+	});
+
+	it('probes satellite manifests cleanly for health scoring (ok, missing, unreachable)', async () => {
+		const missing = await probeSatelliteManifest(
+			'https://site.example',
+			'/admin/catalogue',
+			async () => new Response('Not found', { status: 404 })
+		);
+		expect(missing).toEqual({ status: 'missing' });
+
+		const serverError = await probeSatelliteManifest(
+			'https://site.example',
+			'/admin/catalogue',
+			async () => new Response('Error', { status: 502 })
+		);
+		expect(serverError).toEqual({ status: 'unreachable', httpStatus: 502 });
+
+		const ok = await probeSatelliteManifest(
+			'https://site.example',
+			'/admin/catalogue',
+			async () =>
+				new Response(
+					JSON.stringify({
+						apiVersion: 1,
+						id: 'catalogue',
+						name: 'Catalogue',
+						version: '1.2.0',
+						description: 'Catalogue produits',
+						author: 'MonApp',
+						mode: 'satellite',
+						permissions: ['site:read'],
+						screens: [{ label: 'Catalogue', path: '/admin/catalogue' }],
+						updatedAt: '2026-12-01'
+					}),
+					{ status: 200, headers: { 'content-type': 'application/json' } }
+				)
+		);
+		expect(ok.status).toBe('ok');
+		if (ok.status === 'ok') {
+			expect(ok.manifest.version).toBe('1.2.0');
+			expect(ok.manifest.updatedAt).toBe('2026-12-01');
+			expect(ok.signature).toEqual({ status: 'unsigned' });
+		}
 	});
 });

@@ -5,8 +5,8 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { AppTopbar, DataTable } from '#lib/components/app/index.js';
   import { ui } from '#lib/stores/ui.svelte.js';
-  import { Plus, FileText, Edit, Copy, Trash2, Clock, Home, Check, PenSquare, X, ChevronRight, CornerDownRight } from '#lib/components/icons.js';
-  import type { Page } from '#lib/types/index.js';
+  import { Plus, FileText, Edit, Copy, Trash2, Clock, Home, Check, PenSquare, X, ChevronRight, CornerDownRight, Globe } from '#lib/components/icons.js';
+  import type { Page, PageSummary } from '#lib/types/index.js';
   import { descendantsOf, leafSlug, treeRows } from '#lib/utils/page-tree.js';
   import { getLocale, relativeTime } from '#lib/i18n.js';
   import { m } from '#lib/paraglide/messages.js';
@@ -29,7 +29,7 @@
     scheduledFor: string;
   }
 
-  function toRow(p: Page): PageRow {
+  function toRow(p: PageSummary): PageRow {
     return {
       id: p.id,
       title: p.title,
@@ -232,7 +232,7 @@
 
   async function deleteOne(p: PageRow) {
     if (!requireWritable()) return;
-    if (!confirm(m.common_delete_confirm({ title: p.title }))) return;
+    if (!(await ui.confirm({ message: m.common_delete_confirm({ title: p.title }), tone: 'danger' }))) return;
     const n = await deletePages([p.id]);
     if (n) ui.success(m.pages_deleted());
     else ui.error(m.common_delete_failed());
@@ -240,7 +240,7 @@
 
   async function bulkDelete(ids: string[], clear: () => void) {
     if (!requireWritable()) return;
-    if (!confirm(m.pages_bulk_delete_confirm({ count: ids.length }))) return;
+    if (!(await ui.confirm({ message: m.pages_bulk_delete_confirm({ count: ids.length }), tone: 'danger' }))) return;
     const n = await deletePages(ids);
     clear();
     if (n) ui.success(m.pages_bulk_deleted({ count: n }));
@@ -273,6 +273,10 @@
     emptyHint={m.pages_empty_hint()}
   >
     {#snippet toolbarEnd()}
+      <a class="btn btn-secondary" href="/app/sites/{siteId}/tools/import">
+        <Globe size={16} />
+        {m.clone_btn()}
+      </a>
       <button type="button" class="btn btn-primary" onclick={() => createPage()}>
         <Plus size={18} />
         {m.pages_new()}
@@ -437,6 +441,17 @@
   .btn-primary:hover {
     filter: brightness(1.05);
     transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+  }
+
+  .btn-secondary:hover {
+    background: var(--color-bg-secondary);
+    border-color: var(--color-border-hover);
   }
 
   .bulk-btn {

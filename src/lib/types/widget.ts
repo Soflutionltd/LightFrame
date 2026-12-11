@@ -27,6 +27,10 @@ export interface PropSchema {
   max?: number;
   step?: number;
   group?: string;
+  /** Champs typés pour chaque élément d'un prop de type `array`. */
+  itemSchema?: PropSchema[];
+  /** Clé utilisée comme titre d'aperçu d'un élément dans l'éditeur visuel de liste. */
+  itemLabelKey?: string;
 }
 
 /** Widget definition */
@@ -56,6 +60,28 @@ export interface BlockBinding {
   path: string;
 }
 
+/** Visibilité d'un bloc par point de rupture (`false` = masqué sur cet appareil). */
+export interface BlockVisibility {
+  desktop?: boolean;
+  tablet?: boolean;
+  mobile?: boolean;
+}
+
+/** Animation d'apparition au scroll d'un bloc (CSS + IntersectionObserver léger). */
+export type BlockAnimationType =
+  | 'none'
+  | 'fade-in'
+  | 'slide-up'
+  | 'slide-left'
+  | 'slide-right'
+  | 'scale-in';
+
+export interface BlockAnimation {
+  type: BlockAnimationType;
+  durationMs?: number;
+  delayMs?: number;
+}
+
 /** Block instance - what gets saved to the database */
 export interface Block {
   id: string;
@@ -67,6 +93,12 @@ export interface Block {
    */
   bindings?: Record<string, BlockBinding>;
   styles: Record<string, string>;
+  /** Styles appliqués au survol (`:hover`) côté rendu public (CSS pur). */
+  hoverStyles?: Record<string, string>;
+  /** Visibilité par appareil (desktop / tablet / mobile). */
+  visibility?: BlockVisibility;
+  /** Animation d'apparition au scroll (respecte `prefers-reduced-motion`). */
+  animation?: BlockAnimation;
   children?: Block[];
   responsive?: {
     tablet?: {

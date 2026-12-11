@@ -1,9 +1,10 @@
 /**
  * LIGHTFRAME — Moteur d'exécution du chat IA du constructeur.
  *
- * Réutilise la même grammaire d'édition que MCP (`planPageEdits`, `applyEdits`, `unsafeBlockValue`)
- * et prend en charge Anthropic (Claude Haiku/Sonnet/Opus/Fable + modèles libres), OpenAI et
- * Cloudflare Workers AI.
+ * Réutilise la même grammaire d'édition que MCP (`planPageEdits`, `applyEdits`, `unsafeBlockValue`),
+ * compacte l'arbre de blocs et le catalogue de widgets, court-circuite les salutations à 0 token,
+ * active le Prompt Caching (Anthropic explicite, OpenAI/Gemini préfixe stable) et suit la
+ * consommation réelle (entrée non cachée, lecture cache, écriture cache, sortie).
  */
 
 import * as z from 'zod';
@@ -13,8 +14,12 @@ import { UNSAFE_BLOCKS, unsafeBlockValue } from '#lib/server/mcp/block-safety.js
 import { MAX_PAGE_EDITS, pageEditSchema, planPageEdits, type PageEdit } from '#lib/server/mcp/page-edits.js';
 import { ENGINE_BOUNDARY_RULE } from '#lib/ai/engine-boundary.js';
 import type { Block } from '#lib/types/widget.js';
-import { widgetDefinitions } from '#lib/utils/widgets.js';
 import type { AiChatProvider } from '#lib/ai/models.js';
+import {
+	buildCompactWidgetCatalog,
+	compactBlocksForPrompt,
+	matchTrivialGreeting
+} from './prompt-optimize.js';
 
 export interface ChatTurn {
 	role: 'user' | 'assistant';
@@ -43,8 +48,13 @@ export interface BuilderChatResult {
 	blocks: Block[];
 	touchedBlockId: string | null;
 	editsCount: number;
+	/** Tokens d'entrée facturés au tarif standard (hors cache). */
 	inputTokens: number;
 	outputTokens: number;
+	/** Tokens d'entrée servis depuis le cache du fournisseur (-90 % à -95 %). */
+	cacheReadTokens: number;
+	/** Tokens écrits dans le cache du fournisseur (Anthropic 1,25×). */
+	cacheWriteTokens: number;
 }
 
 interface RawProviderReply {
@@ -52,8 +62,20 @@ interface RawProviderReply {
 	edits: unknown[] | null;
 	inputTokens: number;
 	outputTokens: number;
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
 }
 
+interface PreparedPrompt {
+	/** Préfixe strictement stable d'un tour à l'autre : maximise les hits de cache. */
+	staticPrefix: string;
+	/** État compacté de la page courante (sans valeurs par défaut ni blobs base64). */
+	pageContext: string;
+	/** Message utilisateur enrichi du bloc sélectionné (évite d'invalider le cache système). */
+	userContent: string;
+}
+
+const MAX_HISTORY_TURNS = 8;
 const editsArraySchema = z.array(pageEditSchema).max(MAX_PAGE_EDITS);
 
 const APPLY_EDITS_INPUT_SCHEMA = {
@@ -85,52 +107,60 @@ const APPLY_EDITS_INPUT_SCHEMA = {
 	required: ['edits']
 } as const;
 
-function buildWidgetCatalogPrompt(extensions: readonly ExtensionId[]): string {
-	return widgetDefinitions
-		.filter((widget) => isComponentAvailable(widget.name, extensions))
-		.map((widget) => {
-			const propKeys = Object.keys(widget.defaultProps).join(', ');
-			const styleKeys = Object.keys(widget.defaultStyles).join(', ');
-			return `- ${widget.name}${widget.isContainer ? ' (container)' : ''}: props=[${propKeys}] styles=[${styleKeys}]`;
-		})
-		.join('\n');
-}
+function buildPreparedPrompt(input: BuilderChatRequest, useJsonMode: boolean): PreparedPrompt {
+	const catalog = buildCompactWidgetCatalog(input.extensions);
+	const compactBlocks = compactBlocksForPrompt(input.blocks, {
+		selectedBlockId: input.selectedBlockId,
+		userMessage: input.message
+	});
+	const pageJson = JSON.stringify(compactBlocks);
 
-function buildSystemPrompt(input: BuilderChatRequest, useJsonMode: boolean): string {
-	const catalog = buildWidgetCatalogPrompt(input.extensions);
-	const pageJson = JSON.stringify(input.blocks);
-	const parts = [
-		'You are the live page-builder assistant inside LightFrame CMS.',
-		'Reply in the same language as the user, concisely and clearly.',
+	const staticParts = [
+		'You are the LightFrame AI page-builder assistant.',
+		'Reply concisely in plain text (no raw Markdown asterisks) in the same language as the user.',
 		`Site language: ${input.siteLanguage || 'fr'}.`,
-		input.pageTitle ? `Current page: "${input.pageTitle}" (slug: ${input.pageSlug || '/'}).` : '',
-		input.selectedBlockId ? `Currently selected block id: ${input.selectedBlockId}.` : '',
-		input.siteBrief ? `Site editorial instructions:\n${input.siteBrief}` : '',
-		`Available widgets for this site:\n${catalog}`,
-		'Rules:',
-		`- ${ENGINE_BOUNDARY_RULE} When refusing, return zero edits.`,
-		'- Only use available widget component names listed above.',
-		'- Never use javascript:, vbscript:, or data:text/html URLs.',
-		'- When modifying existing blocks, reference their exact block_id from the current page tree.',
-		'- When inserting a new block, omit id (or provide a unique one); include { component, props, styles, children? }.',
-		'- Keep existing content and styles intact unless asked to change them.',
-		useJsonMode
-			? 'Respond ONLY with valid JSON: {"reply": "short explanation", "edits": [ ...optional page edit ops... ]}. Each op is {op:"update",block_id,props?,styles?} or {op:"insert",parent_id:null|string,index?,block:{component,props,styles,children?}} or {op:"move",block_id,parent_id:null|string,index} or {op:"remove",block_id}. If no edit is needed, return "edits": [].'
-			: 'When the user asks to edit the page, call the `apply_page_edits` tool with the exact operations. If the user only asks a question or advice, answer directly without calling the tool.',
-		`Current page blocks JSON:\n${pageJson}`
+		input.siteBrief ? `Site editorial brief:\n${input.siteBrief}` : '',
+		`Available widgets:\n${catalog}`,
+		[
+			'Rules:',
+			`- ${ENGINE_BOUNDARY_RULE} When refusing, return zero edits.`,
+			'- Only use available widget names listed above. Never use javascript:, vbscript:, or data:text/html URLs.',
+			'- Reference exact block_id values from the page tree when editing. Default/empty props and styles are omitted in the JSON below; keep untouched properties intact.',
+			'- When inserting a block, omit id (or provide a unique one) and include { component, props, styles, children? }.',
+			useJsonMode
+				? '- Respond ONLY with valid JSON: {"reply":"short explanation","edits":[...]} where each op is {op:"update",block_id,props?,styles?} | {op:"insert",parent_id:null|string,index?,block:{component,props,styles,children?}} | {op:"move",block_id,parent_id:null|string,index} | {op:"remove",block_id}. Use "edits":[] if no edit is needed.'
+				: '- Call `apply_page_edits` when editing the page. For questions or advice, reply directly without calling the tool.'
+		].join('\n')
 	];
-	return parts.filter(Boolean).join('\n\n');
+
+	const pageParts = [
+		input.pageTitle ? `Page: "${input.pageTitle}" (${input.pageSlug || '/'})` : '',
+		`Blocks JSON:\n${pageJson}`
+	];
+
+	const userContent = input.selectedBlockId
+		? `[Selected block: ${input.selectedBlockId}]\n${input.message}`
+		: input.message;
+
+	return {
+		staticPrefix: staticParts.filter(Boolean).join('\n\n'),
+		pageContext: pageParts.filter(Boolean).join('\n'),
+		userContent
+	};
 }
 
-async function callAnthropic(input: BuilderChatRequest, systemPrompt: string): Promise<RawProviderReply> {
+async function callAnthropic(input: BuilderChatRequest, prompt: PreparedPrompt): Promise<RawProviderReply> {
 	const fetcher = input.fetcher ?? fetch;
 	const messages = [
-		...input.history.slice(-16).map((turn) => ({ role: turn.role, content: turn.content })),
-		{ role: 'user' as const, content: input.message }
+		...input.history.slice(-MAX_HISTORY_TURNS).map((turn) => ({ role: turn.role, content: turn.content })),
+		{ role: 'user' as const, content: prompt.userContent }
 	];
 
 	// Note: tool_choice MUST stay 'auto' (never forced) so Claude Opus 5.5 and Claude Fable 5.2
 	// work with adaptive thinking without returning a 400 error.
+	// Two ephemeral cache breakpoints:
+	// 1) staticPrefix (+ tools): survives page edits across turns;
+	// 2) pageContext: hits on follow-up turns when the page tree has not changed.
 	const res = await fetcher('https://api.anthropic.com/v1/messages', {
 		method: 'POST',
 		headers: {
@@ -141,7 +171,18 @@ async function callAnthropic(input: BuilderChatRequest, systemPrompt: string): P
 		body: JSON.stringify({
 			model: input.model,
 			max_tokens: 4096,
-			system: systemPrompt,
+			system: [
+				{
+					type: 'text',
+					text: prompt.staticPrefix,
+					cache_control: { type: 'ephemeral' }
+				},
+				{
+					type: 'text',
+					text: prompt.pageContext,
+					cache_control: { type: 'ephemeral' }
+				}
+			],
 			messages,
 			tools: [
 				{
@@ -157,7 +198,12 @@ async function callAnthropic(input: BuilderChatRequest, systemPrompt: string): P
 	const payload = (await res.json().catch(() => ({}))) as {
 		error?: { message?: string };
 		content?: Array<{ type: string; text?: string; name?: string; input?: { summary?: string; edits?: unknown[] } }>;
-		usage?: { input_tokens?: number; output_tokens?: number };
+		usage?: {
+			input_tokens?: number;
+			output_tokens?: number;
+			cache_read_input_tokens?: number;
+			cache_creation_input_tokens?: number;
+		};
 	};
 
 	if (!res.ok) {
@@ -185,22 +231,38 @@ async function callAnthropic(input: BuilderChatRequest, systemPrompt: string): P
 		text: textParts.join('\n\n') || toolSummary,
 		edits,
 		inputTokens: payload.usage?.input_tokens ?? 0,
-		outputTokens: payload.usage?.output_tokens ?? 0
+		outputTokens: payload.usage?.output_tokens ?? 0,
+		cacheReadTokens: payload.usage?.cache_read_input_tokens ?? 0,
+		cacheWriteTokens: payload.usage?.cache_creation_input_tokens ?? 0
 	};
 }
 
 async function callOpenAICompatible(
 	input: BuilderChatRequest,
-	systemPrompt: string,
+	prompt: PreparedPrompt,
 	endpoint: string,
 	providerName: string,
-	extraHeaders: Record<string, string> = {}
+	extraHeaders: Record<string, string> = {},
+	useAnthropicCacheBlocks = false
 ): Promise<RawProviderReply> {
 	const fetcher = input.fetcher ?? fetch;
+	const systemMessage = useAnthropicCacheBlocks
+		? {
+				role: 'system' as const,
+				content: [
+					{ type: 'text', text: prompt.staticPrefix, cache_control: { type: 'ephemeral' } },
+					{ type: 'text', text: prompt.pageContext, cache_control: { type: 'ephemeral' } }
+				]
+			}
+		: {
+				role: 'system' as const,
+				content: `${prompt.staticPrefix}\n\n${prompt.pageContext}`
+			};
+
 	const messages = [
-		{ role: 'system' as const, content: systemPrompt },
-		...input.history.slice(-16).map((turn) => ({ role: turn.role, content: turn.content })),
-		{ role: 'user' as const, content: input.message }
+		systemMessage,
+		...input.history.slice(-MAX_HISTORY_TURNS).map((turn) => ({ role: turn.role, content: turn.content })),
+		{ role: 'user' as const, content: prompt.userContent }
 	];
 
 	const res = await fetcher(endpoint, {
@@ -237,7 +299,11 @@ async function callOpenAICompatible(
 				}>;
 			};
 		}>;
-		usage?: { prompt_tokens?: number; completion_tokens?: number };
+		usage?: {
+			prompt_tokens?: number;
+			completion_tokens?: number;
+			prompt_tokens_details?: { cached_tokens?: number };
+		};
 	};
 
 	if (!res.ok) {
@@ -256,37 +322,44 @@ async function callOpenAICompatible(
 		}
 	}
 
+	const totalPrompt = payload.usage?.prompt_tokens ?? 0;
+	const cacheRead = Math.min(totalPrompt, Math.max(0, payload.usage?.prompt_tokens_details?.cached_tokens ?? 0));
+
 	return {
 		text,
 		edits,
-		inputTokens: payload.usage?.prompt_tokens ?? 0,
-		outputTokens: payload.usage?.completion_tokens ?? 0
+		inputTokens: Math.max(0, totalPrompt - cacheRead),
+		outputTokens: payload.usage?.completion_tokens ?? 0,
+		cacheReadTokens: cacheRead,
+		cacheWriteTokens: 0
 	};
 }
 
-async function callOpenAI(input: BuilderChatRequest, systemPrompt: string): Promise<RawProviderReply> {
-	return await callOpenAICompatible(input, systemPrompt, 'https://api.openai.com/v1/chat/completions', 'OpenAI');
+async function callOpenAI(input: BuilderChatRequest, prompt: PreparedPrompt): Promise<RawProviderReply> {
+	return await callOpenAICompatible(input, prompt, 'https://api.openai.com/v1/chat/completions', 'OpenAI');
 }
 
-async function callOpenRouter(input: BuilderChatRequest, systemPrompt: string): Promise<RawProviderReply> {
+async function callOpenRouter(input: BuilderChatRequest, prompt: PreparedPrompt): Promise<RawProviderReply> {
+	const isClaudeModel = input.model.toLowerCase().startsWith('anthropic/');
 	return await callOpenAICompatible(
 		input,
-		systemPrompt,
+		prompt,
 		'https://openrouter.ai/api/v1/chat/completions',
 		'OpenRouter',
-		{ 'X-Title': 'LightFrame' }
+		{ 'X-Title': 'LightFrame' },
+		isClaudeModel
 	);
 }
 
-async function callGemini(input: BuilderChatRequest, systemPrompt: string): Promise<RawProviderReply> {
+async function callGemini(input: BuilderChatRequest, prompt: PreparedPrompt): Promise<RawProviderReply> {
 	const fetcher = input.fetcher ?? fetch;
 	const modelPath = encodeURIComponent(input.model.replace(/^models\//, ''));
 	const contents = [
-		...input.history.slice(-16).map((turn) => ({
+		...input.history.slice(-MAX_HISTORY_TURNS).map((turn) => ({
 			role: turn.role === 'assistant' ? 'model' : 'user',
 			parts: [{ text: turn.content }]
 		})),
-		{ role: 'user', parts: [{ text: input.message }] }
+		{ role: 'user', parts: [{ text: prompt.userContent }] }
 	];
 
 	const res = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent`, {
@@ -296,7 +369,9 @@ async function callGemini(input: BuilderChatRequest, systemPrompt: string): Prom
 			'x-goog-api-key': input.apiKey ?? ''
 		},
 		body: JSON.stringify({
-			systemInstruction: { parts: [{ text: systemPrompt }] },
+			systemInstruction: {
+				parts: [{ text: prompt.staticPrefix }, { text: prompt.pageContext }]
+			},
 			contents,
 			tools: [
 				{
@@ -344,7 +419,11 @@ async function callGemini(input: BuilderChatRequest, systemPrompt: string): Prom
 				}>;
 			};
 		}>;
-		usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+		usageMetadata?: {
+			promptTokenCount?: number;
+			candidatesTokenCount?: number;
+			cachedContentTokenCount?: number;
+		};
 	};
 
 	if (!res.ok) {
@@ -369,11 +448,16 @@ async function callGemini(input: BuilderChatRequest, systemPrompt: string): Prom
 		}
 	}
 
+	const totalPrompt = payload.usageMetadata?.promptTokenCount ?? 0;
+	const cacheRead = Math.min(totalPrompt, Math.max(0, payload.usageMetadata?.cachedContentTokenCount ?? 0));
+
 	return {
 		text: textParts.join('\n\n') || toolSummary,
 		edits,
-		inputTokens: payload.usageMetadata?.promptTokenCount ?? 0,
-		outputTokens: payload.usageMetadata?.candidatesTokenCount ?? 0
+		inputTokens: Math.max(0, totalPrompt - cacheRead),
+		outputTokens: payload.usageMetadata?.candidatesTokenCount ?? 0,
+		cacheReadTokens: cacheRead,
+		cacheWriteTokens: 0
 	};
 }
 
@@ -396,24 +480,24 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 	}
 }
 
-async function callWorkersAi(input: BuilderChatRequest, systemPrompt: string): Promise<RawProviderReply> {
+async function callWorkersAi(input: BuilderChatRequest, prompt: PreparedPrompt): Promise<RawProviderReply> {
 	if (!input.workersAi) {
 		throw new Error('Workers AI indisponible sur cette instance.');
 	}
 	const messages = [
-		{ role: 'system', content: systemPrompt },
-		...input.history.slice(-8).map((turn) => ({ role: turn.role, content: turn.content })),
-		{ role: 'user', content: input.message }
+		{ role: 'system', content: `${prompt.staticPrefix}\n\n${prompt.pageContext}` },
+		...input.history.slice(-MAX_HISTORY_TURNS).map((turn) => ({ role: turn.role, content: turn.content })),
+		{ role: 'user', content: prompt.userContent }
 	];
 	const out = (await input.workersAi.run(input.model, { messages })) as { response?: string } | string;
 	const rawText = typeof out === 'string' ? out : (out.response ?? '');
 	const parsed = extractJsonObject(rawText);
 	if (!parsed) {
-		return { text: rawText.trim(), edits: null, inputTokens: 0, outputTokens: 0 };
+		return { text: rawText.trim(), edits: null, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 	}
 	const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
 	const edits = Array.isArray(parsed.edits) ? parsed.edits : null;
-	return { text: reply, edits, inputTokens: 0, outputTokens: 0 };
+	return { text: reply, edits, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 }
 
 export function validateAndApplyBuilderEdits(params: {
@@ -460,19 +544,33 @@ export function validateAndApplyBuilderEdits(params: {
 }
 
 export async function runBuilderChat(input: BuilderChatRequest): Promise<BuilderChatResult> {
+	const greetingReply = matchTrivialGreeting(input.message, input.siteLanguage);
+	if (greetingReply) {
+		return {
+			reply: greetingReply,
+			blocks: input.blocks,
+			touchedBlockId: null,
+			editsCount: 0,
+			inputTokens: 0,
+			outputTokens: 0,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0
+		};
+	}
+
 	const useJsonMode = input.provider === 'workers-ai';
-	const systemPrompt = buildSystemPrompt(input, useJsonMode);
+	const prompt = buildPreparedPrompt(input, useJsonMode);
 
 	const raw =
 		input.provider === 'anthropic'
-			? await callAnthropic(input, systemPrompt)
+			? await callAnthropic(input, prompt)
 			: input.provider === 'openai'
-				? await callOpenAI(input, systemPrompt)
+				? await callOpenAI(input, prompt)
 				: input.provider === 'openrouter'
-					? await callOpenRouter(input, systemPrompt)
+					? await callOpenRouter(input, prompt)
 					: input.provider === 'gemini'
-						? await callGemini(input, systemPrompt)
-						: await callWorkersAi(input, systemPrompt);
+						? await callGemini(input, prompt)
+						: await callWorkersAi(input, prompt);
 
 	if (!raw.edits || raw.edits.length === 0) {
 		return {
@@ -481,7 +579,9 @@ export async function runBuilderChat(input: BuilderChatRequest): Promise<Builder
 			touchedBlockId: null,
 			editsCount: 0,
 			inputTokens: raw.inputTokens,
-			outputTokens: raw.outputTokens
+			outputTokens: raw.outputTokens,
+			cacheReadTokens: raw.cacheReadTokens,
+			cacheWriteTokens: raw.cacheWriteTokens
 		};
 	}
 
@@ -499,6 +599,8 @@ export async function runBuilderChat(input: BuilderChatRequest): Promise<Builder
 		touchedBlockId: applied.touchedBlockId,
 		editsCount: applied.editsCount,
 		inputTokens: raw.inputTokens,
-		outputTokens: raw.outputTokens
+		outputTokens: raw.outputTokens,
+		cacheReadTokens: raw.cacheReadTokens,
+		cacheWriteTokens: raw.cacheWriteTokens
 	};
 }

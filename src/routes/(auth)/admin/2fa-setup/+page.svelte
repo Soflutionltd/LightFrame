@@ -5,6 +5,7 @@
   Étape 3 : sauvegarder les codes de secours (copie ou .txt) + rappel du secours par e-mail
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { afterSignInPath } from '#lib/utils/after-sign-in.js';
   import { page } from '$app/state';
@@ -13,11 +14,12 @@
   import { twoFactor } from '#lib/auth-client.js';
   import { m } from '#lib/paraglide/messages.js';
   import { authErrorText } from '#lib/utils/auth-errors.js';
+  import { consumePending2faPassword } from '#lib/utils/pending-2fa-password.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  type Step = 'password' | 'verify' | 'backup';
+  type Step = 'auto' | 'password' | 'verify' | 'backup';
 
   let suggestedApps = $derived(['1Password', 'Google Authenticator', m.auth_totp_app_apple_passwords(), 'Authy']);
 
@@ -25,6 +27,7 @@
   let appName = $state('');
   let password = $state('');
   let code = $state('');
+  let lastAutoSubmittedCode = $state('');
   let loading = $state(false);
   let errorMessage = $state('');
 
@@ -44,29 +47,71 @@
     }
   }
 
-  async function enable(event: SubmitEvent) {
-    event.preventDefault();
+  async function enableWithPassword(rawPassword: string) {
     errorMessage = '';
-    if (!appName.trim()) {
-      errorMessage = m.profile_2fa_err_name_required();
-      return;
-    }
     loading = true;
     try {
-      const { data: res, error } = await twoFactor.enable({ password, method: 'totp' });
+      const { data: res, error } = await twoFactor.enable({ password: rawPassword, method: 'totp' });
       if (error || !res) {
         errorMessage = error?.status === 429 ? m.auth_err_rate_limited() : m.auth_enable_failed();
+        step = 'password';
         return;
       }
       if (res.method !== 'totp') {
         errorMessage = m.auth_totp_unavailable();
+        step = 'password';
         return;
       }
       totpURI = res.totpURI;
       manualSecret = extractSecret(res.totpURI);
       backupCodes = res.backupCodes ?? [];
       qrDataUrl = await QRCode.toDataURL(res.totpURI, { margin: 1, width: 220 });
+      code = '';
+      lastAutoSubmittedCode = '';
       step = 'verify';
+    } catch {
+      errorMessage = m.auth_err_generic();
+      step = 'password';
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(() => {
+    const rememberedPassword = consumePending2faPassword();
+    if (rememberedPassword) {
+      step = 'auto';
+      void enableWithPassword(rememberedPassword);
+    }
+  });
+
+  async function enable(event: SubmitEvent) {
+    event.preventDefault();
+    await enableWithPassword(password);
+  }
+
+  async function verifyTotpCode() {
+    errorMessage = '';
+    const cleaned = code.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(cleaned)) {
+      errorMessage = m.auth_err_code_invalid();
+      return;
+    }
+    loading = true;
+    try {
+      const { error } = await twoFactor.verifyTotp({ code: cleaned });
+      if (error) {
+        errorMessage = authErrorText(error);
+        return;
+      }
+      // Enregistre le nom choisi (ex. 1Password) ou un nom par défaut sur l'entrée multi-TOTP fraîchement créée.
+      const resolvedAppName = appName.trim() || m.profile_2fa_app_default_name();
+      await fetch('/api/account/two-factor/authenticators', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'name-initial', name: resolvedAppName })
+      }).catch(() => {});
+      step = 'backup';
     } catch {
       errorMessage = m.auth_err_generic();
     } finally {
@@ -76,25 +121,18 @@
 
   async function verify(event: SubmitEvent) {
     event.preventDefault();
-    errorMessage = '';
-    loading = true;
-    try {
-      const { error } = await twoFactor.verifyTotp({ code: code.trim() });
-      if (error) {
-        errorMessage = authErrorText(error);
-        return;
-      }
-      // Enregistre le nom choisi (ex. 1Password) sur l'entrée multi-TOTP fraîchement créée.
-      await fetch('/api/account/two-factor/authenticators', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'name-initial', name: appName.trim() })
-      }).catch(() => {});
-      step = 'backup';
-    } catch {
-      errorMessage = m.auth_err_generic();
-    } finally {
-      loading = false;
+    await verifyTotpCode();
+  }
+
+  function handleCodeInput() {
+    const cleaned = code.replace(/\s+/g, '');
+    if (cleaned.length < 6) {
+      lastAutoSubmittedCode = '';
+      return;
+    }
+    if (/^\d{6}$/.test(cleaned) && !loading && cleaned !== lastAutoSubmittedCode) {
+      lastAutoSubmittedCode = cleaned;
+      void verifyTotpCode();
     }
   }
 
@@ -150,7 +188,12 @@
 <div class="lead-mark"><ShieldCheck size={24} /></div>
 <h1 class="auth-title">{m.auth_secure_title()}</h1>
 
-{#if step === 'password'}
+{#if step === 'auto'}
+  <p class="auth-subtitle">{m.auth_generating()}</p>
+  <div class="auto-loading" role="status" aria-live="polite">
+    <Loader2 class="spin" size={24} aria-hidden="true" />
+  </div>
+{:else if step === 'password'}
   <p class="auth-subtitle">{m.auth_secure_password_step()}</p>
 
   <div class="apps-note">
@@ -169,7 +212,6 @@
         maxlength="60"
         placeholder={m.auth_totp_app_name_placeholder()}
         bind:value={appName}
-        required
         disabled={loading}
       />
       <div class="app-chips">
@@ -193,7 +235,7 @@
         <input id="pw" type="password" autocomplete="current-password" class="input" placeholder="••••••••" bind:value={password} required disabled={loading} />
       </div>
     </div>
-    <button type="submit" class="btn-primary" disabled={loading || !password || !appName.trim()}>
+    <button type="submit" class="btn-primary" disabled={loading || !password}>
       {#if loading}<Loader2 class="spin" size={20} /> {m.auth_generating()}{:else}{m.auth_continue()}{/if}
     </button>
   </form>
@@ -227,10 +269,47 @@
 
   <form class="auth-form" onsubmit={verify}>
     <div class="field">
-      <label class="label" for="code">{m.auth_six_digit_code()}</label>
-      <input id="code" class="input code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" bind:value={code} required disabled={loading} />
+      <label class="label" for="verify-app-name">{m.auth_totp_app_name_label()}</label>
+      <input
+        id="verify-app-name"
+        type="text"
+        class="input input-plain"
+        maxlength="60"
+        placeholder={m.auth_totp_app_name_placeholder()}
+        bind:value={appName}
+        disabled={loading}
+      />
+      <div class="app-chips">
+        {#each suggestedApps as suggestion (suggestion)}
+          <button
+            type="button"
+            class="chip"
+            class:selected={appName.trim() === suggestion}
+            onclick={() => (appName = suggestion)}
+            disabled={loading}
+          >
+            {suggestion}
+          </button>
+        {/each}
+      </div>
     </div>
-    <button type="submit" class="btn-primary" disabled={loading || code.trim().length < 6}>
+    <div class="field">
+      <label class="label" for="code">{m.auth_six_digit_code()}</label>
+      <input
+        id="code"
+        type="text"
+        class="input code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="7"
+        placeholder="000000"
+        bind:value={code}
+        oninput={handleCodeInput}
+        required
+        disabled={loading}
+      />
+    </div>
+    <button type="submit" class="btn-primary" disabled={loading || code.replace(/\s+/g, '').length < 6}>
       {#if loading}<Loader2 class="spin" size={20} /> {m.auth_verifying()}{:else}{m.auth_enable_2fa()}{/if}
     </button>
   </form>
@@ -279,6 +358,12 @@
     justify-content: center;
     color: var(--color-primary);
     margin-bottom: 10px;
+  }
+  .auto-loading {
+    display: flex;
+    justify-content: center;
+    padding: 20px 0 12px;
+    color: var(--color-primary);
   }
   .auth-title {
     margin: 0 0 8px;

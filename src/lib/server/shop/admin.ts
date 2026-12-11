@@ -5,7 +5,7 @@ import { error } from '@sveltejs/kit';
 import { getServerD1 } from '#lib/db/server.js';
 import { hasExtension } from '#lib/extensions/index.js';
 import { requireSiteAccess, type SiteRole } from '#lib/server/site-access.js';
-import { isCurrency, parseMoney, parseVatRate, type Currency } from '#lib/utils/shop.js';
+import { isBillingInterval, isCurrency, parseMoney, parseVatRate, type Currency } from '#lib/utils/shop.js';
 import type { ProductInput, SettingsInput } from './store.js';
 
 export type ProductFormError = 'title' | 'slug' | 'price' | 'vat' | 'stock' | 'images';
@@ -40,6 +40,11 @@ export function parseProductForm(form: FormData): { input: ProductInput } | { er
 	if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 1_000_000)) return { error: 'stock' };
 	const images = form.getAll('images').map(String).filter(Boolean);
 	if (images.length > 12 || images.some((url) => !/^(https?:\/\/|\/(?!\/))/.test(url) || url.length > 2000)) return { error: 'images' };
+	const rawInterval = text(form, 'billingInterval');
+	const billingInterval = isBillingInterval(rawInterval) ? rawInterval : null;
+	const rawTrial = text(form, 'trialDays');
+	const parsedTrial = rawTrial === '' ? 0 : Number(rawTrial);
+	const trialDays = billingInterval && Number.isInteger(parsedTrial) && parsedTrial >= 0 && parsedTrial <= 365 ? parsedTrial : 0;
 	return {
 		input: {
 			title,
@@ -48,6 +53,8 @@ export function parseProductForm(form: FormData): { input: ProductInput } | { er
 			priceCents,
 			vatBps,
 			kind: text(form, 'kind') === 'digital' ? 'digital' : 'physical',
+			billingInterval,
+			trialDays,
 			stock,
 			images,
 			status: text(form, 'status') === 'published' ? 'published' : 'draft'

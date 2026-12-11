@@ -83,7 +83,9 @@ async function securityCheck(security: D1Like, siteId: string): Promise<HealthCh
 	return { ...base, status: 'ok', detail: m.health_security_ok({ date }) };
 }
 
-function livePaths(pages: Page[], artworks: Artwork[]): Set<string> {
+type DashboardPage = Pick<Page, 'id' | 'title' | 'slug' | 'is_homepage' | 'status' | 'updated_at'>;
+
+function livePaths(pages: DashboardPage[], artworks: Artwork[]): Set<string> {
 	const paths = new Set<string>();
 	for (const page of pages) {
 		const path = page.status === 'published' ? pageUrlPath(page) : null;
@@ -96,7 +98,7 @@ function livePaths(pages: Page[], artworks: Artwork[]): Set<string> {
 	return paths;
 }
 
-async function notFoundCheck(db: D1Like, siteId: string, pages: Page[], artworks: Artwork[]): Promise<HealthCheck> {
+async function notFoundCheck(db: D1Like, siteId: string, pages: DashboardPage[], artworks: Artwork[]): Promise<HealthCheck> {
 	const base = { id: 'notFound' as const, label: m.health_notfound_label(), path: '/seo?onglet=notfound' };
 	const live = livePaths(pages, artworks);
 	const missing = (await listNotFound(db, siteId)).filter((entry) => !live.has(entry.path));
@@ -142,7 +144,7 @@ export async function siteHealth(input: {
 	security: D1Like | null;
 	siteId: string;
 	role: SiteRole;
-	pages: Page[];
+	pages: DashboardPage[];
 	artworks: Artwork[];
 	now: Date;
 	/** Lus seulement pour les rôles qui voient la ligne : le domaine (propriétaire), la version (administrateur). */
@@ -159,7 +161,7 @@ export async function siteHealth(input: {
 }
 
 /** Derniers contenus créés ou modifiés, pages et articles mêlés ; les modèles `_…` sont exclus. */
-export function recentActivity(pages: Page[], posts: Post[]): ActivityItem[] {
+export function recentActivity(pages: DashboardPage[], posts: Post[]): ActivityItem[] {
 	const items: ActivityItem[] = [
 		...pages
 			.filter((page) => !page.slug.startsWith('_'))

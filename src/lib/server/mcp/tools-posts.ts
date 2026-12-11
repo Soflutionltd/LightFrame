@@ -229,4 +229,40 @@ const postPublish = defineTool(
 	}
 );
 
-export const postTools = [postsList, postGet, postSave, postPublish];
+const postDelete = defineTool(
+	{
+		name: 'post_delete',
+		title: 'Delete a blog post',
+		description:
+			'Permanently deletes a blog post (draft or published). Cannot be undone and always requires user approval.',
+		inputSchema: z.object({
+			post_id: z.string().describe('Post id from posts_list.'),
+			approval_id: approvalIdSchema
+		}),
+		annotations: { ...LIVE_WRITE, destructiveHint: true }
+	},
+	async (caller, input) => {
+		const existing = await postFor(caller, input.post_id, 'editor');
+		const online = existing.status === 'published';
+		const summary = `Permanently delete the blog post "${existing.title}" (${existing.slug})${online ? ' — it is currently live' : ''}. This cannot be undone.`;
+		const pending = await awaitingApproval(caller, {
+			tool: 'post_delete',
+			siteId: existing.site_id,
+			request: { post_id: existing.id },
+			approvalId: input.approval_id,
+			summary,
+			details: { kind: 'post_delete', title: existing.title, online },
+			always: true
+		});
+		if (pending) return pending;
+
+		await getServerDb().deletePost(existing.id);
+		return liveWriteDone(
+			caller,
+			{ tool: 'post_delete', siteId: existing.site_id, summary },
+			{ conclusion: `Post "${existing.title}" permanently deleted.`, post_id: existing.id }
+		);
+	}
+);
+
+export const postTools = [postsList, postGet, postSave, postPublish, postDelete];

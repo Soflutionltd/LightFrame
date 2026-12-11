@@ -1,0 +1,24 @@
+{
+	"version": "1.10.1",
+	"date": "2026-12-10",
+	"items": [
+		{
+			"title": {
+				"fr": "Bundle serveur autonome et notes de version 1.10",
+				"en": "Self-contained server bundle and 1.10 release notes",
+				"de": "Eigenständiges Server-Bundle und Versionshinweise 1.10",
+				"it": "Bundle server autonomo e note di rilascio 1.10",
+				"es": "Paquete de servidor autónomo y notas de la versión 1.10",
+				"pt": "Pacote de servidor autónomo e notas da versão 1.10"
+			},
+			"text": {
+				"fr": "Embarque la dépendance OpenTelemetry dans le bundle serveur Cloudflare pour fiabiliser les déploiements hors flotte et auto-hébergés, et ajoute les notes de version complètes de la gamme 1.10.",
+				"en": "Bundles OpenTelemetry directly inside the Cloudflare server output so external and self-hosted deployments succeed cleanly, and adds the complete 1.10 release notes.",
+				"de": "Bindet OpenTelemetry direkt in das Cloudflare-Server-Bundle ein, damit externe und selbst gehostete Deployments zuverlässig laufen, und ergänzt die vollständigen Versionshinweise für 1.10.",
+				"it": "Include OpenTelemetry direttamente nel bundle server Cloudflare per rendere affidabili i deployment esterni e self-hosted e aggiunge le note complete della versione 1.10.",
+				"es": "Incluye OpenTelemetry directamente en el paquete de servidor de Cloudflare para asegurar los despliegues externos y autoalojados, y añade las notas completas de la versión 1.10.",
+				"pt": "Inclui o OpenTelemetry diretamente no pacote de servidor Cloudflare para garantir implementações externas e auto-hospedadas sem falhas e adiciona as notas completas da versão 1.10."
+			}
+		}
+	]
+}

@@ -3,10 +3,10 @@
  * contenu et par langue. Les éditeurs relisent et corrigent ; seuls les administrateurs règlent
  * le moteur.
  */
-import { env } from 'cloudflare:workers';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getServerD1 } from '#lib/db/server.js';
+import { getEnvString, getWorkersAiBinding } from '#lib/server/platform.js';
 import { listOwners, ownerProgress, type LangProgress } from '#lib/server/content-i18n/admin.js';
 import { providerChoice, providerFor, requestSiteTranslation, translatesInBrowser, translationContext } from '#lib/server/content-i18n/context.js';
 import { runQueue } from '#lib/server/content-i18n/engine.js';
@@ -56,7 +56,7 @@ export const load: PageServerLoad = async (event) => {
 		main: settings.language,
 		settings: translation,
 		engine: choice,
-		hasWorkersAi: Boolean(env.AI),
+		hasWorkersAi: Boolean(getWorkersAiBinding()),
 		usage,
 		queue: { waiting: queue.length, failed: queue.filter((entry) => entry.lastError).map((entry) => ({ type: entry.type, id: entry.id, error: entry.lastError })) },
 		rows
@@ -67,8 +67,8 @@ export const actions: Actions = {
 	settings: async (event) => {
 		const { site } = await requireSiteAccess(event, event.params.siteId, 'admin');
 		const db = getServerD1();
-		const secret = env.BETTER_AUTH_SECRET;
-		if (!db || typeof secret !== 'string') return fail(503, { action: 'settings' as const, error: m.common_db_unavailable() });
+		const secret = getEnvString('BETTER_AUTH_SECRET');
+		if (!db || !secret) return fail(503, { action: 'settings' as const, error: m.common_db_unavailable() });
 		const form = await event.request.formData();
 		const current = await getTranslationSettings(db, site.id);
 		try {
@@ -95,8 +95,8 @@ export const actions: Actions = {
 	exclude: async (event) => {
 		const { site } = await requireSiteAccess(event, event.params.siteId, 'admin');
 		const db = getServerD1();
-		const secret = env.BETTER_AUTH_SECRET;
-		if (!db || typeof secret !== 'string') return fail(503, { action: 'exclude' as const, error: m.common_db_unavailable() });
+		const secret = getEnvString('BETTER_AUTH_SECRET');
+		if (!db || !secret) return fail(503, { action: 'exclude' as const, error: m.common_db_unavailable() });
 		const form = await event.request.formData();
 		const target = String(form.get('owner') ?? '');
 		if (!/^(page|post):[\w-]+$/.test(target)) return fail(400, { action: 'exclude' as const, error: m.common_invalid_request() });

@@ -7,4 +7,4 @@
 import type { RequestHandler } from './$types';
 import { linkedSessionResponse } from '#lib/server/linked-session.js';
 
-export const GET: RequestHandler = ({ locals }) => linkedSessionResponse(locals);
+export const GET: RequestHandler = ({ locals, request }) => linkedSessionResponse(locals, request);

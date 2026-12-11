@@ -134,19 +134,28 @@ describe('activation d’une extension', () => {
 		expect(site.extensions).toEqual(['gallery', 'shop']);
 		expect(site.sidebar_hidden_extensions).toEqual(['gallery']);
 		expect(trashedBuiltInExtensions(site)).toEqual([]);
+		expect(site.settings.extensionMetadata?.shop?.installedAt).toBeTruthy();
 	});
 
-	it('permet de supprimer définitivement une extension présente dans la corbeille', async () => {
+	it('permet de supprimer définitivement une extension depuis la corbeille ou directement depuis l’état actif', async () => {
 		await setSiteExtension(event('alice', { id: 'shop', enabled: '0' }));
 		expect(trashedBuiltInExtensions(site)).toEqual(['shop']);
 
-		expect(await status(deleteExtensionFromTrash(event('alice', { id: 'gallery' })))).toBe(400);
+		expect(await status(deleteExtensionFromTrash(event('alice', { id: 'appstats' })))).toBe(400);
 		expect(await deleteExtensionFromTrash(event('alice', { id: 'shop' }))).toEqual({
 			success: true,
 			deletedForeverId: 'shop'
 		});
 		expect(trashedBuiltInExtensions(site)).toEqual([]);
 		expect(site.settings.trashedExtensions).toBeUndefined();
+
+		// Suppression directe d'une extension encore active.
+		expect(await deleteExtensionFromTrash(event('alice', { id: 'gallery' }))).toEqual({
+			success: true,
+			deletedForeverId: 'gallery'
+		});
+		expect(site.extensions).toEqual([]);
+		expect(trashedBuiltInExtensions(site)).toEqual([]);
 	});
 
 	it('est réservée aux administrateurs et au propriétaire', async () => {

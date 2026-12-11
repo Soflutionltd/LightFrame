@@ -26,11 +26,19 @@ import { uniqueSlug } from '#lib/utils/slug.js';
 import { PageTreeError, assertParentAllowed, descendantsOf, leafSlug, slugUnder, slugsAfterRemoval, type TreePage } from '#lib/utils/page-tree.js';
 import { artworkUrlPath, pageUrlPath, publicPostPath, redirectMovedPath } from './redirects';
 import type { ArtworkStatus } from '#lib/types/content.js';
-import type { Site, SiteSettings, CreateSitePayload, UpdateSitePayload } from '#lib/types/site.js';
+import type {
+  Site,
+  SiteSettings,
+  CreateSitePayload,
+  UpdateSitePayload,
+  TemplatePart,
+  TemplatePartArea
+} from '#lib/types/site.js';
 import { parseExtensions, type ExtensionId } from '#lib/extensions/index.js';
 import { parseLinkedScreens, validateLinkedScreens, type LinkedScreen } from '#lib/extensions/linked-screens.js';
 import type {
   Page,
+  PageSummary,
   CreatePagePayload,
   UpdatePagePayload,
   PageContent,
@@ -270,6 +278,7 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     await this.db.prepare('DELETE FROM post_versions WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM posts WHERE site_id = ?').bind(id).run();
     await this.db.prepare('DELETE FROM menus WHERE site_id = ?').bind(id).run();
+    await this.db.prepare('DELETE FROM template_parts WHERE site_id = ?').bind(id).run();
     await this.db
       .prepare(
         'DELETE FROM collection_items WHERE collection_id IN (SELECT id FROM collections WHERE site_id = ?)'
@@ -306,6 +315,17 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
       .bind(siteId)
       .all<Row>();
     return (results || []).map(this.parsePage);
+  }
+
+  async getPageSummaries(siteId: string): Promise<PageSummary[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, site_id, title, slug, seo, is_homepage, parent_id, status, revision, publish_at, created_at, updated_at
+         FROM pages WHERE site_id = ? ORDER BY updated_at DESC`
+      )
+      .bind(siteId)
+      .all<Row>();
+    return (results || []).map(this.parsePageSummary);
   }
 
   async getPage(id: string): Promise<Page | null> {
@@ -1422,6 +1442,93 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
   }
 
   // ============================================
+  // TEMPLATE PARTS (zones globales éditables)
+  // ============================================
+  async getTemplateParts(siteId: string): Promise<TemplatePart[]> {
+    try {
+      const { results } = await this.db
+        .prepare('SELECT * FROM template_parts WHERE site_id = ? ORDER BY area')
+        .bind(siteId)
+        .all<Row>();
+      return (results || []).map(this.parseTemplatePart);
+    } catch {
+      // Base non encore migrée sur 0061 : repli transparent sur les gabarits par défaut.
+      return [];
+    }
+  }
+
+  async getTemplatePart(siteId: string, area: TemplatePartArea): Promise<TemplatePart | null> {
+    try {
+      const row = await this.db
+        .prepare('SELECT * FROM template_parts WHERE site_id = ? AND area = ?')
+        .bind(siteId, area)
+        .first<Row>();
+      return row ? this.parseTemplatePart(row) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async upsertTemplatePart(
+    siteId: string,
+    area: TemplatePartArea,
+    content: PageContent,
+    opts?: { title?: string; publish?: boolean }
+  ): Promise<TemplatePart> {
+    const existing = await this.getTemplatePart(siteId, area);
+    const ts = nowIso();
+    const contentJson = JSON.stringify(content ?? { blocks: [] });
+    const title = opts?.title ?? existing?.title ?? area;
+    const publish = opts?.publish === true;
+
+    if (!existing) {
+      const id = uid();
+      await this.db
+        .prepare(
+          `INSERT INTO template_parts (id, site_id, area, title, content, published_content, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(id, siteId, area, title, contentJson, publish ? contentJson : null, publish ? 'published' : 'draft', ts, ts)
+        .run();
+    } else if (publish) {
+      await this.db
+        .prepare(
+          `UPDATE template_parts
+           SET title = ?, content = ?, published_content = ?, status = 'published', updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(title, contentJson, contentJson, ts, existing.id)
+        .run();
+    } else {
+      await this.db
+        .prepare('UPDATE template_parts SET title = ?, content = ?, updated_at = ? WHERE id = ?')
+        .bind(title, contentJson, ts, existing.id)
+        .run();
+    }
+
+    return (await this.getTemplatePart(siteId, area))!;
+  }
+
+  async publishTemplatePart(siteId: string, area: TemplatePartArea): Promise<TemplatePart | null> {
+    const existing = await this.getTemplatePart(siteId, area);
+    if (!existing) return null;
+    const ts = nowIso();
+    await this.db
+      .prepare(
+        `UPDATE template_parts
+         SET published_content = content, status = 'published', updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(ts, existing.id)
+      .run();
+    return this.getTemplatePart(siteId, area);
+  }
+
+  async deleteTemplatePart(siteId: string, area: TemplatePartArea): Promise<void> {
+    await this.db.prepare('DELETE FROM template_parts WHERE site_id = ? AND area = ?').bind(siteId, area).run();
+  }
+
+  // ============================================
   // PARSERS (Row → type applicatif)
   // ============================================
   private parseSite = (row: Row): Site => ({
@@ -1473,6 +1580,21 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     }
     return parseLinkedScreens(JSON.parse(value));
   }
+
+  private parsePageSummary = (row: Row): PageSummary => ({
+    id: row.id as string,
+    site_id: row.site_id as string,
+    title: row.title as string,
+    slug: row.slug as string,
+    seo: JSON.parse((row.seo as string) || '{}'),
+    is_homepage: !!row.is_homepage,
+    parent_id: typeof row.parent_id === 'string' ? row.parent_id : null,
+    status: row.status as Page['status'],
+    revision: Number(row.revision ?? 0),
+    publish_at: typeof row.publish_at === 'string' ? row.publish_at : null,
+    created_at: row.created_at as string,
+    updated_at: row.updated_at as string
+  });
 
   private parsePage = (row: Row): Page => {
     const publishedRaw = row.published_content as string | null | undefined;
@@ -1547,6 +1669,21 @@ export class D1DatabaseAdapter implements DatabaseAdapter {
     created_at: row.created_at as string,
     updated_at: row.updated_at as string
   });
+
+  private parseTemplatePart = (row: Row): TemplatePart => {
+    const publishedRaw = row.published_content as string | null | undefined;
+    return {
+      id: row.id as string,
+      site_id: row.site_id as string,
+      area: row.area as TemplatePartArea,
+      title: (row.title as string) || (row.area as string),
+      content: JSON.parse((row.content as string) || '{"blocks":[]}'),
+      published_content: publishedRaw ? JSON.parse(publishedRaw) : null,
+      status: (row.status as TemplatePart['status']) || 'draft',
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string
+    };
+  };
 }
 
 /** Crée un adapter DB sur un binding D1. */

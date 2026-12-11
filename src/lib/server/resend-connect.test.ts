@@ -8,6 +8,7 @@ import {
 	finishConnect,
 	keepAlive,
 	mailRecords,
+	pendingReturnTo,
 	readConnection,
 	sendViaResendConnect,
 	setupDomain,
@@ -228,5 +229,17 @@ describe('connexion du compte Resend', () => {
 		expect(mailRecords('exemple.fr', [{ record: 'DKIM', name: 'resend._domainkey.exemple.fr', type: 'TXT', value: DKIM, status: 'pending' }])[0].name).toBe(
 			'resend._domainkey.exemple.fr'
 		);
+	});
+
+	it('conserve un chemin de retour relatif sûr et rejette les URL externes', async () => {
+		const db = seed();
+		await startConnect(db, { origin: ORIGIN, siteId: 'site-1', userId: 'user-1', returnTo: '/setup?step=email' });
+		expect(await pendingReturnTo(db)).toBe('/setup?step=email');
+
+		await startConnect(db, { origin: ORIGIN, siteId: 'site-1', userId: 'user-1', returnTo: 'https://evil.example/phish' });
+		expect(await pendingReturnTo(db)).toBeNull();
+
+		await startConnect(db, { origin: ORIGIN, siteId: 'site-1', userId: 'user-1', returnTo: '//evil.example/phish' });
+		expect(await pendingReturnTo(db)).toBeNull();
 	});
 });

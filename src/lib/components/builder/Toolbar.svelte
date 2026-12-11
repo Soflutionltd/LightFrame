@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Device } from '#lib/types/index.js';
   import { DEVICE_WIDTHS } from '#lib/types/index.js';
-  import { ArrowLeft, PanelLeft, ChevronRight, Check, Circle, Loader2, Undo2, Redo2, Monitor, Tablet, Smartphone, Settings, Eye, PenSquare, Upload, Save, WifiOff, TriangleAlert } from '#lib/components/icons.js';
+  import { ArrowLeft, PanelLeft, ChevronRight, Check, Circle, Loader2, Undo2, Redo2, Monitor, Tablet, Smartphone, Settings, Eye, PenSquare, ExternalLink, Upload, Save, WifiOff, TriangleAlert } from '#lib/components/icons.js';
   import type { Snippet } from 'svelte';
   import type { SaveState } from '#lib/collab/sync.svelte.js';
   import { m } from '#lib/paraglide/messages.js';
@@ -13,7 +13,9 @@
   let {
     siteName = m.ed_default_site(),
     pageTitle = m.common_untitled(),
+    pageSwitcher,
     backHref = '/app',
+    viewSiteHref = null,
     leftPanelOpen = true,
     rightPanelOpen = true,
     ontoggleLeft,
@@ -38,7 +40,11 @@
   }: {
     siteName?: string;
     pageTitle?: string;
+    /** Sélecteur cliquable remplaçant le titre statique de la page dans le fil d'Ariane. */
+    pageSwitcher?: Snippet;
     backHref?: string;
+    /** Adresse publique du site (ou de la page publiée) à ouvrir dans un nouvel onglet sans barre d'édition. */
+    viewSiteHref?: string | null;
     /** Colonnes des blocs (gauche) et des réglages (droite) : affichées ou rabattues. */
     leftPanelOpen?: boolean;
     rightPanelOpen?: boolean;
@@ -114,7 +120,11 @@
     <div class="page-info">
       <span class="site-name">{siteName}</span>
       <ChevronRight size={14} class="separator" />
-      <span class="page-name">{pageTitle}</span>
+      {#if pageSwitcher}
+        {@render pageSwitcher()}
+      {:else}
+        <span class="page-name">{pageTitle}</span>
+      {/if}
     </div>
 
     <div
@@ -216,6 +226,20 @@
     >
       <Settings size={18} />
     </button>
+
+    {#if viewSiteHref}
+      <a
+        href={viewSiteHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="preview-btn view-site-btn"
+        title={m.top_view_site_title()}
+        aria-label={m.top_view_site()}
+      >
+        <ExternalLink size={16} />
+        <span>{m.top_view_site()}</span>
+      </a>
+    {/if}
 
     <button
       class="preview-btn toggle-preview"
@@ -479,6 +503,11 @@
     color: var(--color-on-primary);
   }
 
+  .view-site-btn {
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
   /* Publish Button */
   .publish-btn {
     display: flex;
@@ -536,6 +565,7 @@
     }
 
     .save-status span,
+    .view-site-btn span,
     .save-btn span,
     .publish-btn span {
       position: absolute;
@@ -546,6 +576,7 @@
       white-space: nowrap;
     }
 
+    .view-site-btn,
     .save-btn,
     .publish-btn {
       padding: 8px 10px;

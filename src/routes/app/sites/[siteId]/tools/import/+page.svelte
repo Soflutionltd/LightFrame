@@ -5,13 +5,15 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { AppTopbar } from '#lib/components/app/index.js';
+	import SiteCloneCard from '#lib/components/app/SiteCloneCard.svelte';
 	import { Check, Copy, Loader2, TriangleAlert, Upload } from '#lib/components/icons.js';
+	import type { SiteAiSettings } from '#lib/server/ai-chat/settings.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { htmlToRichDoc, originalImageUrl, parseWxr, richDocToBlocks, rewriteUrls, type WxrEntry, type WxrSite } from '#lib/import/wordpress.js';
 	import { postUrlPath } from '#lib/utils/blog.js';
 
-	let { data }: { data: { siteSlug: string; monoSite: boolean } } = $props();
+	let { data }: { data: { siteSlug: string; monoSite: boolean; writable: boolean; aiSettings: SiteAiSettings | null } } = $props();
 	let siteId = $derived(page.params.siteId ?? '');
 
 	// Reprise d'un autre site par l'assistant : la page ne fait que préparer la demande à lui donner.
@@ -182,8 +184,10 @@
 <AppTopbar title={m.imp_title()} description={m.imp_description()} {siteId} siteSlug={data.siteSlug} monoSite={data.monoSite} />
 
 <div class="wrap">
-	<section class="card">
-		<h2>{m.imp_site_title()}</h2>
+	<SiteCloneCard {siteId} writable={data.writable} initialAiSettings={data.aiSettings} />
+
+	<details class="card mcp-details">
+		<summary class="mcp-summary">{m.imp_site_title()}</summary>
 		<p class="help">{m.imp_site_help()}</p>
 		<h3>{m.imp_site_step_connect()}</h3>
 		<p class="help"><a class="inline-link" href="../connect">{m.imp_site_connect_link()}</a></p>
@@ -198,7 +202,7 @@
 			{m.imp_site_copy()}
 		</button>
 		<p class="help">{m.imp_site_limits()}</p>
-	</section>
+	</details>
 
 	<h2 class="group-title">{m.imp_wp_title()}</h2>
 	<section class="card">
@@ -272,6 +276,17 @@
 		border: 1px solid var(--color-border);
 		border-radius: 16px;
 		background: var(--color-bg-primary);
+	}
+
+	.mcp-details {
+		padding: 16px 20px;
+	}
+
+	.mcp-summary {
+		cursor: pointer;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--color-text-secondary);
 	}
 
 	h2 {

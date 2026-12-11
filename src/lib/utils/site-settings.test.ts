@@ -13,12 +13,33 @@ describe('parseSiteSettings', () => {
 		expect(parseSiteSettings(form({ tagline: '  Galerie d’art  ', inquiryEmail: 'Contact@Galerie-Exemple.fr' }))).toEqual({
 			tagline: 'Galerie d’art',
 			language: 'fr',
+			translationEnabled: false,
 			languages: [],
+			autoDetectLanguage: false,
 			timezone: 'Europe/Paris',
 			dateStyle: 'long',
 			postsPerPage: 10,
 			inquiryEmail: 'contact@galerie-exemple.fr',
 			comments: false
+		});
+	});
+
+	it('valide le toggle traduction (minimum 1 langue) et la redirection automatique', () => {
+		expect(() => parseSiteSettings(form({ translationEnabled: 'on' }))).toThrow();
+		const enabled = form({ translationEnabled: 'on', autoDetectLanguage: 'on' });
+		enabled.append('languages', 'en');
+		enabled.append('languages', 'ja');
+		expect(parseSiteSettings(enabled)).toMatchObject({
+			translationEnabled: true,
+			languages: ['en', 'ja'],
+			autoDetectLanguage: true
+		});
+		const disabled = form({ translationEnabled: 'off', autoDetectLanguage: 'on' });
+		disabled.append('languages', 'en');
+		expect(parseSiteSettings(disabled)).toMatchObject({
+			translationEnabled: false,
+			languages: [],
+			autoDetectLanguage: false
 		});
 	});
 

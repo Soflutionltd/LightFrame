@@ -51,9 +51,10 @@ describe('dueTasks', () => {
     expect(db.queries[0].sql).toContain("FROM posts WHERE status = 'published'");
   });
 
-  it('runs the speed queue only with a PageSpeed key and a waiting job', async () => {
+  it('runs the speed queue only on 5-minute marks with a PageSpeed key and a waiting job', async () => {
     const waiting = { rows: { speed_queue: true } };
     expect(paths(await dueTasks({ AUTH_DB: fakeDb(waiting), PAGESPEED_API_KEY: 'key' }, QUIET))).toEqual(['speed-cron']);
+    expect(paths(await dueTasks({ AUTH_DB: fakeDb(waiting), PAGESPEED_API_KEY: 'key' }, Date.parse('2026-12-04T10:06:00Z')))).toEqual([]);
     expect(paths(await dueTasks({ AUTH_DB: fakeDb(waiting), PAGESPEED_API_KEY: ' ' }, QUIET))).toEqual([]);
     expect(paths(await dueTasks({ AUTH_DB: fakeDb(), PAGESPEED_API_KEY: 'key' }, QUIET))).toEqual([]);
   });
@@ -70,10 +71,10 @@ describe('dueTasks', () => {
     expect(paths(await dueTasks(env, QUIET))).toEqual(['publish-cron', 'speed-cron']);
   });
 
-  it('runs the hourly tasks between :15 and :20, even without a database', async () => {
+  it('runs the hourly tasks once per hour on :15, even without a database', async () => {
     expect(paths(await dueTasks({}, HOURLY))).toEqual(HOURLY_PATHS);
-    expect(paths(await dueTasks({}, Date.parse('2026-12-04T10:19:59Z')))).toEqual(HOURLY_PATHS);
-    expect(paths(await dueTasks({}, Date.parse('2026-12-04T10:20:00Z')))).toEqual([]);
+    expect(paths(await dueTasks({}, Date.parse('2026-12-04T10:15:59Z')))).toEqual(HOURLY_PATHS);
+    expect(paths(await dueTasks({}, Date.parse('2026-12-04T10:16:00Z')))).toEqual([]);
   });
 
   it('adds the self-hosted update check to the hourly pass only', async () => {

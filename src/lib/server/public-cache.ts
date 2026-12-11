@@ -25,6 +25,8 @@ import { extensionPublicCacheTables } from '#lib/extensions/server.js';
 
 export const CACHE_TAG = 'lf-html';
 export const MAX_AGE_SECONDS = 300;
+export const NOT_FOUND_MAX_AGE_SECONDS = 60;
+const STORED_STATUS_HEADER = 'x-lf-stored-status';
 const PURGE_DELAY_MS = 1500;
 const CLIENT_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
@@ -78,15 +80,30 @@ export function forVisitor(response: Response, state: 'HIT' | 'MISS'): Response 
 	headers.set('Cache-Control', CLIENT_CACHE_CONTROL);
 	headers.set('X-LF-Cache', state);
 	headers.delete('Cache-Tag');
+	headers.delete(STORED_STATUS_HEADER);
 	return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Copie à ranger dans le cache : durée de vie bornée et étiquette de purge. */
-export function forCache(response: Response): Response {
+export function forCache(response: Response, maxAgeSeconds = MAX_AGE_SECONDS): Response {
 	const headers = new Headers(response.headers);
-	headers.set('Cache-Control', `public, s-maxage=${MAX_AGE_SECONDS}`);
+	headers.set('Cache-Control', `public, s-maxage=${maxAgeSeconds}`);
 	headers.set('Cache-Tag', CACHE_TAG);
 	return new Response(response.body, { status: response.status, headers });
+}
+
+function responseFromStored(body: string, storedHeaders: StoredHeaders): Response {
+	let status = 200;
+	const headers = new Headers();
+	for (const [name, value] of storedHeaders) {
+		if (name.toLowerCase() === STORED_STATUS_HEADER) {
+			const parsed = Number(value);
+			if (parsed === 200 || parsed === 404) status = parsed;
+			continue;
+		}
+		headers.append(name, value);
+	}
+	return new Response(body, { status, headers });
 }
 
 /** Réponse en cache pour cette requête de visiteur, ou null (Edge Cloudflare ou RAM VPS). */
@@ -101,7 +118,7 @@ export async function matchPublicCache(request: Request, url: URL, version: stri
 	const memory = activeMemoryCache();
 	if (memory) {
 		const entry = await memory.match(key.url, now);
-		if (entry) return forVisitor(new Response(entry.body, { headers: entry.headers }), 'HIT');
+		if (entry) return forVisitor(responseFromStored(entry.body, entry.headers), 'HIT');
 	}
 	return null;
 }
@@ -125,7 +142,7 @@ export async function matchStoredPage(
 	try {
 		const found = await readStoredPage(db, cacheKey(url, version).url, now);
 		if (!found.page) return { response: null, generation: found.generation };
-		return { response: forVisitor(new Response(found.page.body, { headers: found.page.headers }), 'HIT'), generation: found.generation };
+		return { response: forVisitor(responseFromStored(found.page.body, found.page.headers), 'HIT'), generation: found.generation };
 	} catch (error) {
 		// Base en retard d'une migration : la page est rendue comme avant, et rien n'est rangé.
 		console.error('[cache] pages rangées illisibles', error);
@@ -134,20 +151,26 @@ export async function matchStoredPage(
 }
 
 /** En-têtes propres à une réponse ou à un visiteur : jamais rangés avec la page. */
-const UNSTORED_HEADERS = new Set(['cache-control', 'cache-tag', 'content-encoding', 'content-length', 'server-timing', 'set-cookie', 'x-lf-cache']);
+const UNSTORED_HEADERS = new Set(['cache-control', 'cache-tag', 'content-encoding', 'content-length', 'server-timing', 'set-cookie', 'x-lf-cache', STORED_STATUS_HEADER]);
 
-function storableHeaders(headers: Headers): StoredHeaders {
+function storableHeaders(headers: Headers, status: number): StoredHeaders {
 	const kept: StoredHeaders = [];
 	headers.forEach((value, name) => {
 		if (!UNSTORED_HEADERS.has(name.toLowerCase())) kept.push([name, value]);
 	});
+	if (status !== 200) kept.push([STORED_STATUS_HEADER, String(status)]);
 	return kept;
+}
+
+export interface StorePublicPageOptions {
+	/** Cache HTML 404 responses for `NOT_FOUND_MAX_AGE_SECONDS` (60 s), cleared on publish. */
+	cacheNotFound?: boolean;
 }
 
 /**
  * Range la page rendue (après la réponse) et renvoie la copie pour le visiteur : dans le cache du
  * réseau si le site a une zone et un jeton, et dans la base du site sous la version du contenu lue
- * avant le rendu. Ne range rien si la réponse pose un cookie ou n'est pas un succès.
+ * avant le rendu. Ne range rien si la réponse pose un cookie ou n'est pas cachable.
  */
 export function storePublicPage(
 	db: D1Like | null,
@@ -156,27 +179,33 @@ export function storePublicPage(
 	version: string,
 	generation: number | null,
 	response: Response,
-	now = Date.now()
+	now = Date.now(),
+	options: StorePublicPageOptions = {}
 ): Response {
 	if (!isCacheableRequest(request, url)) return response;
-	if (response.status !== 200 || response.headers.has('set-cookie')) return response;
+	const isCachedNotFound =
+		options.cacheNotFound === true &&
+		response.status === 404 &&
+		(response.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+	if ((response.status !== 200 && !isCachedNotFound) || response.headers.has('set-cookie')) return response;
 	if (/\b(?:no-store|private)\b/i.test(response.headers.get('cache-control') ?? '')) return response;
 	const edge = publicCacheConfig() ? getEdgeCache() : null;
 	const memory = activeMemoryCache();
 	const inStore = db !== null && generation !== null;
 	if (!edge && !memory && !inStore) return response;
+	const maxAgeSeconds = isCachedNotFound ? NOT_FOUND_MAX_AGE_SECONDS : MAX_AGE_SECONDS;
 	const key = cacheKey(url, version);
 	if (edge) {
 		runInBackground(
 			edge
-				.put(key, forCache(response.clone()))
+				.put(key, forCache(response.clone(), maxAgeSeconds))
 				.catch((error: unknown) => console.error('[cache] page non rangée', error))
 		);
 	}
 	if (memory || inStore) {
 		const copy = response.clone();
-		const expiresAt = now + MAX_AGE_SECONDS * 1000;
-		const headers = storableHeaders(copy.headers);
+		const expiresAt = now + maxAgeSeconds * 1000;
+		const headers = storableHeaders(copy.headers, response.status);
 		runInBackground(
 			copy.text().then(async (body) => {
 				if (memory) {
@@ -298,6 +327,7 @@ const PUBLIC_TABLES = extensionPublicCacheTables();
 const DRAFT_COLUMNS: Record<string, ReadonlySet<string>> = {
 	pages: new Set(['content', 'updated_at', 'revision', 'draft_editors', 'unpublished_editors', 'publish_at', 'publish_by']),
 	posts: new Set(['draft', 'updated_at', 'revision']),
+	template_parts: new Set(['title', 'content', 'updated_at']),
 	redirects: new Set(['hits', 'last_hit_at']),
 	site_domains: new Set(['last_error', 'watch', 'checked_at'])
 };

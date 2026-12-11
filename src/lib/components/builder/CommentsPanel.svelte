@@ -4,17 +4,25 @@
   l'assistant IA connecté. Un fil se règle d'un coup ; y répondre le rouvre.
 -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Block } from '#lib/types/index.js';
   import { MessageSquare, Check, RotateCcw, Trash2, Loader2 } from '#lib/components/icons.js';
   import { getLocale } from '#lib/i18n.js';
   import { widgetName } from '#lib/utils/widget-labels.js';
+  import {
+    activeMentionAt,
+    filterMentionableMembers,
+    insertMention,
+    splitCommentMentions,
+    type ActiveMention,
+    type MentionableMember
+  } from '#lib/utils/comment-mentions.js';
   import { m } from '#lib/paraglide/messages.js';
 
   interface Comment {
     id: string;
     authorName: string;
-    authorKind: 'member' | 'assistant';
+    authorKind: 'member' | 'assistant' | 'reviewer';
     body: string;
     createdAt: string;
   }
@@ -31,6 +39,7 @@
     selectedBlockId,
     canDelete,
     version,
+    focusThreadId = null,
     onselectBlock
   }: {
     pageId: string;
@@ -40,6 +49,8 @@
     canDelete: boolean;
     /** Avance quand la salle annonce un changement : la liste est relue. */
     version: number;
+    /** Fil à mettre en avant (par ex. depuis un lien e-mail `?thread=...`). */
+    focusThreadId?: string | null;
     onselectBlock: (id: string) => void;
   } = $props();
 
@@ -47,12 +58,71 @@
   const dateFormat = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
   let threads = $state<Thread[]>([]);
+  let members = $state<MentionableMember[]>([]);
   let loaded = $state(false);
   let loadError = $state('');
   let actionError = $state('');
   let draft = $state('');
   let replies = $state<Record<string, string>>({});
   let busy = $state<string | null>(null);
+
+  /** Autocomplétion `@` : champ ciblé (`new` ou `reply:<threadId>`), position et index sélectionné. */
+  let mentionTarget = $state<string | null>(null);
+  let activeMention = $state<ActiveMention | null>(null);
+  let mentionIndex = $state(0);
+  let mentionSuggestions = $derived(
+    activeMention && members.length > 0 ? filterMentionableMembers(members, activeMention.query) : []
+  );
+
+  function updateMention(target: string, element: HTMLTextAreaElement) {
+    const cursor = element.selectionStart ?? element.value.length;
+    const found = activeMentionAt(element.value, cursor);
+    if (found && members.length > 0) {
+      mentionTarget = target;
+      activeMention = found;
+      mentionIndex = 0;
+    } else if (mentionTarget === target) {
+      closeMention();
+    }
+  }
+
+  function closeMention() {
+    mentionTarget = null;
+    activeMention = null;
+    mentionIndex = 0;
+  }
+
+  async function applyMention(target: string, member: MentionableMember, element: HTMLTextAreaElement | null) {
+    if (!activeMention) return;
+    const current = target === 'new' ? draft : (replies[target.slice(6)] ?? '');
+    const next = insertMention(current, activeMention, member.handle);
+    if (target === 'new') draft = next.value;
+    else replies[target.slice(6)] = next.value;
+    closeMention();
+    await tick();
+    if (element) {
+      element.focus();
+      element.setSelectionRange(next.cursor, next.cursor);
+    }
+  }
+
+  function onMentionKeydown(event: KeyboardEvent, target: string) {
+    if (mentionTarget !== target || mentionSuggestions.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      mentionIndex = (mentionIndex + 1) % mentionSuggestions.length;
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      mentionIndex = (mentionIndex - 1 + mentionSuggestions.length) % mentionSuggestions.length;
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault();
+      const chosen = mentionSuggestions[mentionIndex] ?? mentionSuggestions[0];
+      if (chosen) void applyMention(target, chosen, event.currentTarget as HTMLTextAreaElement);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeMention();
+    }
+  }
 
   function componentOf(list: Block[], id: string): string | null {
     for (const block of list) {
@@ -66,6 +136,9 @@
   let selectedComponent = $derived(selectedBlockId ? componentOf(blocks, selectedBlockId) : null);
   let openThreads = $derived(threads.filter((thread) => thread.resolvedAt === null));
   let settledThreads = $derived(threads.filter((thread) => thread.resolvedAt !== null));
+  let focusedInSettled = $derived(
+    Boolean(focusThreadId && settledThreads.some((thread) => thread.id === focusThreadId))
+  );
 
   async function messageOf(response: Response, fallback: string): Promise<string> {
     const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -76,9 +149,10 @@
     try {
       const response = await fetch(`/api/pages/${id}/comments`);
       if (!response.ok) throw new Error(await messageOf(response, m.cmt_unavailable()));
-      const body = (await response.json()) as { threads: Thread[] };
+      const body = (await response.json()) as { threads: Thread[]; members?: MentionableMember[] };
       if (id !== pageId) return;
       threads = body.threads;
+      if (Array.isArray(body.members)) members = body.members;
       loadError = '';
     } catch (err) {
       if (id !== pageId) return;
@@ -92,6 +166,14 @@
     void version;
     const id = pageId;
     untrack(() => void load(id));
+  });
+
+  $effect(() => {
+    if (!loaded || !focusThreadId) return;
+    const targetId = focusThreadId;
+    void tick().then(() => {
+      document.getElementById(`cmt-thread-${targetId}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
   });
 
   /** Envoie une écriture puis relit la liste : sans salle, rien d'autre ne l'annoncerait. */
@@ -139,20 +221,56 @@
   const remove = (threadId: string) => act(`delete:${threadId}`, `/${threadId}`, { method: 'DELETE' });
 </script>
 
+{#snippet mentionMenu(target: string, fieldId: string)}
+  {#if mentionTarget === target && mentionSuggestions.length > 0}
+    <ul class="mention-menu" role="listbox" aria-label={m.cmt_mention_suggestions()}>
+      {#each mentionSuggestions as member, index (member.id)}
+        <li>
+          <button
+            type="button"
+            class="mention-option"
+            class:selected={index === mentionIndex}
+            role="option"
+            aria-selected={index === mentionIndex}
+            onmousedown={(event) => {
+              event.preventDefault();
+              void applyMention(target, member, document.getElementById(fieldId) as HTMLTextAreaElement | null);
+            }}
+          >
+            <span class="mention-name">{member.name}</span>
+            <span class="mention-handle">@{member.handle}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
 {#snippet message(comment: Comment)}
   <div class="message">
     <div class="meta">
       <span class="author">{comment.authorName}</span>
       {#if comment.authorKind === 'assistant'}<span class="badge">{m.cmt_assistant()}</span>{/if}
+      {#if comment.authorKind === 'reviewer'}<span class="badge badge-reviewer">{m.cmt_reviewer()}</span>{/if}
       <time datetime={comment.createdAt}>{dateFormat.format(new Date(comment.createdAt))}</time>
     </div>
-    <p class="body">{comment.body}</p>
+    <p class="body">
+      {#each splitCommentMentions(comment.body) as segment, idx (idx)}
+        {#if segment.isMention}<span class="mention">{segment.text}</span>{:else}{segment.text}{/if}
+      {/each}
+    </p>
   </div>
 {/snippet}
 
 {#snippet threadCard(thread: Thread)}
   {@const component = thread.blockId ? componentOf(blocks, thread.blockId) : null}
-  <li class="thread" class:settled={thread.resolvedAt !== null} class:current={thread.blockId !== null && thread.blockId === selectedBlockId}>
+  <li
+    id="cmt-thread-{thread.id}"
+    class="thread"
+    class:settled={thread.resolvedAt !== null}
+    class:current={thread.blockId !== null && thread.blockId === selectedBlockId}
+    class:focused={focusThreadId === thread.id}
+  >
     <div class="thread-head">
       {#if thread.blockId === null}
         <span class="target">{m.cmt_on_page()}</span>
@@ -188,13 +306,20 @@
 
     <form class="reply-form" onsubmit={(event) => sendReply(event, thread.id)}>
       <label class="sr-only" for="reply-{thread.id}">{m.cmt_reply()}</label>
-      <textarea
-        id="reply-{thread.id}"
-        rows="1"
-        maxlength={MAX_LENGTH}
-        placeholder={m.cmt_reply_placeholder()}
-        bind:value={replies[thread.id]}
-      ></textarea>
+      <div class="mention-field">
+        <textarea
+          id="reply-{thread.id}"
+          rows="1"
+          maxlength={MAX_LENGTH}
+          placeholder={m.cmt_reply_placeholder()}
+          bind:value={replies[thread.id]}
+          oninput={(event) => updateMention(`reply:${thread.id}`, event.currentTarget)}
+          onclick={(event) => updateMention(`reply:${thread.id}`, event.currentTarget)}
+          onkeydown={(event) => onMentionKeydown(event, `reply:${thread.id}`)}
+          onblur={() => { if (mentionTarget === `reply:${thread.id}`) closeMention(); }}
+        ></textarea>
+        {@render mentionMenu(`reply:${thread.id}`, `reply-${thread.id}`)}
+      </div>
       <button type="submit" class="send" disabled={busy !== null || !(replies[thread.id] ?? '').trim()}>
         {#if busy === `reply:${thread.id}`}<Loader2 size={13} class="spin" />{/if}
         {m.cmt_reply()}
@@ -210,7 +335,20 @@
     <label for="comment-new">
       {selectedComponent ? m.cmt_new_on_block({ name: widgetName(selectedComponent) }) : m.cmt_new_on_page()}
     </label>
-    <textarea id="comment-new" rows="3" maxlength={MAX_LENGTH} placeholder={m.cmt_placeholder()} bind:value={draft}></textarea>
+    <div class="mention-field">
+      <textarea
+        id="comment-new"
+        rows="3"
+        maxlength={MAX_LENGTH}
+        placeholder={m.cmt_placeholder()}
+        bind:value={draft}
+        oninput={(event) => updateMention('new', event.currentTarget)}
+        onclick={(event) => updateMention('new', event.currentTarget)}
+        onkeydown={(event) => onMentionKeydown(event, 'new')}
+        onblur={() => { if (mentionTarget === 'new') closeMention(); }}
+      ></textarea>
+      {@render mentionMenu('new', 'comment-new')}
+    </div>
     <button type="submit" class="send primary" disabled={busy !== null || !draft.trim()}>
       {#if busy === 'new'}<Loader2 size={13} class="spin" />{/if}
       {m.cmt_send()}
@@ -239,7 +377,7 @@
       </ul>
     {/if}
     {#if settledThreads.length > 0}
-      <details class="settled-group">
+      <details class="settled-group" open={focusedInSettled}>
         <summary>{m.cmt_settled_count({ count: settledThreads.length })}</summary>
         <ul class="threads">
           {#each settledThreads as thread (thread.id)}
@@ -376,6 +514,83 @@
     border: 1px solid var(--color-border);
     border-radius: 12px;
     background: var(--color-bg-primary);
+  }
+
+  .thread.focused {
+    border-color: var(--color-accent, #6366f1);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent, #6366f1) 18%, transparent);
+  }
+
+  .mention {
+    display: inline;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--color-accent, #6366f1) 14%, transparent);
+    color: var(--color-accent, #4f46e5);
+    font-weight: 600;
+  }
+
+  .mention-field {
+    position: relative;
+    width: 100%;
+  }
+
+  .mention-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg-primary);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mention-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mention-option:hover,
+  .mention-option.selected {
+    background: var(--color-bg-secondary);
+  }
+
+  .mention-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mention-handle {
+    font-size: 11px;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  .badge-reviewer {
+    background: color-mix(in srgb, var(--color-accent, #6366f1) 14%, transparent);
+    color: var(--color-accent, #4f46e5);
   }
 
   .thread.current {

@@ -19,6 +19,8 @@
 	let price = $state(initial ? (initial.priceCents / 100).toFixed(2) : '');
 	let vat = $state(initial ? String(initial.vatBps / 100) : '20');
 	let kind = $state<'physical' | 'digital'>(initial?.kind ?? 'physical');
+	let billingInterval = $state<'' | 'month' | 'year'>(initial?.billingInterval ?? '');
+	let trialDays = $state(initial?.trialDays ? String(initial.trialDays) : '');
 	let stock = $state(initial?.stock === null || initial?.stock === undefined ? '' : String(initial.stock));
 	let images = $state<string[]>(initial ? [...initial.images] : []);
 	let status = $state<'draft' | 'published'>(untrack(() => data.status));
@@ -58,6 +60,16 @@
 					<option value="digital">{m.shop_kind_digital()}</option>
 				</select>
 			</label>
+			<label class="field"><span>{m.shop_billing_interval()}</span>
+				<select name="billingInterval" bind:value={billingInterval}>
+					<option value="">{m.shop_billing_once()}</option>
+					<option value="month">{m.shop_billing_month()}</option>
+					<option value="year">{m.shop_billing_year()}</option>
+				</select>
+			</label>
+			{#if billingInterval}
+				<label class="field"><span>{m.shop_trial_days()}</span><input name="trialDays" bind:value={trialDays} inputmode="numeric" placeholder="0" /></label>
+			{/if}
 			<label class="field"><span>{m.shop_stock()}</span><input name="stock" bind:value={stock} inputmode="numeric" placeholder="∞" /></label>
 			<label class="field"><span>{m.common_status()}</span>
 				<select name="status" bind:value={status}>

@@ -6,7 +6,7 @@
 name = "lightframe"
 main = ".svelte-kit/cloudflare/_worker.js"
 compatibility_date = "2025-01-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 # Adresse <nom>.<sous-domaine>.workers.dev activée : c'est celle de la première visite, avant tout domaine.
 workers_dev = true
 # Pas d'adresse d'aperçu par version.
@@ -53,10 +53,11 @@ binding = "BROWSER"
 [ai]
 binding = "AI"
 
-# Toutes les 5 minutes, seulement s'il y a du travail : publications programmées, analyses de vitesse ;
-# une fois par heure (passage de :15) : mises à jour (hors flotte), sécurité, sauvegardes, traductions.
+# Chaque minute, seulement s'il y a du travail : publications programmées à la minute près ;
+# toutes les 5 minutes : analyses de vitesse ; une fois par heure (à :15) : mises à jour (hors
+# flotte), sécurité, sauvegardes, traductions.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 # Médias servis via la route Worker /r2/[key] (même origine, pas de bucket public requis).
 [vars]

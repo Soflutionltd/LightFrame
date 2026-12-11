@@ -7,7 +7,8 @@
 import { env } from 'cloudflare:workers';
 import { error, redirect } from '@sveltejs/kit';
 import { getServerD1, getServerDb, hasD1 } from '#lib/db/server.js';
-import type { Page, Site } from '#lib/types/index.js';
+import type { Block, Page, Site, SiteTemplateParts, TemplatePart } from '#lib/types/index.js';
+import { listReusableComponentsMap } from './reusable-components.js';
 import type { PublicArtwork } from '#lib/db/types.js';
 import type { Menu, MenuItem } from '#lib/types/content.js';
 import type { JsonLdNode } from '#lib/utils/json-ld.js';
@@ -53,11 +54,15 @@ export interface SitePageData {
 	page: Page;
 	artworks: PublicArtwork[];
 	menus: SiteMenus;
+	/** Zones globales éditables (header, footer, overlay) ; `null` = gabarit par défaut. */
+	templateParts: SiteTemplateParts;
 	structuredData: JsonLdNode[];
 	/** Articles des blocs BlogList de la page (vide s'il n'y en a pas). */
 	posts: PublicPost[];
 	/** Collections référencées par les blocs CollectionGrid de la page (vide s'il n'y en a pas). */
 	collections: Record<string, PublicCollectionData>;
+	/** Composants synchronisés réutilisables du site, indexés par slug. */
+	reusableComponents: Record<string, Block[]>;
 	/** Pagination de la liste, seulement sur `/blog`. */
 	blogPaging: BlogPaging | null;
 	editable: boolean;
@@ -247,6 +252,25 @@ async function loadPagePosts(
 	return { posts, blogPaging: { page: blogPage, pageCount, total } };
 }
 
+/** Résout les blocs publics (ou brouillons en aperçu) de chaque Template Part du site. */
+function resolveTemplateParts(
+	parts: TemplatePart[],
+	preview: boolean,
+	altLookup: MediaAltLookup | null
+): SiteTemplateParts {
+	const out: SiteTemplateParts = { header: null, footer: null, overlay: null };
+	for (const part of parts) {
+		const raw = preview
+			? part.content?.blocks
+			: part.status === 'published'
+				? (part.published_content?.blocks ?? part.content?.blocks)
+				: null;
+		if (!raw || raw.length === 0) continue;
+		out[part.area] = altLookup ? applyMediaAlt(raw, altLookup) : raw;
+	}
+	return out;
+}
+
 /**
  * Rendu public d'une page déjà résolue, réelle ou synthétique (liste du blog, fiche d'article).
  * `structuredData` remplace le fil d'Ariane calculé depuis l'adresse de la page.
@@ -265,19 +289,22 @@ export async function loadSitePage(
 	locals.siteLang = pl.lang;
 	const linkers = options.linkers ?? (d1 && pl.languages.length > 1 ? await loadLinkers(d1, site.id, pl) : new Map<string, Linker>());
 	const pageBlocks = (preview ? pageRow.content : publicPageContent(pageRow)).blocks ?? [];
-	const [artworks, menus, structuredData, altLookup, blog, collections] = await Promise.all([
+	const [artworks, menus, structuredData, altLookup, blog, collections, rawParts, reusableComponents] = await Promise.all([
 		sitePublishedArtworks(db, site),
 		loadSiteMenus(site.id, preview),
 		options.structuredData ?? pageStructuredData(db, site, pageRow, origin),
 		loadMediaAlt(site.id),
 		loadPagePosts(site, pageRow, preview, options.blogPage),
-		loadPageCollections(db, site.id, pageBlocks, preview)
+		loadPageCollections(db, site.id, pageBlocks, preview),
+		db.getTemplateParts(site.id),
+		d1 ? listReusableComponentsMap(d1, site.id) : Promise.resolve({})
 	]);
 
 	// Le brouillon ne quitte le serveur qu'en aperçu ou pour un membre du site (édition directe).
 	const editable = hasD1() && !pl.secondary && (await isSiteMember(locals, site));
 	let shownSite = liveSite(site, preview);
 	let shownPage = withMediaAlt(preview || editable ? pageRow : withoutDraft(pageRow), altLookup);
+	const templateParts = resolveTemplateParts(rawParts, preview, altLookup);
 	let shownMenus = menus;
 	let shownPosts = blog.posts;
 	const linker = linkers.get(pl.lang);
@@ -289,15 +316,17 @@ export async function loadSitePage(
 			localizePosts(d1, site.id, blog.posts, pl.lang, linker)
 		]);
 	}
-	const images = await siteImages(site.id, { site: shownSite, page: shownPage, artworks, posts: shownPosts, collections });
+	const images = await siteImages(site.id, { site: shownSite, page: shownPage, templateParts, artworks, posts: shownPosts, collections });
 	return {
 		site: shownSite,
 		page: shownPage,
 		artworks,
 		menus: shownMenus,
+		templateParts,
 		structuredData,
 		posts: shownPosts,
 		collections,
+		reusableComponents,
 		blogPaging: blog.blogPaging,
 		images,
 		// L'édition directe sur la page ne vaut que pour la langue principale et pour un membre du site.

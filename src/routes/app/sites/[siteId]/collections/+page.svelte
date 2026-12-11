@@ -16,6 +16,7 @@
     Loader2
   } from '#lib/components/icons.js';
   import { m } from '#lib/paraglide/messages.js';
+  import { ui } from '#lib/stores/ui.svelte.js';
 
   let { data } = $props();
   let siteId = $derived(page.params.siteId ?? '');
@@ -428,7 +429,7 @@
   }
 
   async function handleDeleteCollection(c: CollectionRow) {
-    if (!confirm(m.coll_delete_confirm({ name: c.name }))) return;
+    if (!(await ui.confirm({ message: m.coll_delete_confirm({ name: c.name }), tone: 'danger' }))) return;
     if (useServerApi) {
       try {
         const res = await fetch(`/api/sites/${siteId}/collections/${c.id}`, { method: 'DELETE' });

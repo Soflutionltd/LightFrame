@@ -29,6 +29,9 @@
     subjectType = 'contact',
     subjectId = '',
     subjectLabel = '',
+    recipientEmail: _recipientEmail = '',
+    blockId = '',
+    variant = 'boxed',
     styles = {}
   }: {
     title?: string;
@@ -41,6 +44,10 @@
     subjectType?: 'artwork' | 'artist' | 'exhibition' | 'contact';
     subjectId?: string;
     subjectLabel?: string;
+    /** Utilisé uniquement côté serveur (lu dans le bloc publié via `blockId`), jamais exposé dans le DOM. */
+    recipientEmail?: string;
+    blockId?: string;
+    variant?: 'boxed' | 'underline';
     styles?: Record<string, string>;
   } = $props();
 
@@ -99,7 +106,7 @@
 </script>
 
 <!-- `data-lf-form-result` : après un envoi sans JavaScript, le script du site ramène la réponse à l'écran. -->
-<section class="inq" id={INQUIRY_ANCHOR} style={inlineStyles} data-lf-form-result={result ? '' : undefined}>
+<section class="inq variant-{variant}" id={INQUIRY_ANCHOR} style={inlineStyles} data-lf-form-result={result ? '' : undefined}>
   {#if sent}
     <div class="inq-done" role="status">
       <p class="inq-done-title">{publicText(locale().lang, 'formSentTitle')}</p>
@@ -134,6 +141,9 @@
       <input type="hidden" name="subject_type" value={sentType} />
       <input type="hidden" name="subject_id" value={subjectId} />
       <input type="hidden" name="subject_label" value={shownSubject} />
+      {#if blockId}
+        <input type="hidden" name="block_id" value={blockId} />
+      {/if}
 
       <!-- Piège à robots : invisible et hors tabulation, doit rester vide. -->
       <div class="inq-hp" aria-hidden="true">
@@ -365,6 +375,36 @@
   .inq-submit:disabled {
     opacity: 0.55;
     cursor: progress;
+  }
+
+  /* Variante éditoriale minimaliste : champs soulignés + bouton pleine largeur. */
+  .inq.variant-underline .inq-row {
+    grid-template-columns: 1fr;
+  }
+
+  .inq.variant-underline .inq-label {
+    text-transform: none;
+    letter-spacing: 0.02em;
+    font-size: 0.85rem;
+  }
+
+  .inq.variant-underline .inq-input {
+    padding: 0.55rem 0;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--site-text, #1a1a1a) 55%, transparent);
+    border-radius: 0;
+  }
+
+  .inq.variant-underline .inq-input:focus-visible {
+    box-shadow: none;
+    border-bottom-color: var(--site-text, #1a1a1a);
+  }
+
+  .inq.variant-underline .inq-submit {
+    justify-self: stretch;
+    width: 100%;
+    border-radius: 0;
   }
 
   .inq-consent {

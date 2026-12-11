@@ -4,11 +4,14 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { editor, history, ui } from '#lib/stores/index.js';
   import { sync, peersByBlock, holdsWithin, SyncConflict, SyncOffline } from '#lib/collab/sync.svelte.js';
   import { peerHex } from '#lib/collab/presence.js';
   import { m } from '#lib/paraglide/messages.js';
   import { widgetDefinitions, createBlockFromWidget } from '#lib/utils/widgets.js';
+  import { instantiatePattern } from '#lib/utils/section-patterns.js';
   import { resolveSiteSettings } from '#lib/utils/site-settings.js';
   import { widgetName } from '#lib/utils/widget-labels.js';
   import { isComponentAvailable } from '#lib/extensions/index.js';
@@ -18,6 +21,7 @@
     LayersPanel,
     PropertiesPanel,
     PageSettingsPanel,
+    PageSwitcher,
     Toolbar,
     BuilderAIChat,
     PreviewFrame,
@@ -28,25 +32,67 @@
     PublishConfirm
   } from '#lib/components/builder/index.js';
   import { PresenceDock } from '#lib/components/app/index.js';
-  import { Globe, Layout, Layers, Box, Link, Loader2, History, Upload, Settings, Eye, PenSquare, Plus, MessageSquare } from '#lib/components/icons.js';
+  import { Globe, Layout, Layers, Box, Link, Loader2, History, Upload, Settings, Eye, PenSquare, Plus, MessageSquare, ChevronRight } from '#lib/components/icons.js';
   import { findBlockById } from '#lib/stores/editor.svelte.js';
   import { roleAtLeast } from '#lib/utils/site-roles.js';
   import { trackUnsavedWork } from '#lib/utils/unsaved-work.svelte.js';
   import type { BlockAction, DropPosition, PeerMark } from '#lib/utils/preview-protocol.js';
-  import type { WidgetDefinition, Block, Page, PageContent, PageStatus, PageSEO } from '#lib/types/index.js';
+  import type { WidgetDefinition, Block, Page, PageContent, PageStatus, PageSEO, TemplatePartArea } from '#lib/types/index.js';
+  import type { EditorSwitchTarget } from '#lib/components/builder/PageSwitcher.svelte';
   import type { PageEditor } from '#lib/types/page.js';
 
   // Page data from server
   let { data } = $props();
+  let partArea = $derived<TemplatePartArea | null>(data.partArea ?? null);
   let availableWidgets = $derived(widgetDefinitions.filter((widget) => isComponentAvailable(widget.name, data.extensions)));
+  let partLabel = $derived(
+    partArea === 'header'
+      ? m.tp_area_header()
+      : partArea === 'footer'
+        ? m.tp_area_footer()
+        : partArea === 'overlay'
+          ? m.tp_area_overlay()
+          : ''
+  );
+  let toolbarTitle = $derived(
+    partArea
+      ? editor.page?.title && editor.page.title !== partArea
+        ? editor.page.title
+        : partLabel
+      : editor.page?.title || 'Page'
+  );
+
+  let viewSiteHref = $derived.by(() => {
+    const activePage = editor.page ?? data.page;
+    const isPublishedPage = !partArea && activePage?.status === 'published';
+    if (data.framePath && isPublishedPage) return data.framePath;
+    if (data.monoSite) return '/';
+    const slug = data.site?.slug;
+    if (!slug) return null;
+    const base = `/sites/${encodeURIComponent(slug)}`;
+    if (isPublishedPage && activePage && !activePage.is_homepage && activePage.slug && !activePage.slug.startsWith('_')) {
+      const pagePath = activePage.slug
+        .replace(/^\/+/, '')
+        .split('/')
+        .map(encodeURIComponent)
+        .join('/');
+      return pagePath ? `${base}/${pagePath}` : base;
+    }
+    return base;
+  });
 
   let rightTab = $state<'page' | 'block' | 'history' | 'pending' | 'comments'>('page');
+  let leftPanelMode = $state<'blocks' | 'patterns' | 'ai'>('blocks');
+  let focusThreadId = $derived(page.url.searchParams.get('thread'));
   /** Change après une restauration, pour relire la liste des versions. */
   let historyKey = $state(0);
   let canRestore = $derived(data.siteRole !== null && roleAtLeast(data.siteRole, 'editor'));
   /** Aperçu réel (page publique dans un cadre) ou ancien canevas, gardé en secours. */
   let useFrame = $derived(Boolean(data.framePath));
   let isSharing = $state(false);
+  let switchingPage = $state(false);
+  let targetKey = $derived(`${data.partArea ?? 'page'}:${data.page?.id ?? 'demo'}`);
+  let loadedTargetKey = $state<string | null>(null);
 
   /** Confirmation de publication : ouverte une fois le brouillon arrivé au serveur. */
   let publishOpen = $state(false);
@@ -69,13 +115,13 @@
   );
 
   /** Le serveur n'a pas encore tout le brouillon affiché. */
-  let notOnServer = $derived(sync.active ? sync.state !== 'saved' : editor.hasUnsavedChanges);
-  let canPublish = $derived(!sync.active || sync.state === 'saved' || sync.state === 'saving');
+  let notOnServer = $derived(partArea ? editor.hasUnsavedChanges : sync.active ? sync.state !== 'saved' : editor.hasUnsavedChanges);
+  let canPublish = $derived(partArea ? data.writable : !sync.active || sync.state === 'saved' || sync.state === 'saving');
 
   // Chaque changement de la page (saisie, Annuler, Rétablir) part vers le serveur.
   $effect(() => {
     const page = editor.page;
-    if (page) untrack(() => sync.observe(page));
+    if (page && !partArea) untrack(() => sync.observe(page));
   });
 
   $effect(() => {
@@ -214,6 +260,49 @@
     if (!block) return;
     history.save();
     editor.addBlock(block);
+  }
+
+  let reusableComponents = $state<Array<{ id: string; slug: string; name: string }>>([]);
+  $effect(() => {
+    reusableComponents = data.reusableComponents ?? [];
+  });
+
+  function handleAddPattern(patternId: string) {
+    mobileSheet = null;
+    const block = instantiatePattern(patternId);
+    if (!block) return;
+    history.save();
+    editor.addBlock(block);
+  }
+
+  function handleAddReusable(component: { slug: string; name: string }) {
+    mobileSheet = null;
+    history.save();
+    editor.addBlock({
+      id: crypto.randomUUID(),
+      component: 'SyncedPart',
+      props: { componentSlug: component.slug, label: component.name },
+      styles: {}
+    });
+  }
+
+  async function handleSaveReusable(name: string) {
+    const selected = editor.selectedBlock;
+    if (!selected || !data.siteId) return;
+    const res = await fetch(`/api/sites/${encodeURIComponent(data.siteId)}/components`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, blocks: [selected] })
+    });
+    if (!res.ok) return;
+    const body = (await res.json()) as { item?: { id: string; slug: string; name: string } };
+    if (body.item) {
+      const saved = body.item;
+      reusableComponents = [
+        ...reusableComponents.filter((c) => c.id !== saved.id && c.slug !== saved.slug),
+        saved
+      ].sort((a, b) => a.name.localeCompare(b.name));
+    }
   }
 
   function handleInsertBlock(block: Block, parentId: string | null, index: number) {
@@ -386,6 +475,25 @@
 
   /** Enregistrement demandé : le brouillon, déjà enregistré en continu, entre aussi dans l'historique. */
   async function handleSave() {
+    if (partArea && editor.page && data.writable) {
+      editor.setSaving(true);
+      try {
+        const res = await fetch(`/api/sites/${data.siteId}/template-parts/${partArea}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: editor.page.title, content: editor.page.content })
+        });
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        if (!res.ok) throw new Error(body?.message || m.ed_save_failed());
+        editor.markSaved();
+        ui.success(m.tp_saved());
+      } catch (e) {
+        ui.error(e instanceof Error ? e.message : m.ed_save_failed());
+      } finally {
+        editor.setSaving(false);
+      }
+      return;
+    }
     if (!editor.page || !sync.active) {
       ui.error(m.ed_no_backend_save());
       return;
@@ -405,6 +513,26 @@
 
   /** Avant de publier : tout le monde est enregistré, puis la confirmation nomme les auteurs. */
   async function handlePublish() {
+    if (partArea && editor.page && data.writable) {
+      editor.setSaving(true);
+      try {
+        const res = await fetch(`/api/sites/${data.siteId}/template-parts/${partArea}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: editor.page.title, content: editor.page.content, publish: true })
+        });
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        if (!res.ok) throw new Error(body?.message || m.ed_publish_failed());
+        editor.page = { ...editor.page, status: 'published', published_content: editor.page.content };
+        editor.markSaved();
+        ui.success(m.tp_published());
+      } catch (e) {
+        ui.error(e instanceof Error ? e.message : m.ed_publish_failed());
+      } finally {
+        editor.setSaving(false);
+      }
+      return;
+    }
     if (!editor.page || !sync.active) {
       ui.error(m.ed_no_backend_publish());
       return;
@@ -564,6 +692,12 @@
       handleSave();
     }
 
+    // Toggle right properties panel: Cmd+. / Ctrl+.
+    if (isCmd && e.key === '.' && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      editor.toggleRightPanel();
+    }
+
     // Copy: Cmd+C
     if (isCmd && e.key === 'c' && editor.selectedBlockId) {
       e.preventDefault();
@@ -609,14 +743,64 @@
     }
   }
 
+  async function handleSwitchTarget(target: EditorSwitchTarget) {
+    if (switchingPage) return;
+    if (target.kind === 'page' && !partArea && data.page?.id === target.id) return;
+    if (target.kind === 'part' && partArea === target.area) return;
+
+    switchingPage = true;
+    try {
+      if (!partArea && sync.active) {
+        try {
+          await sync.settle();
+        } catch (err) {
+          ui.error(syncFailure(err, m.ed_save_failed()));
+          return;
+        }
+      } else if (partArea && editor.hasUnsavedChanges && data.writable) {
+        await handleSave();
+        if (editor.hasUnsavedChanges) return;
+      }
+
+      const editorBase = data.monoSite ? '/admin/editor' : `/app/sites/${data.siteId}/editor`;
+      const href =
+        target.kind === 'page'
+          ? `${editorBase}?page=${encodeURIComponent(target.id)}`
+          : `${editorBase}?part=${encodeURIComponent(target.area)}`;
+      await goto(href);
+    } finally {
+      switchingPage = false;
+    }
+  }
+
+  $effect(() => {
+    const key = targetKey;
+    if (loadedTargetKey === null || loadedTargetKey === key) return;
+    untrack(() => {
+      sync.stop();
+      editor.loadPage(data?.page || demoPage);
+      history.initialize();
+      rightTab = focusThreadId && data.writable && !data.partArea ? 'comments' : 'page';
+      historyKey++;
+      if (data.page && data.writable && !data.partArea) sync.start(data.page, { room: data.collab });
+      loadedTargetKey = key;
+    });
+  });
+
   onMount(() => {
+    editor.restorePanelPreferences();
     // Load demo page
     editor.loadPage(data?.page || demoPage);
     history.initialize();
     // Sur téléphone, la page s'affiche à la largeur d'un téléphone : lisible, et c'est ce que verront les visiteurs.
     if (window.matchMedia('(max-width: 767px)').matches) editor.setDevice('mobile');
     
-    if (data.page && data.writable) sync.start(data.page, { room: data.collab });
+    if (data.page && data.writable && !data.partArea) sync.start(data.page, { room: data.collab });
+    if (focusThreadId && data.writable && !data.partArea) {
+      rightTab = 'comments';
+      editor.setRightPanelOpen(true);
+    }
+    loadedTargetKey = targetKey;
 
     // Travail pas encore arrivé au serveur : fermer l'onglet demande confirmation, et le
     // rechargement vers une nouvelle version attend la fin de l'enregistrement.
@@ -645,16 +829,23 @@
   <!-- Toolbar -->
   <Toolbar
     siteName={data.site?.name || m.ed_default_site()}
-    pageTitle={editor.page?.title || 'Page'}
-    backHref={data.monoSite ? '/admin' : `/app/sites/${data.site?.id ?? ''}`}
+    pageTitle={toolbarTitle}
+    backHref={partArea
+      ? data.monoSite
+        ? '/admin/appearance'
+        : `/app/sites/${data.site?.id ?? ''}/appearance`
+      : data.monoSite
+        ? '/admin'
+        : `/app/sites/${data.site?.id ?? ''}`}
+    viewSiteHref={viewSiteHref}
     leftPanelOpen={editor.leftPanelOpen}
     rightPanelOpen={editor.rightPanelOpen}
     ontoggleLeft={() => editor.toggleLeftPanel()}
     ontoggleRight={() => editor.toggleRightPanel()}
     isSaving={editor.isSaving}
     hasUnsavedChanges={editor.hasUnsavedChanges}
-    saveState={sync.active ? sync.state : null}
-    canSave={sync.active}
+    saveState={!partArea && sync.active ? sync.state : null}
+    canSave={partArea ? data.writable : sync.active}
     {canPublish}
     device={editor.device}
     isPreviewing={editor.isPreviewing}
@@ -671,6 +862,21 @@
       rightTab = 'page';
     }}
   >
+    {#snippet pageSwitcher()}
+      {#if data.writable && data.sitePages.length > 0}
+        <PageSwitcher
+          currentLabel={toolbarTitle}
+          currentPageId={data.page?.id ?? null}
+          currentPartArea={partArea}
+          pages={data.sitePages}
+          menus={data.siteMenus}
+          switching={switchingPage}
+          onselect={handleSwitchTarget}
+        />
+      {:else}
+        <span class="page-name">{toolbarTitle}</span>
+      {/if}
+    {/snippet}
     {#snippet presence()}
       <PresenceAvatars
         peers={sync.peers}
@@ -718,7 +924,11 @@
 
   <div class="editor-main">
     {#if editor.leftPanelOpen && !editor.isPreviewing}
-      <div class="editor-left" class:sheet-open={mobileSheet === 'widgets' || mobileSheet === 'layers'}>
+      <div
+        class="editor-left"
+        class:ai-wide={editor.leftTab === 'widgets' && leftPanelMode === 'ai'}
+        class:sheet-open={mobileSheet === 'widgets' || mobileSheet === 'layers'}
+      >
         <div class="left-tabs">
           <button
             type="button"
@@ -741,8 +951,29 @@
           <WidgetPanel
             widgets={availableWidgets}
             insertTargetLabel={insertTargetLabel}
+            {reusableComponents}
+            bind:panelMode={leftPanelMode}
             onaddWidget={handleAddWidget}
-          />
+            onaddPattern={handleAddPattern}
+            onaddReusable={handleAddReusable}
+          >
+            {#snippet aiPanel()}
+              {#if editor.page}
+                <BuilderAIChat
+                  siteId={data.siteId}
+                  pageId={editor.page.id}
+                  pageTitle={editor.page.title}
+                  pageSlug={editor.page.slug}
+                  blocks={editor.blocks}
+                  extensions={data.extensions}
+                  selectedBlockId={editor.selectedBlockId}
+                  canUndo={history.canUndo}
+                  onapplyBlocks={handleAIChatBlocks}
+                  onundo={() => history.undo()}
+                />
+              {/if}
+            {/snippet}
+          </WidgetPanel>
         {:else}
           <LayersPanel
             blocks={editor.blocks}
@@ -776,20 +1007,22 @@
 
       <div class="canvas-stage">
         {#if useFrame && data.framePath}
-          <PreviewFrame
-            path={data.framePath}
-            blocks={editor.blocks}
-            selectedBlockId={editor.selectedBlockId}
-            hoveredBlockId={editor.hoveredBlockId}
-            {peerMarks}
-            device={editor.device}
-            isPreviewing={editor.isPreviewing}
-            onselectBlock={(id) => handleSelectBlock(id)}
-            onhoverBlock={(id) => editor.hoverBlock(id)}
-            onaction={handleFrameAction}
-            ondrop={handleFrameDrop}
-            ontext={handleFrameText}
-          />
+          {#key targetKey}
+            <PreviewFrame
+              path={data.framePath}
+              blocks={editor.blocks}
+              selectedBlockId={editor.selectedBlockId}
+              hoveredBlockId={editor.hoveredBlockId}
+              {peerMarks}
+              device={editor.device}
+              isPreviewing={editor.isPreviewing}
+              onselectBlock={(id) => handleSelectBlock(id)}
+              onhoverBlock={(id) => editor.hoverBlock(id)}
+              onaction={handleFrameAction}
+              ondrop={handleFrameDrop}
+              ontext={handleFrameText}
+            />
+          {/key}
         {:else}
           <Canvas
             lang={siteLanguage}
@@ -820,21 +1053,6 @@
           />
         {/if}
       </div>
-
-      {#if !editor.isPreviewing && editor.page}
-        <BuilderAIChat
-          siteId={data.siteId}
-          pageId={editor.page.id}
-          pageTitle={editor.page.title}
-          pageSlug={editor.page.slug}
-          blocks={editor.blocks}
-          extensions={data.extensions}
-          selectedBlockId={editor.selectedBlockId}
-          canUndo={history.canUndo}
-          onapplyBlocks={handleAIChatBlocks}
-          onundo={() => history.undo()}
-        />
-      {/if}
     </div>
 
     <!-- Right Panel: Page | Bloc (WordPress-like) -->
@@ -889,6 +1107,15 @@
               <MessageSquare size={16} />
             </button>
           {/if}
+          <button
+            type="button"
+            class="right-tab right-tab-icon right-tab-collapse"
+            onclick={() => editor.setRightPanelOpen(false)}
+            title={m.ed_hide_right_panel()}
+            aria-label={m.ed_hide_right_panel()}
+          >
+            <ChevronRight size={15} />
+          </button>
         </div>
 
         {#if rightTab === 'history' && editor.page}
@@ -919,6 +1146,7 @@
               selectedBlockId={editor.selectedBlockId}
               canDelete={canRestore}
               version={sync.commentsVersion}
+              {focusThreadId}
               onselectBlock={(id) => editor.selectBlock(id)}
             />
           {/key}
@@ -939,11 +1167,23 @@
         {:else if editor.selectedBlock}
           <PropertiesPanel
             block={editor.selectedBlock}
+            siteId={data.siteId}
+            sitePages={data.sitePages}
+            globalStyles={data.site?.global_styles}
+            activeDevice={editor.device}
+            onDeviceChange={(device) => editor.setDevice(device)}
             lockedBy={lockHolder?.name ?? null}
             deleteLocked={Boolean(deleteBlockedBy)}
             ontakeover={() => editor.selectedBlockId && sync.takeOver(editor.selectedBlockId)}
             onupdateProps={handleUpdateProps}
             onupdateStyles={handleUpdateStyles}
+            onupdateBlock={(updates) => {
+              if (editor.selectedBlockId) {
+                history.save();
+                editor.updateBlock(editor.selectedBlockId, updates);
+              }
+            }}
+            onsaveReusable={data.writable ? handleSaveReusable : undefined}
             ondelete={handleDelete}
             onduplicate={handleDuplicate}
           />
@@ -1075,6 +1315,11 @@
     backdrop-filter: blur(var(--glass-blur));
     border-right: 1px solid var(--panel-border);
     overflow: hidden;
+    transition: width 180ms ease;
+  }
+
+  .editor-left.ai-wide {
+    width: 360px;
   }
 
   .left-tabs {
@@ -1231,6 +1476,15 @@
     padding: 13px 12px;
   }
 
+  .right-tab-collapse {
+    border-left: 1px solid var(--color-border-light);
+    color: var(--color-text-muted);
+  }
+
+  .right-tab-collapse:hover {
+    color: var(--color-text-primary);
+  }
+
   .right-tab.active {
     color: var(--color-primary);
     border-bottom-color: var(--color-primary);
@@ -1278,10 +1532,10 @@
       z-index: 90;
       width: auto;
       height: min(72dvh, 640px);
-      border: 1px solid var(--panel-border);
+      border: 1px solid var(--color-border-hover);
       border-bottom: 0;
       border-radius: 18px 18px 0 0;
-      background: var(--color-bg-primary);
+      background: var(--color-bg-solid, #ffffff);
       box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
       transform: translateY(calc(100% + 80px));
       visibility: hidden;
@@ -1316,8 +1570,8 @@
       grid-template-columns: repeat(4, 1fr);
       height: calc(60px + env(safe-area-inset-bottom));
       padding-bottom: env(safe-area-inset-bottom);
-      border-top: 1px solid var(--panel-border);
-      background: var(--color-bg-primary);
+      border-top: 1px solid var(--color-border-hover);
+      background: var(--color-bg-solid, #ffffff);
     }
 
     .mobile-bar:has(.mobile-tool:only-child) {

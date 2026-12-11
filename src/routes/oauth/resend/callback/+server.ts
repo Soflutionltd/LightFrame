@@ -7,11 +7,17 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getServerD1 } from '#lib/db/server.js';
-import { finishConnect, pendingSite, ResendConnectError } from '#lib/server/resend-connect.js';
+import { finishConnect, pendingReturnTo, pendingSite, ResendConnectError } from '#lib/server/resend-connect.js';
 import { instanceSecret, setupSiteDomain } from '#lib/server/resend-site.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
 import { isSiteInstance } from '#lib/server/site-loader.js';
 import { m } from '#lib/paraglide/messages.js';
+
+function withResendStatus(origin: string, backPath: string, status: 'connected' | 'denied' | 'error'): string {
+	const target = new URL(backPath, origin);
+	target.searchParams.set('resend', status);
+	return `${target.pathname}${target.search}`;
+}
 
 export const GET: RequestHandler = async (event) => {
 	if (!isSiteInstance()) throw error(404, 'Page introuvable');
@@ -26,13 +32,15 @@ export const GET: RequestHandler = async (event) => {
 	const pending = await pendingSite(db);
 	if (!pending) throw redirect(303, '/admin');
 	await requireSiteAccess(event, pending, 'owner');
-	const back = `/app/sites/${pending}/settings/email`;
+	const back = (await pendingReturnTo(db)) ?? `/app/sites/${pending}/settings/email`;
 	try {
 		await finishConnect(db, secret, event.url, userId);
 		await setupSiteDomain(db, secret, pending, event.url.hostname);
 	} catch (err) {
-		if (err instanceof ResendConnectError) throw redirect(303, `${back}?resend=${err.code === 'denied' ? 'denied' : 'error'}`);
+		if (err instanceof ResendConnectError) {
+			throw redirect(303, withResendStatus(event.url.origin, back, err.code === 'denied' ? 'denied' : 'error'));
+		}
 		throw err;
 	}
-	throw redirect(303, `${back}?resend=connected`);
+	throw redirect(303, withResendStatus(event.url.origin, back, 'connected'));
 };

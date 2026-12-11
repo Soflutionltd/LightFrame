@@ -1,9 +1,11 @@
+import { clearSiteAutoLangCache } from '#lib/server/content-i18n/auto-detect.js';
 import { requestSiteTranslation, requestTranslation } from '#lib/server/content-i18n/context.js';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getServerDb, hasD1 } from '#lib/db/server.js';
 import { m } from '#lib/paraglide/messages.js';
 import { requireSiteAccess } from '#lib/server/site-access.js';
+import { injectLanguageSwitcherIntoHeader } from '#lib/utils/header-language-switcher.js';
 import { parseSiteSettings, resolveSiteSettings } from '#lib/utils/site-settings.js';
 
 const NAME_MAX = 80;
@@ -59,8 +61,9 @@ export const actions: Actions = {
 			const homepage = pages.find((page) => page.id === homepageId);
 			if (homepageId && !homepage) throw new Error(m.set_err_homepage());
 
+			const previousSettings = resolveSiteSettings(site.settings);
 			const settings = parseSiteSettings(form);
-			const added = settings.languages.filter((lang) => !resolveSiteSettings(site.settings).languages.includes(lang));
+			const added = settings.languages.filter((lang) => !previousSettings.languages.includes(lang));
 			await db.updateSite(site.id, {
 				name,
 				favicon_url: imageUrl(form.get('faviconUrl'), m.set_icon()),
@@ -75,7 +78,26 @@ export const actions: Actions = {
 					noindex: site.seo_defaults?.noindex === true
 				}
 			});
+			clearSiteAutoLangCache();
 			if (homepage && !homepage.isHomepage) await db.updatePage(homepage.id, { is_homepage: true });
+
+			// Si le site active la traduction et possède un header FSE personnalisé, y placer un
+			// sélecteur de langue par défaut (déplaçable et personnalisable ensuite dans l'éditeur).
+			if (settings.translationEnabled) {
+				const headerPart = await db.getTemplatePart(site.id, 'header');
+				if (headerPart && headerPart.content?.blocks?.length) {
+					const { blocks, inserted } = injectLanguageSwitcherIntoHeader(headerPart.content.blocks);
+					if (inserted) {
+						await db.upsertTemplatePart(
+							site.id,
+							'header',
+							{ ...headerPart.content, blocks },
+							{ title: headerPart.title, publish: headerPart.status === 'published' }
+						);
+					}
+				}
+			}
+
 			// Nouvelle langue : tout le contenu en ligne part en traduction ; sinon slogan et référencement.
 			if (added.length > 0) await requestSiteTranslation(site.id);
 			else await requestTranslation([{ siteId: site.id, type: 'site', id: site.id }], { now: true });

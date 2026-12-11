@@ -14,6 +14,8 @@ describe('classifyAuthActivity', () => {
 	it('classe les connexions, déconnexions et changements de sécurité réussis', () => {
 		expect(classifyAuthActivity({ authPath: '/sign-in/email', status: 200, body: { user: {} }, enablingTwoFactor: false })).toBe('login');
 		expect(classifyAuthActivity({ authPath: '/sign-in/email', status: 200, body: { twoFactorRedirect: true }, enablingTwoFactor: false })).toBeNull();
+		expect(classifyAuthActivity({ authPath: '/sign-in/username', status: 200, body: { user: {} }, enablingTwoFactor: false })).toBe('login');
+		expect(classifyAuthActivity({ authPath: '/sign-in/username', status: 200, body: { twoFactorRedirect: true }, enablingTwoFactor: false })).toBeNull();
 		expect(classifyAuthActivity({ authPath: '/sign-out', status: 200, body: { success: true }, enablingTwoFactor: false })).toBe('logout');
 		expect(classifyAuthActivity({ authPath: '/two-factor/verify-totp', status: 200, body: {}, enablingTwoFactor: false })).toBe('login');
 		expect(classifyAuthActivity({ authPath: '/two-factor/verify-totp', status: 200, body: {}, enablingTwoFactor: true })).toBe('twofa_updated');

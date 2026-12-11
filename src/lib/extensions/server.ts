@@ -43,6 +43,17 @@ export function extensionAiTools(id: ExtensionId, active: readonly ExtensionId[]
 	return SERVER_BY_ID[id]?.aiTools?.() ?? [];
 }
 
+/** Returns AI tools contributed by all active built-in extensions (prioritizing `primaryId` if provided). */
+export function allExtensionAiTools(
+	active: readonly ExtensionId[],
+	primaryId?: ExtensionId
+): readonly ExtensionAiTool[] {
+	const ordered = primaryId && active.includes(primaryId)
+		? [primaryId, ...active.filter((id) => id !== primaryId)]
+		: active;
+	return ordered.flatMap((id) => SERVER_BY_ID[id]?.aiTools?.() ?? []);
+}
+
 function activeModules(active: readonly ExtensionId[]): ExtensionServerModule[] {
 	return active.map((id) => SERVER_BY_ID[id]).filter((module): module is ExtensionServerModule => module !== undefined);
 }
@@ -127,6 +138,7 @@ const CORE_MEDIA_USAGE_SOURCES: ReadonlyArray<{ kind: MediaUsageKind; sql: strin
 	},
 	{ kind: 'collection', sql: `SELECT name AS title, COALESCE(fields, '') || ' ' || COALESCE(description, '') AS body FROM collections WHERE site_id = ?` },
 	{ kind: 'menu', sql: `SELECT name AS title, COALESCE(items, '') || ' ' || COALESCE(published_items, '') AS body FROM menus WHERE site_id = ?` },
+	{ kind: 'site', sql: `SELECT title, COALESCE(content, '') || ' ' || COALESCE(published_content, '') AS body FROM template_parts WHERE site_id = ?` },
 	{
 		kind: 'site',
 		sql: `SELECT name AS title, COALESCE(favicon_url, '') || ' ' || COALESCE(global_styles, '') || ' ' || COALESCE(published_global_styles, '') || ' ' || COALESCE(seo_defaults, '') || ' ' || COALESCE(settings, '') AS body FROM sites WHERE id = ?`
@@ -141,6 +153,7 @@ const CORE_PUBLIC_CACHE_TABLES = [
 	'pages',
 	'posts',
 	'menus',
+	'template_parts',
 	'sites',
 	'media',
 	'site_seo',

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryD1 } from '../../../test/memory-d1';
 import { textHash } from '#lib/content-i18n/strings.js';
 import { runQueue, splitLong, translateOwner, type EngineContext } from './engine';
-import { googleProvider, myMemoryProvider, ProviderError, workersAiAccountUsage, workersAiProvider, type Provider, type TranslateBatch } from './providers';
+import { googleProvider, lingojetServerProvider, myMemoryProvider, ProviderError, workersAiAccountUsage, workersAiProvider, type Provider, type TranslateBatch } from './providers';
 import { getTranslationSettings, googleKeyOf, saveTranslationSettings, TranslationSettingsError } from './settings';
 import { enqueue, readSlugs, readTranslations, usageOf, writeSlug, writeTranslations } from './store';
 
@@ -305,6 +305,38 @@ describe('moteurs', () => {
 		expect(myMemoryProvider('').cap).toBe(4_500);
 		const done = myMemoryProvider('', (async () => Response.json({ responseStatus: 403, quotaFinished: true })) as typeof fetch);
 		await expect(done.translate({ texts: ['a'], format: 'plain', source: 'fr', target: 'en' })).rejects.toMatchObject({ quota: true });
+	});
+
+	it('Lingojet serveur : envoie le format, les repères, l’identifiant du site et reconnaît le quota 429', async () => {
+		let seenUrl = '';
+		let seenHeaders: Record<string, string> = {};
+		let seenBody: Record<string, unknown> = {};
+		const provider = lingojetServerProvider(
+			{ url: 'https://translate.example.test/', token: 'prio-token', siteId: 'site-aaa1' },
+			(async (input: RequestInfo | URL, init?: RequestInit) => {
+				seenUrl = String(input);
+				seenHeaders = (init?.headers ?? {}) as Record<string, string>;
+				seenBody = JSON.parse(String(init?.body ?? '{}'));
+				return Response.json({ translations: ['Home', 'Click <1>here</1>'] });
+			}) as typeof fetch
+		);
+		expect(provider.id).toBe('lingojet-server');
+		expect(provider.keepsMarks).toBe(true);
+		const out = await provider.translate({ texts: ['Accueil', 'Cliquez <1>ici</1>'], format: 'marked', source: 'fr', target: 'en' });
+		expect(out.texts).toEqual(['Home', 'Click <1>here</1>']);
+		expect(seenUrl).toBe('https://translate.example.test/v1/translate');
+		expect(seenHeaders['x-lightframe-site']).toBe('site-aaa1');
+		expect(seenHeaders.authorization).toBe('Bearer prio-token');
+		expect(seenBody).toEqual({ source: 'fr', target: 'en', format: 'marked', texts: ['Accueil', 'Cliquez <1>ici</1>'] });
+
+		const limited = lingojetServerProvider(
+			{ siteId: 'site-aaa1' },
+			(async () => Response.json({ error: 'daily character quota exceeded' }, { status: 429 })) as typeof fetch
+		);
+		await expect(limited.translate({ texts: ['a'], format: 'plain', source: 'fr', target: 'en' })).rejects.toMatchObject({
+			provider: 'lingojet-server',
+			quota: true
+		});
 	});
 });
 

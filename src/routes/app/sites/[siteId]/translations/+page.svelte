@@ -24,6 +24,7 @@
 
 	const ENGINE_LABELS: Record<string, () => string> = {
 		auto: m.tr_engine_auto,
+		'lingojet-server': m.tr_engine_lingojet_server,
 		'workers-ai': m.tr_engine_workers_ai,
 		google: m.tr_engine_google,
 		mymemory: m.tr_engine_mymemory,

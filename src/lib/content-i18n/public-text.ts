@@ -6,7 +6,7 @@
  * composants affichés hors du site public (éditeur) retombent sur le français.
  */
 import { getContext, setContext } from 'svelte';
-import type { CONTENT_LANGS } from './lang.js';
+import { EXTRA_CONTENT_LANGS, type CONTENT_LANGS } from './lang.js';
 
 export type PublicLang = (typeof CONTENT_LANGS)[number];
 
@@ -230,12 +230,15 @@ const TEXTS = {
 } as const satisfies Record<string, readonly [string, string, string, string, string, string, string]>;
 
 export type PublicTextKey = keyof typeof TEXTS;
-const ORDER: readonly PublicLang[] = ['fr', 'en', 'de', 'it', 'es', 'pt', 'nl'];
+const ORDER = ['fr', 'en', 'de', 'it', 'es', 'pt', 'nl'] as const;
 export const FALLBACK_LANG: PublicLang = 'fr';
 
 function indexOf(lang: string): number {
-	const index = ORDER.indexOf(lang as PublicLang);
-	return index < 0 ? 0 : index;
+	const index = ORDER.indexOf(lang as (typeof ORDER)[number]);
+	if (index >= 0) return index;
+	// Les 20 langues supplémentaires supportées par Lingojet replient sur l'anglais (index 1) ;
+	// un code inconnu reste sur FALLBACK_LANG ('fr', index 0).
+	return (EXTRA_CONTENT_LANGS as readonly string[]).includes(lang) ? 1 : 0;
 }
 
 /** Texte fixe dans une langue de site, variables `{nom}` remplacées. */
@@ -254,10 +257,14 @@ export interface SiteLocale {
 	/** Préfixe des adresses de la langue servie : '' pour la principale, `/en` sinon. */
 	prefix: string;
 	alternates: Array<{ lang: string; href: string }>;
+	/** Vrai quand la redirection automatique par langue navigateur est active (pose `lf_lang` au clic). */
+	autoDetect?: boolean;
+	/** Vrai hors page publique (canvas du constructeur) pour afficher un aperçu du sélecteur. */
+	inEditor?: boolean;
 }
 
 const KEY = Symbol('lf-site-locale');
-const DEFAULT_LOCALE: SiteLocale = { lang: FALLBACK_LANG, prefix: '', alternates: [] };
+const DEFAULT_LOCALE: SiteLocale = { lang: FALLBACK_LANG, prefix: '', alternates: [], inEditor: true };
 
 export function setSiteLocale(locale: () => SiteLocale): void {
 	setContext(KEY, locale);

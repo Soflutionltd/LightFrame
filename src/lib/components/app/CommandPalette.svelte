@@ -32,7 +32,7 @@
   import { isAdminChromePath } from '#lib/utils/admin-chrome.js';
   import { hasExtension, parseExtensions } from '#lib/extensions/index.js';
   import { extensionAdmin } from '#lib/extensions/admin.js';
-  import { activeLinkedScreens, parseLinkedScreens } from '#lib/extensions/linked-screens.js';
+  import { activeLinkedScreens, linkedScreenSlug, parseLinkedScreens } from '#lib/extensions/linked-screens.js';
   import type { SidebarCollection } from '#lib/utils/collections.js';
   import { m } from '#lib/paraglide/messages.js';
 
@@ -118,17 +118,13 @@
           keywords: `collection ${col.slug}`,
           run: () => navigate(`${base}/collections?collection=${encodeURIComponent(col.slug)}`)
         })),
-        // Écran d'un autre Worker du même hôte : chargement complet, pas de navigation côté client.
         ...linkedScreens.map((screen) => ({
           id: `linked:${screen.path}`,
           label: screen.label,
           group: 'Navigation' as const,
           icon: Puzzle,
           keywords: screen.path,
-          run: () => {
-            close();
-            window.location.assign(screen.path);
-          }
+          run: () => navigate(`${base}/extension/${linkedScreenSlug(screen, linkedScreens)}`)
         }))
       );
     } else {
@@ -403,14 +399,12 @@
   .cmdk-panel {
     width: 100%;
     max-width: 600px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-2xl);
-    box-shadow: var(--shadow-xl), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-xl);
     overflow: hidden;
     animation: scaleIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .cmdk-search {

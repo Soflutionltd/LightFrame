@@ -140,15 +140,13 @@
     transform: translateX(-50%);
     z-index: var(--z-toast);
     padding: 8px 14px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-full);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-lg);
     font-size: 13px;
     color: var(--color-text-secondary);
     animation: fadeIn 100ms ease;
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .g-hint kbd {
@@ -176,13 +174,11 @@
   .sc-panel {
     width: 100%;
     max-width: 440px;
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-2xl);
-    box-shadow: var(--shadow-xl), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-xl);
     overflow: hidden;
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .sc-head {

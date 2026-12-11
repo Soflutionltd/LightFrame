@@ -1,5 +1,5 @@
 /**
- * Publications programmées, reprises toutes les cinq minutes par le déclencheur `scheduled` du Worker.
+ * Publications programmées, reprises chaque minute par le déclencheur `scheduled` du Worker.
  */
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

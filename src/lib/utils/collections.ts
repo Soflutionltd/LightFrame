@@ -30,7 +30,8 @@ export function collectCollectionSlugs(blocks: readonly Block[]): string[] {
 	const slugs = new Set<string>();
 	const visit = (list: readonly Block[]) => {
 		for (const block of list) {
-			if (block.component.toLowerCase() === 'collectiongrid') {
+			const kind = block.component.toLowerCase();
+			if (kind === 'collectiongrid' || kind === 'collectionloop') {
 				const slug = normalizeCollectionSlug(block.props?.collectionSlug);
 				if (slug) slugs.add(slug);
 			}

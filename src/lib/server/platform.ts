@@ -12,6 +12,7 @@ export type EnvBindings = Record<string, unknown>;
 export interface EdgeCacheLike {
 	match(key: Request): Promise<Response | undefined>;
 	put(key: Request, response: Response): Promise<void>;
+	delete?(key: Request): Promise<boolean>;
 }
 
 /**
@@ -30,6 +31,12 @@ export function getEnvString(key: string, bindings?: EnvBindings): string {
 	const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
 	const fromNode = proc?.env?.[key];
 	return typeof fromNode === 'string' ? fromNode.trim() : '';
+}
+
+/** Reads a runtime binding (such as a D1 database or R2 bucket) from bindings or Workers `env`. */
+export function getEnvBinding<T>(key: string, bindings?: EnvBindings): T | undefined {
+	const source = bindings ?? (workerEnv as unknown as EnvBindings | undefined);
+	return source?.[key] as T | undefined;
 }
 
 /** Returns Cloudflare Workers `caches.default` when available, or `null` on Node / VPS. */

@@ -3,7 +3,7 @@
  */
 import type { D1Like } from '#lib/db/d1-adapter.js';
 import { decryptSecret, encryptSecret } from '#lib/server/backup/secret.js';
-import { isCurrency, type Currency, type OrderLine, type ProductKind, type PublicProduct } from '#lib/utils/shop.js';
+import { isBillingInterval, isCurrency, type BillingInterval, type Currency, type OrderLine, type ProductKind, type PublicProduct } from '#lib/utils/shop.js';
 
 export interface ProductRow {
 	id: string;
@@ -14,6 +14,9 @@ export interface ProductRow {
 	price_cents: number;
 	vat_bps: number;
 	kind: ProductKind;
+	billing_interval?: BillingInterval | null;
+	trial_days?: number;
+	provider_price_refs?: string;
 	stock: number | null;
 	images: string;
 	file_key: string | null;
@@ -34,6 +37,8 @@ export function toPublicProduct(row: ProductRow): PublicProduct {
 		priceCents: row.price_cents,
 		vatBps: row.vat_bps,
 		kind: row.kind,
+		billingInterval: isBillingInterval(row.billing_interval) ? row.billing_interval : null,
+		trialDays: typeof row.trial_days === 'number' && row.trial_days > 0 ? row.trial_days : 0,
 		stock: row.stock,
 		images: Array.isArray(images) ? images.filter((image): image is string => typeof image === 'string') : []
 	};
@@ -65,6 +70,8 @@ export interface ProductInput {
 	priceCents: number;
 	vatBps: number;
 	kind: ProductKind;
+	billingInterval?: BillingInterval | null;
+	trialDays?: number;
 	stock: number | null;
 	images: string[];
 	status: 'draft' | 'published';
@@ -73,23 +80,27 @@ export interface ProductInput {
 export async function saveProduct(db: D1Like, siteId: string, id: string | null, input: ProductInput): Promise<string> {
 	const now = new Date().toISOString();
 	const images = JSON.stringify(input.images.slice(0, 12));
+	const billingInterval = isBillingInterval(input.billingInterval) ? input.billingInterval : null;
+	const trialDays = billingInterval && typeof input.trialDays === 'number' && Number.isInteger(input.trialDays)
+		? Math.max(0, Math.min(365, input.trialDays))
+		: 0;
 	if (id) {
 		await db
 			.prepare(
-				`UPDATE products SET title = ?1, slug = ?2, description = ?3, price_cents = ?4, vat_bps = ?5, kind = ?6, stock = ?7, images = ?8, status = ?9, updated_at = ?10
-				 WHERE id = ?11 AND site_id = ?12`
+				`UPDATE products SET title = ?1, slug = ?2, description = ?3, price_cents = ?4, vat_bps = ?5, kind = ?6, stock = ?7, images = ?8, status = ?9, billing_interval = ?10, trial_days = ?11, updated_at = ?12
+				 WHERE id = ?13 AND site_id = ?14`
 			)
-			.bind(input.title, input.slug, input.description, input.priceCents, input.vatBps, input.kind, input.stock, images, input.status, now, id, siteId)
+			.bind(input.title, input.slug, input.description, input.priceCents, input.vatBps, input.kind, input.stock, images, input.status, billingInterval, trialDays, now, id, siteId)
 			.run();
 		return id;
 	}
 	const created = crypto.randomUUID();
 	await db
 		.prepare(
-			`INSERT INTO products (id, site_id, title, slug, description, price_cents, vat_bps, kind, stock, images, status, created_at, updated_at)
-			 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)`
+			`INSERT INTO products (id, site_id, title, slug, description, price_cents, vat_bps, kind, stock, images, status, billing_interval, trial_days, created_at, updated_at)
+			 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)`
 		)
-		.bind(created, siteId, input.title, input.slug, input.description, input.priceCents, input.vatBps, input.kind, input.stock, images, input.status, now)
+		.bind(created, siteId, input.title, input.slug, input.description, input.priceCents, input.vatBps, input.kind, input.stock, images, input.status, billingInterval, trialDays, now)
 		.run();
 	return created;
 }

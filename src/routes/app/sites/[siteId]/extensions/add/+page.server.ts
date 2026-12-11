@@ -11,6 +11,7 @@ import { isCatalogId, type CatalogExtension } from '#lib/extensions/catalog.js';
 import { listFavorites, setFavorite } from '#lib/server/extension-favorites.js';
 import { setSiteExtension } from '#lib/server/site-extensions.js';
 import { isExtensionId } from '#lib/extensions/index.js';
+import { getEnvString } from '#lib/server/platform.js';
 import { m } from '#lib/paraglide/messages.js';
 
 export const load: PageServerLoad = async ({ parent, locals, params }) => {
@@ -26,9 +27,11 @@ export const load: PageServerLoad = async ({ parent, locals, params }) => {
 	}
 
 	const db = getServerD1();
+	const directoryUrl = getEnvString('EXTENSION_DIRECTORY_URL') || null;
 	return {
 		catalog: catalog.map((extension) => ({ ...extension, known: isExtensionId(extension.id) })),
 		catalogError,
+		directoryUrl,
 		favorites: db ? await listFavorites(db, userId) : null,
 		canManage: siteRole !== null && roleAtLeast(siteRole, 'admin'),
 		writable: hasD1()

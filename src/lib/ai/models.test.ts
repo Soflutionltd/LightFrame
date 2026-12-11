@@ -32,13 +32,13 @@ describe('ai/models', () => {
 		expect(AI_PROVIDER_META.gemini.consoleKeysUrl).toBe('https://aistudio.google.com/apikey');
 	});
 
-	it('accepts custom model identifiers and falls back to provider defaults when empty', () => {
+	it('accepts custom model identifiers and falls back to economical provider defaults when empty', () => {
 		expect(resolveModelId('anthropic', 'claude-fable-5-2')).toBe('claude-fable-5-2');
 		expect(resolveModelId('anthropic', 'claude-opus-6-0')).toBe('claude-opus-6-0');
-		expect(resolveModelId('anthropic', '')).toBe('claude-sonnet-5-5');
-		expect(resolveModelId('openai', null)).toBe('gpt-5.4-mini');
-		expect(resolveModelId('openrouter', '')).toBe('anthropic/claude-sonnet-4.5');
-		expect(resolveModelId('gemini', '')).toBe('gemini-2.5-flash');
+		expect(resolveModelId('anthropic', '')).toBe('claude-haiku-5-5');
+		expect(resolveModelId('openai', null)).toBe('gpt-5.4-nano');
+		expect(resolveModelId('openrouter', '')).toBe('google/gemini-2.5-flash');
+		expect(resolveModelId('gemini', '')).toBe('gemini-2.5-flash-lite');
 		expect(isValidModelId('claude-opus-5-5')).toBe(true);
 		expect(isValidModelId('anthropic/claude-sonnet-4.5:free')).toBe(true);
 		expect(isValidModelId('bad model with spaces')).toBe(false);
@@ -51,9 +51,22 @@ describe('ai/models', () => {
 		expect(modelDisplayLabel('anthropic', 'claude-custom-preview')).toBe('claude-custom-preview');
 	});
 
-	it('estimates token costs from official list rates', () => {
+	it('estimates token costs from official list rates including prompt caching discounts', () => {
 		// 100k input + 10k output on claude-opus-5-5 ($4/$20 per MTok) = $0.40 + $0.20 = $0.60
 		expect(estimateTokenCostUsd('claude-opus-5-5', 100_000, 10_000)).toBeCloseTo(0.6, 5);
+		// claude-sonnet-5-5 ($2/$10, cache read 0.05x = $0.10/MTok, cache write 1.25x = $2.50/MTok):
+		// 1k uncached ($0.002) + 100k cache read ($0.01) + 10k cache write ($0.025) + 1k out ($0.01) = $0.047
+		expect(
+			estimateTokenCostUsd('claude-sonnet-5-5', 1_000, 1_000, {
+				cacheReadTokens: 100_000,
+				cacheWriteTokens: 10_000
+			})
+		).toBeCloseTo(0.047, 6);
+		// claude-haiku-5-5 ($0.10/$0.50, cache read 0.1x = $0.01/MTok):
+		// 500 uncached ($0.00005) + 10k cache read ($0.0001) + 200 out ($0.0001) = $0.00025
+		expect(
+			estimateTokenCostUsd('claude-haiku-5-5', 500, 200, { cacheReadTokens: 10_000 })
+		).toBeCloseTo(0.00025, 6);
 		expect(estimateTokenCostUsd('unknown-model', 10_000, 1_000)).toBe(0);
 	});
 

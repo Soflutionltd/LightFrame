@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EXTENSION_IDS } from './index.js';
+import { EXTENSION_IDS, EXTENSIONS } from './index.js';
+import { isValidSemVer } from './linked-screens.js';
+import { auditExtensionSource, validateReleaseDate } from './security-audit.js';
 
 function collectSourceFiles(dir: string): string[] {
 	const out: string[] = [];
@@ -59,5 +61,21 @@ describe('extension architecture boundaries', () => {
 			}
 		}
 		expect(violations).toEqual([]);
+	});
+
+	it('requires every built-in extension to declare valid SemVer, non-future updatedAt, and pass security audit', () => {
+		for (const ext of EXTENSIONS) {
+			expect(isValidSemVer(ext.version), `extension "${ext.id}" must declare a valid SemVer version`).toBe(true);
+			const dateCheck = validateReleaseDate(ext.updatedAt);
+			expect(dateCheck.ok, `extension "${ext.id}" updatedAt ("${ext.updatedAt ?? ''}") must be a valid non-future ISO date`).toBe(
+				true
+			);
+			const files = collectSourceFiles(`src/lib/extensions/${ext.id}`).map((full) => ({
+				path: relative(process.cwd(), full).replace(/\\/g, '/'),
+				content: readFileSync(full, 'utf8')
+			}));
+			const report = auditExtensionSource(files);
+			expect(report.findings, `security audit findings in extension "${ext.id}"`).toEqual([]);
+		}
 	});
 });

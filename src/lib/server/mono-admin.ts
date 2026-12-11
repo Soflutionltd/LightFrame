@@ -3,7 +3,7 @@
  */
 import { isSiteInstance, resolveAdminPrimarySite } from '#lib/server/site-loader.js';
 
-const AUTH_PREFIXES = ['/admin/login', '/admin/2fa-setup', '/admin/verify'];
+const AUTH_PREFIXES = ['/admin/login', '/admin/2fa-setup', '/admin/verify', '/admin/hub-connect'];
 
 export function isAdminAuthPath(pathname: string): boolean {
 	return AUTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));

@@ -8,6 +8,7 @@ export { default as WidgetPanel } from './WidgetPanel.svelte';
 export { default as LayersPanel } from './LayersPanel.svelte';
 export { default as PropertiesPanel } from './PropertiesPanel.svelte';
 export { default as PageSettingsPanel } from './PageSettingsPanel.svelte';
+export { default as PageSwitcher } from './PageSwitcher.svelte';
 export { default as Toolbar } from './Toolbar.svelte';
 export { default as AIGenerateModal } from './AIGenerateModal.svelte';
 export { default as BuilderAIChat } from './BuilderAIChat.svelte';

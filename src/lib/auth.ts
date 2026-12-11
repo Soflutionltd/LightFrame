@@ -6,26 +6,47 @@
 import { waitUntil } from 'cloudflare:workers';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { jwt } from 'better-auth/plugins';
+import { emailOTP, jwt, username } from 'better-auth/plugins';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { cimd } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
 import { Kysely } from 'kysely';
 import { D1Dialect } from 'kysely-d1';
-import { isEmailConfigured, sendOtpEmail, sendPasswordChangedEmail, sendPasswordResetEmail } from '#lib/server/email.js';
+import {
+  EMAIL_VERIFICATION_OTP_TTL_SECONDS,
+  isEmailConfigured,
+  sendEmailVerificationCodeEmail,
+  sendOtpEmail,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail
+} from '#lib/server/email.js';
+import {
+  configuredSetupToken,
+  extractSetupTokenFromCookieHeader,
+  isSetupTokenAuthorized,
+  markInstanceHasUsers,
+  SETUP_TOKEN_HEADER
+} from '#lib/server/first-run.js';
 import { hashPassword, verifyPassword } from '#lib/server/password-hash.js';
 import { RESET_LINK_TTL_SECONDS, resetLink } from '#lib/server/password-reset.js';
 import { isLoginLocked, LOCK_MINUTES, LOGIN_LOCKED_CODE } from '#lib/server/security/events.js';
 import { findInvitation } from '#lib/server/site-members.js';
 import { transferSignupEmail } from '#lib/server/super-admin-transfer.js';
 import { matchAndSyncTotpAuthenticator } from '#lib/server/totp-authenticators.js';
+import { stripTrustDeviceCookie } from '#lib/server/two-factor-guard.js';
 import { fetchClientMetadataResource } from '#lib/server/mcp/cimd-transport.js';
 import { m } from '#lib/paraglide/messages.js';
 import { isStrongPassword, MAX_PASSWORD, MIN_PASSWORD, WEAK_PASSWORD_CODE } from '#lib/utils/password-limits.js';
 import {
+  isValidUsername,
+  MAX_USERNAME,
+  MIN_USERNAME,
+  normalizeUsername,
+  validateUserIdentity
+} from '#lib/utils/user-identity.js';
+import {
   SESSION_IDLE_TIMEOUT_SECONDS,
-  SESSION_REFRESH_INTERVAL_SECONDS,
-  TRUST_DEVICE_MAX_AGE_SECONDS
+  SESSION_REFRESH_INTERVAL_SECONDS
 } from '#lib/utils/session-timeout.js';
 
 /** Chemins de Better Auth qui enregistrent un nouveau mot de passe. */
@@ -90,7 +111,6 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
     plugins: [
       twoFactor({
         issuer: 'LightFrame',
-        trustDeviceMaxAge: TRUST_DEVICE_MAX_AGE_SECONDS,
         otpOptions: {
           async sendOTP({ user, otp }, ctx) {
             const delivery = sendOtpEmail({
@@ -125,17 +145,59 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultApplicationType: 'infer'
       }),
+      // Connexion possible par identifiant (insensible à la casse) en plus de l'e-mail.
+      username({
+        minUsernameLength: MIN_USERNAME,
+        maxUsernameLength: MAX_USERNAME,
+        usernameValidator: (value) => isValidUsername(value)
+      }),
+      // Validation de l'adresse e-mail par code à 6 chiffres (haché en base, 3 essais max).
+      emailOTP({
+        otpLength: 6,
+        expiresIn: EMAIL_VERIFICATION_OTP_TTL_SECONDS,
+        allowedAttempts: 3,
+        storeOTP: 'hashed',
+        overrideDefaultEmailVerification: true,
+        sendVerificationOnSignUp: true,
+        disableSignUp: true,
+        async sendVerificationOTP({ email, otp, type }) {
+          if (type !== 'email-verification') return;
+          if (!(await isEmailConfigured(env))) return;
+          const row = await d1Database
+            .prepare('SELECT emailVerified, locale FROM user WHERE lower(email) = ? LIMIT 1')
+            .bind(email.toLowerCase())
+            .first<{ emailVerified: number | null; locale: string | null }>()
+            .catch(() => null);
+          if (row?.emailVerified === 1) return;
+          await sendEmailVerificationCodeEmail({
+            to: email,
+            otp,
+            minutes: EMAIL_VERIFICATION_OTP_TTL_SECONDS / 60,
+            origin,
+            locale: row?.locale,
+            env
+          });
+        }
+      }),
       // Claude, Claude Code et ChatGPT s'identifient par un document de métadonnées (CIMD).
       cimd({ fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' })
     ],
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: false
+    },
     user: {
       // Langue de l'administration ; changée seulement par l'action du profil, qui la valide.
       additionalFields: {
-        locale: { type: 'string', required: false, input: false }
+        locale: { type: 'string', required: false, input: false },
+        first_name: { type: 'string', required: false, input: true },
+        last_name: { type: 'string', required: false, input: true }
       }
     },
     emailAndPassword: {
       enabled: true,
+      requireEmailVerification: true,
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
       // Calcul natif sur Cloudflare, même calcul en JavaScript sur celld (auto-hébergement).
@@ -160,7 +222,19 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
     },
     // Demande et changement passent par /reset-password (Turnstile, limite d'envois), jamais en direct.
     // `/token` (module jwt) : les jetons des assistants sont remis par /oauth2/token, jamais par là.
-    disabledPaths: ['/request-password-reset', '/reset-password', '/token'],
+    // Les routes `emailOTP` autres que la confirmation d'adresse à l'inscription restent coupées.
+    disabledPaths: [
+      '/request-password-reset',
+      '/reset-password',
+      '/token',
+      '/sign-in/email-otp',
+      '/email-otp/request-password-reset',
+      '/email-otp/reset-password',
+      '/forget-password/email-otp',
+      '/email-otp/request-email-change',
+      '/email-otp/change-email',
+      '/email-otp/check-verification-otp'
+    ],
     // Limiteur en base : en mémoire, chaque instance du Worker aurait son propre compteur.
     // Clé = adresse IP réelle (posée par Cloudflare) + chemin ; s'applique aussi en développement.
     rateLimit: {
@@ -210,12 +284,36 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
           }
         }
         // Ne jamais prétendre qu'un code e-mail a été envoyé si aucun transport e-mail n'est réglé.
-        if (ctx.path === '/two-factor/send-otp') {
+        if (ctx.path === '/two-factor/send-otp' || ctx.path === '/email-otp/send-verification-otp') {
+          if (ctx.path === '/email-otp/send-verification-otp') {
+            const type = (ctx.body as { type?: unknown } | undefined)?.type;
+            if (type !== 'email-verification') {
+              throw new APIError('BAD_REQUEST', {
+                code: 'INVALID_OTP_TYPE',
+                message: m.auth_err_generic()
+              });
+            }
+          }
           if (!(await isEmailConfigured(env))) {
             throw new APIError('SERVICE_UNAVAILABLE', {
               code: 'EMAIL_NOT_CONFIGURED',
               message: m.auth_code_send_failed()
             });
+          }
+        }
+        // Aucun « appareil de confiance » : chaque connexion exige le code 2FA, même si le client envoie `trustDevice: true` ou un ancien cookie.
+        if ((ctx.path === '/sign-in/email' || ctx.path === '/sign-in/username') && ctx.headers) {
+          const cleaned = stripTrustDeviceCookie(ctx.headers.get('cookie'));
+          if (cleaned) ctx.headers.set('cookie', cleaned);
+          else ctx.headers.delete('cookie');
+        }
+        if (
+          ctx.path === '/two-factor/verify-totp' ||
+          ctx.path === '/two-factor/verify-otp' ||
+          ctx.path === '/two-factor/verify-backup-code'
+        ) {
+          if (ctx.body && typeof ctx.body === 'object' && !Array.isArray(ctx.body)) {
+            (ctx.body as Record<string, unknown>).trustDevice = false;
           }
         }
         // Multi-TOTP nommé : cherche le code parmi toutes les applications actives du compte avant Better Auth.
@@ -251,7 +349,29 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
         }
         // Tout nouveau mot de passe suit les règles communes (password-limits.ts), même appelé en direct.
         if (NEW_PASSWORD_PATHS.has(ctx.path)) {
-          const body = ctx.body as { password?: unknown; newPassword?: unknown } | undefined;
+          const body = ctx.body as
+            | {
+                password?: unknown;
+                newPassword?: unknown;
+                username?: unknown;
+                displayUsername?: unknown;
+                first_name?: unknown;
+                last_name?: unknown;
+              }
+            | undefined;
+          if (ctx.path === '/sign-up/email') {
+            const identity = validateUserIdentity({
+              username: body?.displayUsername ?? body?.username,
+              firstName: body?.first_name,
+              lastName: body?.last_name
+            });
+            if (!identity.ok) {
+              throw new APIError('BAD_REQUEST', {
+                code: 'INVALID_USER_IDENTITY',
+                message: identity.message
+              });
+            }
+          }
           const candidate = ctx.path === '/sign-up/email' ? body?.password : body?.newPassword;
           if (typeof candidate === 'string' && !isStrongPassword(candidate)) {
             const tooLong = candidate.length > MAX_PASSWORD;
@@ -264,13 +384,33 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
           }
           return;
         }
-        if (ctx.path !== '/sign-in/email') return;
-        const email: unknown = ctx.body?.email;
-        if (typeof email === 'string' && email && (await isLoginLocked(d1Database, email))) {
-          throw new APIError('TOO_MANY_REQUESTS', {
-            code: LOGIN_LOCKED_CODE,
-            message: m.auth_err_login_locked({ minutes: LOCK_MINUTES })
-          });
+        if (ctx.path === '/sign-in/email') {
+          const email: unknown = ctx.body?.email;
+          if (typeof email === 'string' && email && (await isLoginLocked(d1Database, email))) {
+            throw new APIError('TOO_MANY_REQUESTS', {
+              code: LOGIN_LOCKED_CODE,
+              message: m.auth_err_login_locked({ minutes: LOCK_MINUTES })
+            });
+          }
+          return;
+        }
+        if (ctx.path === '/sign-in/username') {
+          const rawUsername: unknown = ctx.body?.username;
+          if (typeof rawUsername === 'string' && rawUsername.trim()) {
+            const normalized = normalizeUsername(rawUsername);
+            const matched = await d1Database
+              .prepare('SELECT email FROM user WHERE lower(username) = ? LIMIT 1')
+              .bind(normalized)
+              .first<{ email: string }>()
+              .catch(() => null);
+            const lockKey = matched?.email ?? normalized;
+            if (await isLoginLocked(d1Database, lockKey)) {
+              throw new APIError('TOO_MANY_REQUESTS', {
+                code: LOGIN_LOCKED_CODE,
+                message: m.auth_err_login_locked({ minutes: LOCK_MINUTES })
+              });
+            }
+          }
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -295,8 +435,24 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
           // Les suivants arrivent par invitation ou par désignation comme super administrateur (jeton valable
           // pour cette adresse), jamais par inscription libre.
           before: async (user, context) => {
+            const existing = await d1Database.prepare('SELECT 1 FROM user LIMIT 1').first();
+            if (!existing) {
+              const expectedSetupToken = configuredSetupToken(env);
+              if (
+                expectedSetupToken &&
+                !isSetupTokenAuthorized({
+                  expected: expectedSetupToken,
+                  header: context?.headers?.get(SETUP_TOKEN_HEADER),
+                  cookie: extractSetupTokenFromCookieHeader(context?.headers?.get('cookie'))
+                })
+              ) {
+                throw new APIError('FORBIDDEN', {
+                  code: 'SETUP_TOKEN_REQUIRED',
+                  message: m.setup_err_token_invalid()
+                });
+              }
+            }
             if (isSingleSiteInstance(env)) {
-              const existing = await d1Database.prepare('SELECT 1 FROM user LIMIT 1').first();
               const token = context?.headers?.get(INVITATION_HEADER) ?? '';
               const contentDb = (env?.CONTENT_DB as D1Database | undefined) ?? d1Database;
               const invitation = token ? await findInvitation(contentDb, token) : null;
@@ -312,6 +468,10 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
                 });
               }
             }
+            markInstanceHasUsers();
+            if (!(await isEmailConfigured(env))) {
+              return { data: { ...user, emailVerified: true } };
+            }
             return { data: user };
           }
         }
@@ -321,6 +481,11 @@ export function createAuth(d1Database: D1Database, env: Record<string, unknown> 
       // Fenêtre glissante de 2 h : prolongée toutes les 10 min d'activité réelle, expirée après 2 h d'inactivité.
       expiresIn: SESSION_IDLE_TIMEOUT_SECONDS,
       updateAge: SESSION_REFRESH_INTERVAL_SECONDS,
+      // Cache cookie signé court (60 s) : évite un aller-retour AUTH_DB sur chaque clic dans l'admin.
+      cookieCache: {
+        enabled: true,
+        maxAge: 60
+      }
     },
     // Self-host : on fait confiance à l'origine servie par l'instance elle-même
     // (n'importe quel domaine / sous-domaine pages.dev / domaine custom), plus le dev local.

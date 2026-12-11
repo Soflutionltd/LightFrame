@@ -13,6 +13,12 @@ export const MAX_CART_LINES = 50;
 export const MAX_QTY = 99;
 
 export type ProductKind = 'physical' | 'digital';
+export const BILLING_INTERVALS = ['month', 'year'] as const;
+export type BillingInterval = (typeof BILLING_INTERVALS)[number];
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+	return value === 'month' || value === 'year';
+}
 
 export interface PublicProduct {
 	id: string;
@@ -22,6 +28,10 @@ export interface PublicProduct {
 	priceCents: number;
 	vatBps: number;
 	kind: ProductKind;
+	/** null : paiement ponctuel ; 'month' | 'year' : abonnement récurrent. */
+	billingInterval?: BillingInterval | null;
+	/** Jours d'essai gratuits pour un abonnement (0 par défaut). */
+	trialDays?: number;
 	/** null : illimité. */
 	stock: number | null;
 	images: string[];

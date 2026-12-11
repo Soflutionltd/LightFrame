@@ -8,9 +8,7 @@ import {
   SESSION_IDLE_TIMEOUT_SECONDS,
   SESSION_KEEPALIVE_INTERVAL_MS,
   SESSION_REFRESH_INTERVAL_SECONDS,
-  shouldRefreshSession,
-  TRUST_DEVICE_DAYS,
-  TRUST_DEVICE_MAX_AGE_SECONDS
+  shouldRefreshSession
 } from './session-timeout.js';
 
 describe('session-timeout', () => {
@@ -20,8 +18,6 @@ describe('session-timeout', () => {
     expect(SESSION_IDLE_TIMEOUT_MS).toBe(7_200_000);
     expect(SESSION_REFRESH_INTERVAL_SECONDS).toBe(600);
     expect(SESSION_KEEPALIVE_INTERVAL_MS).toBeGreaterThan(SESSION_REFRESH_INTERVAL_SECONDS * 1000);
-    expect(TRUST_DEVICE_DAYS).toBe(30);
-    expect(TRUST_DEVICE_MAX_AGE_SECONDS).toBe(30 * 24 * 60 * 60);
   });
 
   it('parses valid positive numeric timestamps and rejects invalid inputs', () => {

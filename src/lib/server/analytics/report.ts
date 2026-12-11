@@ -39,7 +39,7 @@ import { BOUNCE_SQL, compactAnalytics, DAILY_RETENTION_DAYS, RAW_RETENTION_DAYS,
 const CONTACT_SQL = CONTACT_LINK_KINDS.map((kind) => `'${kind}'`).join(', ');
 
 /** Clé SQL de chaque dimension de visite (et de la page, qui sert aussi de filtre). */
-const DIMENSION_SQL: Record<AnalyticsFilterDimension, string> = {
+const DIMENSION_SQL: Record<SessionDimension | 'page', string> = {
 	channel: 'channel',
 	source: 'source',
 	referrer: 'referrer',
@@ -149,10 +149,16 @@ export function resolvePeriod(
 	};
 }
 
-/** Filtres lus dans l'adresse (`f_country=FR`) ; les dimensions inconnues sont ignorées. */
+const FILTER_DIMENSIONS: readonly AnalyticsFilterDimension[] = [
+	...(Object.keys(DIMENSION_SQL) as Array<SessionDimension | 'page'>),
+	'click',
+	'block'
+];
+
+/** Filtres lus dans l'adresse (`f_country=FR`, `f_click=...`, `f_block=...`) ; les dimensions inconnues sont ignorées. */
 export function parseFilters(params: URLSearchParams): AnalyticsFilters {
 	const filters: AnalyticsFilters = {};
-	for (const dimension of Object.keys(DIMENSION_SQL) as AnalyticsFilterDimension[]) {
+	for (const dimension of FILTER_DIMENSIONS) {
 		const value = params.get(`f_${dimension}`);
 		if (value && value.length <= 300) filters[dimension] = value;
 	}
@@ -180,6 +186,10 @@ function scopeOf(siteId: string, range: AnalyticsRange, filters: AnalyticsFilter
 	for (const [dimension, value] of Object.entries(filters) as Array<[AnalyticsFilterDimension, string]>) {
 		if (dimension === 'page') {
 			where += ' AND session IN (SELECT session FROM analytics_events WHERE site_id = ? AND day >= ? AND day <= ? AND path = ?)';
+			params.push(siteId, range.from, range.to, value);
+		} else if (dimension === 'click' || dimension === 'block') {
+			const spec = EVENT_SQL[dimension];
+			where += ` AND session IN (SELECT session FROM analytics_events WHERE site_id = ? AND day >= ? AND day <= ? AND ${spec.where} AND (${spec.key}) = ?)`;
 			params.push(siteId, range.from, range.to, value);
 		} else {
 			where += ` AND (${DIMENSION_SQL[dimension]}) = ?`;

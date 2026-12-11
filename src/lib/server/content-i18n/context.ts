@@ -1,12 +1,32 @@
 /**
  * LIGHTFRAME — Traduction automatique sur l'instance : moteur du site et demandes de traduction.
  */
-import { env, waitUntil } from 'cloudflare:workers';
 import { getServerD1 } from '#lib/db/server.js';
+import { getEnvString, getWorkersAiBinding, runInBackground } from '#lib/server/platform.js';
 import { runQueue, type EngineContext } from './engine.js';
-import { BROWSER_ENGINE, googleProvider, myMemoryProvider, workersAiAccountUsage, workersAiProvider, type EngineId, type Provider } from './providers.js';
+import {
+	BROWSER_ENGINE,
+	DEFAULT_LINGOJET_SERVER_URL,
+	googleProvider,
+	lingojetServerProvider,
+	myMemoryProvider,
+	workersAiAccountUsage,
+	workersAiProvider,
+	type EngineId,
+	type Provider
+} from './providers.js';
 import { getTranslationSettings, googleKeyOf } from './settings.js';
 import { enqueue, type Owner } from './store.js';
+
+/** URL du serveur Lingojet backend, ou `null` si l'instance l'a explicitement coupé (`off`). */
+export function resolveLingojetServerUrl(): string | null {
+	const raw = getEnvString('LINGOJET_SERVER_URL');
+	if (!raw) return DEFAULT_LINGOJET_SERVER_URL;
+	const lower = raw.toLowerCase();
+	if (lower === 'off' || lower === 'none' || lower === 'false' || lower === 'disabled') return null;
+	if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '');
+	return DEFAULT_LINGOJET_SERVER_URL;
+}
 
 /** Moteur que le site utiliserait, et pourquoi aucun quand il n'y en a pas. */
 export async function providerChoice(siteId: string): Promise<{ id: EngineId | null; reason?: 'off' | 'no_workers_ai' | 'no_google_key' | 'no_engine' }> {
@@ -14,10 +34,12 @@ export async function providerChoice(siteId: string): Promise<{ id: EngineId | n
 	if (!db) return { id: null, reason: 'off' };
 	const settings = await getTranslationSettings(db, siteId);
 	if (settings.provider === 'off') return { id: null, reason: 'off' };
-	// Automatique : jamais un service tiers que l'administrateur n'a pas choisi (le contenu du site
-	// lui serait envoyé). Sans Workers AI ni clé Google, il faut choisir MyMemory soi-même.
-	if (settings.provider === 'auto') return env.AI ? { id: 'workers-ai' } : settings.hasGoogleKey ? { id: 'google' } : { id: null, reason: 'no_engine' };
-	if (settings.provider === 'workers-ai' && !env.AI) return { id: null, reason: 'no_workers_ai' };
+	const ai = getWorkersAiBinding();
+	if (settings.provider === 'auto') {
+		if (resolveLingojetServerUrl()) return { id: 'lingojet-server' };
+		return ai ? { id: 'workers-ai' } : settings.hasGoogleKey ? { id: 'google' } : { id: null, reason: 'no_engine' };
+	}
+	if (settings.provider === 'workers-ai' && !ai) return { id: null, reason: 'no_workers_ai' };
 	if (settings.provider === 'google' && !settings.hasGoogleKey) return { id: null, reason: 'no_google_key' };
 	return { id: settings.provider };
 }
@@ -26,14 +48,22 @@ export async function providerFor(siteId: string): Promise<Provider | null> {
 	const db = getServerD1();
 	if (!db) return null;
 	const { id } = await providerChoice(siteId);
-	if (id === 'workers-ai' && env.AI) {
-		const { CF_ACCOUNT_ID: accountId, CF_AI_USAGE_TOKEN: token } = env;
-		const accountUsage = typeof accountId === 'string' && accountId && typeof token === 'string' && token ? workersAiAccountUsage(accountId, token) : undefined;
-		return workersAiProvider(env.AI, accountUsage);
+	if (id === 'lingojet-server') {
+		const url = resolveLingojetServerUrl();
+		if (!url) return null;
+		const token = getEnvString('LINGOJET_SERVER_TOKEN') || undefined;
+		return lingojetServerProvider({ url, token, siteId });
+	}
+	const ai = getWorkersAiBinding();
+	if (id === 'workers-ai' && ai) {
+		const accountId = getEnvString('CF_ACCOUNT_ID');
+		const token = getEnvString('CF_AI_USAGE_TOKEN');
+		const accountUsage = accountId && token ? workersAiAccountUsage(accountId, token) : undefined;
+		return workersAiProvider(ai, accountUsage);
 	}
 	if (id === 'google') {
-		const secret = env.BETTER_AUTH_SECRET;
-		const key = typeof secret === 'string' ? await googleKeyOf(db, siteId, secret) : null;
+		const secret = getEnvString('BETTER_AUTH_SECRET');
+		const key = secret ? await googleKeyOf(db, siteId, secret) : null;
 		return key ? googleProvider(key) : null;
 	}
 	if (id === 'mymemory') return myMemoryProvider((await getTranslationSettings(db, siteId)).myMemoryEmail);
@@ -76,7 +106,7 @@ export async function requestTranslation(owners: Owner[], options: { now: boolea
 	const ctx = translationContext();
 	if (!ctx) return;
 	// Tâche de fond : la réponse part sans attendre la traduction.
-	waitUntil(runQueue(ctx, { deadline: Date.now() + 25_000 }, owners[0].siteId).catch(() => undefined));
+	runInBackground(runQueue(ctx, { deadline: Date.now() + 25_000 }, owners[0].siteId));
 }
 
 /** Tout le contenu publié d'un site : après l'ajout d'une langue. */

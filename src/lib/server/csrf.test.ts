@@ -43,4 +43,26 @@ describe('isCrossSiteFormForbidden', () => {
 		expect(check('/api/auth/sign-in/email', {})).toBe(true);
 		expect(check('/api/auth/oauth2/token/', {})).toBe(true);
 	});
+
+	it('autorise les envois multipart de l’application mobile portant un jeton Bearer lfm_', () => {
+		const url = new URL('/api/sites/s1/media', ORIGIN);
+		const req = new Request(url, {
+			method: 'POST',
+			headers: {
+				'content-type': 'multipart/form-data; boundary=lf',
+				authorization: 'Bearer lfm_testtoken123'
+			}
+		});
+		expect(isCrossSiteFormForbidden(req, url)).toBe(false);
+
+		const webUrl = new URL('/admin/login', ORIGIN);
+		const webReq = new Request(webUrl, {
+			method: 'POST',
+			headers: {
+				'content-type': FORM,
+				authorization: 'Bearer lfm_testtoken123'
+			}
+		});
+		expect(isCrossSiteFormForbidden(webReq, webUrl)).toBe(true);
+	});
 });

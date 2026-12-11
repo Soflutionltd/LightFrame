@@ -8,11 +8,15 @@
   let {
     columns = 3,
     gap = '20px',
+    alignItems = 'start',
+    templateColumns = '',
     styles = {},
     children
   }: {
     columns?: number;
     gap?: string;
+    alignItems?: 'start' | 'center' | 'end' | 'stretch';
+    templateColumns?: string;
     styles?: Record<string, string>;
     children?: Snippet;
   } = $props();
@@ -22,11 +26,15 @@
   );
 
   let safeColumns = $derived(Math.max(1, Math.min(columns, 12)));
+  let safeTemplate = $derived(
+    templateColumns && /^[0-9a-zA-Z.%(),\s-]+$/.test(templateColumns.trim()) ? templateColumns.trim() : ''
+  );
 </script>
 
 <div
   class="lf-grid"
-  style="{inlineStyles}; --lf-grid-columns: {safeColumns}; --lf-grid-columns-narrow: {Math.min(safeColumns, 2)}; gap: {gap}; width: 100%;"
+  class:has-custom-template={Boolean(safeTemplate)}
+  style="{inlineStyles}; --lf-grid-columns: {safeColumns}; --lf-grid-columns-narrow: {Math.min(safeColumns, 2)}; {safeTemplate ? `--lf-grid-template: ${safeTemplate};` : ''} align-items: {alignItems}; gap: {gap}; width: 100%;"
 >
   {#if children}
     {@render children()}
@@ -40,6 +48,10 @@
     display: grid;
     grid-template-columns: repeat(var(--lf-grid-columns), minmax(0, 1fr));
     align-items: start;
+  }
+
+  .lf-grid.has-custom-template {
+    grid-template-columns: var(--lf-grid-template);
   }
 
   /* Écran étroit : deux colonnes au plus, puis une seule sur téléphone, pour que rien ne se chevauche. */

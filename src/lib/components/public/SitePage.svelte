@@ -17,7 +17,13 @@
 	import Grid from '#lib/components/widgets/Grid.svelte';
 	import BlogList from '#lib/components/widgets/BlogList.svelte';
 	import CollectionGrid from '#lib/components/widgets/CollectionGrid.svelte';
+	import CollectionLoop from '#lib/components/widgets/CollectionLoop.svelte';
+	import SyncedPart from '#lib/components/widgets/SyncedPart.svelte';
 	import SiteSearch from '#lib/components/widgets/SiteSearch.svelte';
+	import SiteLogo from '#lib/components/widgets/SiteLogo.svelte';
+	import NavMenu from '#lib/components/widgets/NavMenu.svelte';
+	import { sanitizeCustomCss } from '#lib/utils/custom-css.js';
+	import { compileBlocksCss } from '#lib/utils/block-css.js';
 	import { normalizeCollectionSlug, type PublicCollectionData } from '#lib/utils/collections.js';
 	import type { SearchView } from '#lib/utils/search.js';
 	import PostComments from '#lib/components/public/PostComments.svelte';
@@ -30,7 +36,7 @@
 	import PenSquare from 'phosphor-svelte/lib/NotePencilIcon';
 	import Printer from 'phosphor-svelte/lib/PrinterIcon';
 	import { BARE_PARAM, DEVICE_FRAME_NAME, EMBED_PARAM, SHELL_PARAM, type DeviceFrameMessage } from '#lib/utils/preview-protocol.js';
-	import type { Block, Page, Site } from '#lib/types/index.js';
+	import type { Block, Page, Site, SiteTemplateParts } from '#lib/types/index.js';
 	import type { MenuItem } from '#lib/types/content.js';
 	import { publicPageContent } from '#lib/utils/page-content.js';
 	import { siteFontFaces } from '#lib/site-fonts.js';
@@ -38,6 +44,7 @@
 	import { pageMetaDescription, pageMetaImage, pageMetaTitle } from '#lib/utils/seo-meta.js';
 	import { resolveBlockProps, type RenderScope } from '#lib/render/bindings.js';
 	import { resolveSiteSettings, siteOgLocale } from '#lib/utils/site-settings.js';
+	import { hasLanguageSwitcherBlock } from '#lib/utils/header-language-switcher.js';
 	import { initSite } from '#lib/site-runtime/runtime.js';
 	import vitalsUrl from 'web-vitals?url';
 	import type { BlogPaging, PublicPost } from '#lib/utils/blog.js';
@@ -63,6 +70,7 @@
 		collections = {},
 		blogPaging = null,
 		menus = { primary: [], footer: [] },
+		templateParts = undefined,
 		editable = false,
 		pageId,
 		scope = {},
@@ -85,6 +93,8 @@
 		blogPaging?: BlogPaging | null;
 		/** Menus `primary` / `footer` : l'en-tête et le pied de page n'apparaissent que s'ils ont des liens. */
 		menus?: { primary: MenuItem[]; footer: MenuItem[]; legal?: MenuItem[] };
+		/** Zones globales éditables (header, footer, overlay) ; absent = lu depuis `page.data`. */
+		templateParts?: SiteTemplateParts;
 		editable?: boolean;
 		pageId: string;
 		/** Contexte des liaisons de blocs (ex. `{ item: artwork }` sur une fiche). */
@@ -106,7 +116,8 @@
 	} = $props();
 
 	let lang = $derived(i18n?.lang ?? resolveSiteSettings(site.settings).language);
-	setSiteLocale(() => ({ lang, prefix: i18n?.prefix ?? '', alternates: i18n?.alternates ?? [] }));
+	let autoDetectLang = $derived(resolveSiteSettings(site.settings).autoDetectLanguage);
+	setSiteLocale(() => ({ lang, prefix: i18n?.prefix ?? '', alternates: i18n?.alternates ?? [], autoDetect: autoDetectLang }));
 	// Dimensions et tailles réduites des images, déposées par le chargement serveur de la page.
 	setSiteImages(() => (appPage.data as { images?: ImageManifest }).images ?? {});
 	let alternates = $derived(i18n?.alternates ?? []);
@@ -142,8 +153,8 @@
 	 */
 	let followsDraft = $derived(preview && inDevice && (!i18n || i18n.lang === i18n.main));
 	let liveConnected = $state(false);
-	/** Aperçu d'un membre du site, hors du constructeur : il y commente la page. */
-	let commentable = $derived(editable && preview && inDevice);
+	/** Aperçu hors du constructeur : membres et relecteurs (lien d'aperçu) peuvent commenter la page. */
+	let commentable = $derived(preview && inDevice);
 	let commentsVersion = $state(0);
 
 	$effect(() => {
@@ -262,6 +273,31 @@
 	let noindex = $derived(Boolean(page.seo?.noindex) || Boolean(site.seo_defaults?.noindex) || preview);
 	let settings = $derived(resolveSiteSettings(site.settings));
 	let siteLogo = $derived(safeImageSrc(site.settings?.logo) ?? '');
+	let customCss = $derived(sanitizeCustomCss(site.global_styles?.customCss));
+	let resolvedParts = $derived<SiteTemplateParts>(
+		templateParts ??
+			(appPage.data as { templateParts?: SiteTemplateParts }).templateParts ?? {
+				header: null,
+				footer: null,
+				overlay: null
+			}
+	);
+	let resolvedComponents = $derived<Record<string, Block[]>>(
+		(appPage.data as { reusableComponents?: Record<string, Block[]> }).reusableComponents ?? {}
+	);
+	let blocksCss = $derived(
+		compileBlocksCss([
+			displayBlocks,
+			resolvedParts.header ?? undefined,
+			resolvedParts.footer ?? undefined,
+			resolvedParts.overlay ?? undefined,
+			...Object.values(resolvedComponents)
+		])
+	);
+	let hasCustomHeader = $derived(Boolean(resolvedParts.header?.length));
+	let customHeaderHasLangSwitcher = $derived(hasLanguageSwitcherBlock(resolvedParts.header ?? []));
+	let hasCustomFooter = $derived(Boolean(resolvedParts.footer?.length));
+	let hasCustomOverlay = $derived(Boolean(resolvedParts.overlay?.length));
 	let jsonLd = $derived(
 		serializeJsonLd(
 			buildJsonLd({
@@ -353,6 +389,12 @@
 	{#if fontFaces.css}
 		{@html `<style>${fontFaces.css}</style>`}
 	{/if}
+	{#if customCss}
+		{@html `<style>${customCss}</style>`}
+	{/if}
+	{#if blocksCss}
+		{@html `<style data-lf-blocks>${blocksCss}</style>`}
+	{/if}
 	{#if embedded}
 		<!-- Dans le cadre du constructeur, la barre de défilement prendrait sa place sur la largeur
 		     simulée de l'appareil et laisserait une bande vide : la page défile sans l'afficher. -->
@@ -363,26 +405,54 @@
 	<!-- Chargement complet à chaque lien, comme sur les pages servies sans hydratation : un chemin du
 	     domaine peut appartenir à une autre application, que le routeur de LightFrame ne sait pas afficher. -->
 	<div class="published-root" style={themeVars} inert={shell} data-sveltekit-reload>
-		{#if menus.primary.length}
-			<SiteHeader siteName={site.name} items={menus.primary} logo={siteLogo} />
-		{/if}
-
-		{#snippet renderBlock(block: Block)}
+		{#snippet renderBlock(block: Block, currentScope: RenderScope, visitedParts: string[])}
 			{@const Cmp = resolveWidget(block.component)}
-			{@const props = resolveBlockProps(block, scope)}
+			{@const props = resolveBlockProps(block, currentScope)}
 			{#if Cmp}
 				{#if block.children?.length && Cmp === Section}
 					<Section {...props} styles={block.styles}>
-						{#snippet children()}{@render renderBlocks(block.children ?? [])}{/snippet}
+						{#snippet children()}{@render renderBlocks(block.children ?? [], currentScope, visitedParts)}{/snippet}
 					</Section>
 				{:else if block.children?.length && Cmp === Container}
 					<Container {...props} styles={block.styles}>
-						{#snippet children()}{@render renderBlocks(block.children ?? [])}{/snippet}
+						{#snippet children()}{@render renderBlocks(block.children ?? [], currentScope, visitedParts)}{/snippet}
 					</Container>
 				{:else if block.children?.length && Cmp === Grid}
 					<Grid {...props} styles={block.styles}>
-						{#snippet children()}{@render renderBlocks(block.children ?? [])}{/snippet}
+						{#snippet children()}{@render renderBlocks(block.children ?? [], currentScope, visitedParts)}{/snippet}
 					</Grid>
+				{:else if Cmp === CollectionLoop}
+					{@const loopSlug = normalizeCollectionSlug(props.collectionSlug)}
+					{@const loopCol = loopSlug ? collections[loopSlug] : null}
+					{@const maxItems = Math.max(1, Math.min(100, Number(props.limit) || 6))}
+					{@const loopItems = loopCol?.items?.slice(0, maxItems) ?? []}
+					<CollectionLoop {...props} styles={block.styles}>
+						{#snippet children()}
+							{#if loopItems.length > 0}
+								{#each loopItems as item, idx (idx)}
+									<div class="lf-loop-card">
+										{@render renderBlocks(block.children ?? [], { ...currentScope, item }, visitedParts)}
+									</div>
+								{/each}
+							{:else if block.children?.length}
+								<div class="lf-loop-card">
+									{@render renderBlocks(block.children ?? [], currentScope, visitedParts)}
+								</div>
+							{/if}
+						{/snippet}
+					</CollectionLoop>
+				{:else if Cmp === SyncedPart}
+					{@const partSlug = typeof props.componentSlug === 'string' ? props.componentSlug.trim() : ''}
+					{@const partBlocks = partSlug && !visitedParts.includes(partSlug) ? resolvedComponents[partSlug] : undefined}
+					{#if partBlocks?.length}
+						<SyncedPart {...props} styles={block.styles}>
+							{#snippet children()}
+								{@render renderBlocks(partBlocks, currentScope, [...visitedParts, partSlug])}
+							{/snippet}
+						</SyncedPart>
+					{:else}
+						<SyncedPart {...props} styles={block.styles} />
+					{/if}
 				{:else if extensionWidgetContextProps(block.component, { artworks })}
 					{@const extProps = extensionWidgetContextProps(block.component, { artworks })}
 					<Cmp {...props} styles={block.styles} {...extProps} />
@@ -393,19 +463,52 @@
 					<CollectionGrid {...props} styles={block.styles} collectionData={colSlug ? (collections[colSlug] ?? null) : null} />
 				{:else if Cmp === SiteSearch}
 					<SiteSearch {...props} styles={block.styles} {search} />
+				{:else if Cmp === SiteLogo}
+					<SiteLogo {...props} styles={block.styles} {siteLogo} siteName={site.name} />
+				{:else if Cmp === NavMenu}
+					{@const slug = props.menuSlug === 'footer' || props.menuSlug === 'legal' ? props.menuSlug : 'primary'}
+					{@const navItems = slug === 'footer' ? menus.footer : slug === 'legal' ? (menus.legal ?? []) : menus.primary}
+					<NavMenu {...props} styles={block.styles} items={navItems} />
+				{:else if block.component === 'InquiryForm' || block.component === 'CustomForm'}
+					{@const { recipientEmail: _hiddenRecipient, ...publicFormProps } = props}
+					<Cmp {...publicFormProps} blockId={block.id} styles={block.styles} />
+				{:else if block.component === 'Tabs'}
+					<Cmp {...props} blockId={block.id} styles={block.styles} />
 				{:else}
 					<Cmp {...props} styles={block.styles} />
 				{/if}
 			{/if}
 		{/snippet}
 
-		{#snippet renderBlocks(blocks: Block[])}
+		{#snippet renderBlocks(blocks: Block[], currentScope: RenderScope = scope, visitedParts: string[] = [])}
 			{#each blocks as block (block.id)}
-				<div class="lf-block-anchor" data-lf-block={block.id} data-lf-component={block.component}>
-					{@render renderBlock(block)}
+				<div
+					class="lf-block-anchor"
+					data-lf-block={block.id}
+					data-lf-component={block.component}
+					data-lf-anim={block.animation?.type && block.animation.type !== 'none' ? block.animation.type : undefined}
+				>
+					{@render renderBlock(block, currentScope, visitedParts)}
 				</div>
 			{/each}
 		{/snippet}
+
+		{#if hasCustomHeader}
+			<header class="lf-custom-header" data-lf-header style="position: relative;">
+				{@render renderBlocks(resolvedParts.header ?? [])}
+				{#if alternates.length > 1 && !customHeaderHasLangSwitcher}
+					<LanguageSwitcher variant="header-fallback" />
+				{/if}
+			</header>
+		{:else if menus.primary.length}
+			<SiteHeader siteName={site.name} items={menus.primary} logo={siteLogo} />
+		{/if}
+
+		{#if hasCustomOverlay}
+			<div class="lf-custom-overlay">
+				{@render renderBlocks(resolvedParts.overlay ?? [])}
+			</div>
+		{/if}
 
 		<main
 			class="lf-content"
@@ -419,11 +522,15 @@
 			{@render children?.()}
 		</main>
 
-		{#if !menus.primary.length && !menus.footer.length && alternates.length > 1}
+		{#if !hasCustomHeader && !hasCustomFooter && !menus.primary.length && !menus.footer.length && alternates.length > 1}
 			<LanguageSwitcher variant="floating" />
 		{/if}
 
-		{#if menus.footer.length}
+		{#if hasCustomFooter}
+			<footer class="lf-custom-footer">
+				{@render renderBlocks(resolvedParts.footer ?? [])}
+			</footer>
+		{:else if menus.footer.length}
 			<SiteFooter
 				siteName={site.name}
 				tagline={settings.tagline || (site.seo_defaults?.description ?? '')}
@@ -483,7 +590,15 @@
 	{#if commentable}
 		{#key page.id}
 			{#await import('#lib/components/public/PreviewComments.svelte') then { default: PreviewComments }}
-				<PreviewComments pageId={page.id} blocks={displayBlocks} {lang} version={commentsVersion} />
+				<PreviewComments
+					pageId={page.id}
+					blocks={displayBlocks}
+					{lang}
+					version={commentsVersion}
+					canResolve={editable}
+					guest={!editable}
+					{previewToken}
+				/>
 			{/await}
 		{/key}
 	{/if}

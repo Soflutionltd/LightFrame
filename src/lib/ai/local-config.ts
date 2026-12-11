@@ -516,12 +516,16 @@ export async function runLocalExtensionChat(req: LocalExtensionChatRequest): Pro
 		.join('\n');
 
 	const systemPrompt = [
-		`You are the live assistant inside the LightFrame "${req.contextLabel}" extension.`,
-		'Reply in the same language as the user, concisely.',
+		'You are the LightFrame AI assistant.',
+		'Reply in plain text (no raw Markdown asterisks) in the same language as the user, concisely.',
+		'Never introduce yourself as the assistant of a specific extension. On a greeting or test message in French, reply: "Bonjour, je suis l\'assistant IA de LightFrame. Que souhaitez-vous faire comme modification ?"',
+		req.contextLabel ? `Current screen: "${req.contextLabel}".` : '',
 		toolLines
 			? `Available tools:\n${toolLines}\nAlways respond ONLY with valid JSON: {"reply": "short explanation", "tool_calls": [{"name": "...", "arguments": {...}}]}. Use [] if no tool is needed.`
 			: 'Respond concisely in the user language.'
-	].join('\n\n');
+	]
+		.filter(Boolean)
+		.join('\n\n');
 
 	const headers: Record<string, string> = { 'content-type': 'application/json' };
 	if (req.config.apiKey.trim()) headers.authorization = `Bearer ${req.config.apiKey.trim()}`;
@@ -583,6 +587,55 @@ export async function runLocalExtensionChat(req: LocalExtensionChatRequest): Pro
 	return {
 		reply: raw,
 		toolCalls: [],
+		inputTokens: data.usage?.prompt_tokens ?? 0,
+		outputTokens: data.usage?.completion_tokens ?? 0
+	};
+}
+
+/**
+ * Exécute une génération JSON unique sur le serveur IA local (utilisé pour le clonage de site).
+ */
+export async function runLocalJsonCompletion(req: {
+	config: LocalAiConfig;
+	systemPrompt: string;
+	userPrompt: string;
+	signal?: AbortSignal;
+	fetcher?: typeof fetch;
+}): Promise<{ rawText: string; inputTokens: number; outputTokens: number }> {
+	const clean = normalizeLocalBaseUrl(req.config.baseUrl);
+	if (!clean) throw new Error('Adresse du serveur local invalide.');
+	if (!req.config.model.trim()) throw new Error('Choisissez un modèle local.');
+
+	const headers: Record<string, string> = { 'content-type': 'application/json' };
+	if (req.config.apiKey.trim()) headers.authorization = `Bearer ${req.config.apiKey.trim()}`;
+
+	const fetcher = req.fetcher ?? fetch;
+	const res = await fetcher(
+		`${clean}/chat/completions`,
+		buildLocalInit(clean, {
+			method: 'POST',
+			headers,
+			signal: req.signal,
+			body: JSON.stringify({
+				model: req.config.model.trim(),
+				temperature: 0.2,
+				messages: [
+					{ role: 'system', content: req.systemPrompt },
+					{ role: 'user', content: req.userPrompt }
+				]
+			})
+		})
+	);
+	if (!res.ok) {
+		const detail = await res.text().catch(() => '');
+		throw new Error(detail ? `HTTP ${res.status}: ${detail.slice(0, 160)}` : `HTTP ${res.status}`);
+	}
+	const data = (await res.json()) as {
+		choices?: Array<{ message?: { content?: string | null } }>;
+		usage?: { prompt_tokens?: number; completion_tokens?: number };
+	};
+	return {
+		rawText: data.choices?.[0]?.message?.content ?? '',
 		inputTokens: data.usage?.prompt_tokens ?? 0,
 		outputTokens: data.usage?.completion_tokens ?? 0
 	};

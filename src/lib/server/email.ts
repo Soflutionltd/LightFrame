@@ -14,7 +14,7 @@ import { findingText } from '#lib/security-findings.js';
 import type { ScanFinding } from '#lib/types/security.js';
 import { env as workerEnv } from 'cloudflare:workers';
 import type { D1Like } from '#lib/db/d1-adapter.js';
-import { readSmtp, sendViaSmtp } from '#lib/server/smtp.js';
+import { formatReplyToHeader, normalizeReplyTo, readSmtp, sendViaSmtp, type MailReplyTo } from '#lib/server/smtp.js';
 import { canSend, readConnection, senderName, sendViaResendConnect } from '#lib/server/resend-connect.js';
 import emailLogo from '#lib/assets/email-logo.png?url';
 
@@ -43,6 +43,33 @@ function instanceStore(env?: Record<string, unknown>) {
   return db && secret ? { db, secret } : null;
 }
 
+interface CloudflareSendEmailBinding {
+  send(message: {
+    from: string;
+    to: string;
+    subject: string;
+    html?: string;
+    text?: string;
+    replyTo?: string | { email: string; name: string };
+  }): Promise<unknown>;
+}
+
+function cloudflareEmailBinding(env?: Record<string, unknown>): CloudflareSendEmailBinding | null {
+  const fromParam = env?.EMAIL as Partial<CloudflareSendEmailBinding> | undefined;
+  if (fromParam && typeof fromParam.send === 'function') {
+    return fromParam as CloudflareSendEmailBinding;
+  }
+  const fromWorker = (workerEnv as unknown as Record<string, unknown> | undefined)?.EMAIL as Partial<CloudflareSendEmailBinding> | undefined;
+  if (fromWorker && typeof fromWorker.send === 'function') {
+    return fromWorker as CloudflareSendEmailBinding;
+  }
+  return null;
+}
+
+export function hasCloudflareEmailBinding(env?: Record<string, unknown>): boolean {
+  return cloudflareEmailBinding(env) !== null;
+}
+
 /** Base et secret de l'instance quand un serveur SMTP y est réglé, sinon null. */
 async function smtpRoute(env?: Record<string, unknown>) {
   const store = instanceStore(env);
@@ -56,7 +83,54 @@ async function resendConnectRoute(env?: Record<string, unknown>) {
 }
 
 export async function isEmailConfigured(env?: Record<string, unknown>): Promise<boolean> {
-  return Boolean(getEnvValue(env, 'RESEND_API_KEY')) || (await smtpRoute(env)) !== null || (await resendConnectRoute(env)) !== null;
+  return (
+    Boolean(getEnvValue(env, 'RESEND_API_KEY')) ||
+    hasCloudflareEmailBinding(env) ||
+    (await smtpRoute(env)) !== null ||
+    (await resendConnectRoute(env)) !== null
+  );
+}
+
+export const EMAIL_VERIFICATION_OTP_TTL_SECONDS = 600;
+
+export async function sendEmailVerificationCodeEmail({
+  to,
+  otp,
+  minutes,
+  origin,
+  locale: preferred,
+  env
+}: {
+  to: string;
+  otp: string;
+  minutes: number;
+  origin?: string;
+  locale?: unknown;
+  env?: Record<string, unknown>;
+}): Promise<void> {
+  const locale = mailLocale(preferred);
+  const title = m.mail_verify_title({}, { locale });
+  const body = m.mail_verify_body({}, { locale });
+  const note = m.mail_verify_note({ minutes }, { locale });
+  const footer = m.mail_verify_footer({}, { locale });
+  await deliver(
+    env,
+    {
+      to,
+      subject: m.mail_verify_subject({ otp }, { locale }),
+      html: accountEmailHtml({
+        locale,
+        origin,
+        title,
+        body,
+        code: otp,
+        note,
+        footer
+      }),
+      text: `${body}\n\n${otp}\n\n${note}\n\n${footer}`
+    },
+    'Code de confirmation e-mail'
+  );
 }
 
 export async function sendOtpEmail({ to, otp, locale: preferred, env }: SendOtpArgs): Promise<void> {
@@ -122,7 +196,7 @@ export async function sendInquiryEmail({
     env,
     {
       to,
-      replyTo: email,
+      replyTo: { email, name },
       subject,
       html: inquiryEmailHtml({ locale, siteName, subjectLabel, name, email, phone, message, sourceUrl }),
       text: [
@@ -148,14 +222,15 @@ interface MailMessage {
   subject: string;
   html: string;
   text: string;
-  /** Adresse de réponse (celle du visiteur, pour une demande). */
-  replyTo?: string;
+  /** Adresse de réponse (celle du prospect, client ou lecteur). */
+  replyTo?: MailReplyTo;
 }
 
-/** Envoie un e-mail par le serveur SMTP, sinon par le compte Resend connecté, sinon par la clé Resend. */
+/** Envoie un e-mail par le serveur SMTP, sinon Resend connecté, sinon Cloudflare Email (`env.EMAIL`), sinon `RESEND_API_KEY`. */
 async function deliver(env: Record<string, unknown> | undefined, message: MailMessage, purpose: string): Promise<void> {
   const smtp = await smtpRoute(env);
   const connected = await resendConnectRoute(env);
+  const cfEmail = cloudflareEmailBinding(env);
   const apiKey = getEnvValue(env, 'RESEND_API_KEY');
   const failures: string[] = [];
   if (smtp) {
@@ -165,8 +240,8 @@ async function deliver(env: Record<string, unknown> | undefined, message: MailMe
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       failures.push(`SMTP : ${reason}`);
-      // Serveur SMTP en panne : Resend prend le relais s'il est disponible (codes de connexion compris).
-      if (connected || apiKey) console.error(`[email] ${purpose} : SMTP en échec, envoi par Resend (${reason})`);
+      // Serveur SMTP en panne : Resend ou Cloudflare Email prend le relais s'il est disponible.
+      if (connected || cfEmail || apiKey) console.error(`[email] ${purpose} : SMTP en échec, bascule (${reason})`);
     }
   }
   if (connected) {
@@ -176,19 +251,44 @@ async function deliver(env: Record<string, unknown> | undefined, message: MailMe
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       failures.push(`Resend connecté : ${reason}`);
-      if (apiKey) console.error(`[email] ${purpose} : Resend connecté en échec, envoi par la clé Resend (${reason})`);
+      if (cfEmail || apiKey) console.error(`[email] ${purpose} : Resend connecté en échec, bascule (${reason})`);
+    }
+  }
+  if (cfEmail) {
+    try {
+      const from = getEnvValue(env, 'CLOUDFLARE_EMAIL_FROM') ?? getEnvValue(env, 'RESEND_FROM') ?? 'LightFrame <noreply@lightframe.local>';
+      const normalizedReply = normalizeReplyTo(message.replyTo);
+      const cfReplyTo = normalizedReply
+        ? normalizedReply.name
+          ? { email: normalizedReply.email, name: normalizedReply.name }
+          : normalizedReply.email
+        : undefined;
+      await cfEmail.send({
+        from,
+        to: message.to,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        ...(cfReplyTo ? { replyTo: cfReplyTo } : {})
+      });
+      return;
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      failures.push(`Cloudflare Email : ${reason}`);
+      if (apiKey) console.error(`[email] ${purpose} : Cloudflare Email en échec, envoi par la clé Resend (${reason})`);
     }
   }
   if (!apiKey) {
     if (failures.length) throw new Error(`${purpose} : échec de l'envoi (${failures.join(' ; ')})`);
-    throw new Error(`${purpose} impossible : ni serveur SMTP, ni Resend connecté, ni RESEND_API_KEY sur cette instance.`);
+    throw new Error(`${purpose} impossible : ni serveur SMTP, ni Resend connecté, ni Cloudflare Email, ni RESEND_API_KEY sur cette instance.`);
   }
   const from = getEnvValue(env, 'RESEND_FROM') ?? 'LightFrame <onboarding@resend.dev>';
   const { replyTo, ...rest } = message;
+  const replyHeader = formatReplyToHeader(replyTo);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from, ...rest, ...(replyTo ? { reply_to: replyTo } : {}) })
+    body: JSON.stringify({ from, ...rest, ...(replyHeader ? { reply_to: replyHeader } : {}) })
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
@@ -611,6 +711,7 @@ export async function sendCommentEmail({
   siteName,
   postTitle,
   authorName,
+  authorEmail,
   content,
   moderationUrl,
   unverified = false,
@@ -621,6 +722,7 @@ export async function sendCommentEmail({
   siteName: string;
   postTitle: string;
   authorName: string;
+  authorEmail?: string;
   content: string;
   moderationUrl: string;
   unverified?: boolean;
@@ -636,6 +738,7 @@ export async function sendCommentEmail({
     env,
     {
       to,
+      ...(authorEmail ? { replyTo: { email: authorEmail, name: authorName } } : {}),
       subject,
       html: `<!doctype html>
 <html lang="${locale}">
@@ -654,6 +757,71 @@ export async function sendCommentEmail({
       text: [subject, '', intro, '', excerpt, '', `${action} : ${moderationUrl}`].join('\n')
     },
     'Notification de commentaire'
+  );
+}
+
+/**
+ * Prévient un membre du site d'une mention `@` ou d'une nouvelle remarque sur une page
+ * (commentaires éditoriaux et retours de relecteurs sur lien d'aperçu).
+ */
+export async function sendPageCommentEmail({
+  to,
+  locale: preferred,
+  siteName,
+  pageTitle,
+  authorName,
+  body,
+  threadUrl,
+  kind,
+  env
+}: {
+  to: string;
+  locale?: unknown;
+  siteName: string;
+  pageTitle: string;
+  authorName: string;
+  body: string;
+  threadUrl: string;
+  kind: 'mention' | 'reply' | 'review';
+  env?: Record<string, unknown>;
+}): Promise<void> {
+  const locale = mailLocale(preferred);
+  const subject =
+    kind === 'mention'
+      ? m.mail_page_comment_mention_subject({ name: authorName, page: pageTitle }, { locale })
+      : kind === 'reply'
+        ? m.mail_page_comment_reply_subject({ name: authorName, page: pageTitle }, { locale })
+        : m.mail_page_comment_review_subject({ name: authorName, page: pageTitle }, { locale });
+  const intro =
+    kind === 'mention'
+      ? m.mail_page_comment_mention_intro({ name: authorName, page: pageTitle }, { locale })
+      : kind === 'reply'
+        ? m.mail_page_comment_reply_intro({ name: authorName, page: pageTitle }, { locale })
+        : m.mail_page_comment_review_intro({ name: authorName, page: pageTitle }, { locale });
+  const action = m.mail_page_comment_action({}, { locale });
+  const excerpt = body.length > 1200 ? `${body.slice(0, 1200)}…` : body;
+  await deliver(
+    env,
+    {
+      to,
+      subject,
+      html: `<!doctype html>
+<html lang="${locale}">
+  <body style="margin:0;background:#0a0a0a;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;">
+    <div style="max-width:560px;margin:0 auto;padding:40px 24px;">
+      <div style="background:#ffffff;border-radius:16px;padding:36px 32px;box-shadow:0 24px 70px rgba(0,0,0,0.35);">
+        <p style="margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#6366f1;">${escapeHtml(siteName)}</p>
+        <h1 style="margin:0 0 16px;font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">${escapeHtml(pageTitle)}</h1>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#64748b;">${escapeHtml(intro)}</p>
+        <p style="margin:0 0 24px;padding:12px 14px;border-radius:10px;background:#f1f5f9;font-size:14px;line-height:1.6;color:#0f172a;white-space:pre-wrap;">${escapeHtml(excerpt)}</p>
+        <a href="${escapeHtml(threadUrl)}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0f172a;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">${escapeHtml(action)}</a>
+      </div>
+    </div>
+  </body>
+</html>`,
+      text: [subject, '', intro, '', excerpt, '', `${action} : ${threadUrl}`].join('\n')
+    },
+    'Notification de commentaire éditorial'
   );
 }
 
@@ -763,6 +931,7 @@ export async function sendNewOrderEmail(args: {
   siteName: string;
   number: number;
   customer: string;
+  customerEmail?: string;
   lines: OrderMailLine[];
   totals: OrderMailTotals;
   adminUrl: string;
@@ -775,6 +944,7 @@ export async function sendNewOrderEmail(args: {
     args.env,
     {
       to: args.to,
+      ...(args.customerEmail ? { replyTo: { email: args.customerEmail, name: args.customer } } : {}),
       subject,
       html: orderEmailHtml({ locale, siteName: args.siteName, title: subject, intro, lines: args.lines, totals: args.totals, links: [{ label: m.mail_neworder_action({}, { locale }), href: args.adminUrl }], footer: '' }),
       text: [subject, '', intro, '', ...orderTextLines(locale, args.lines, args.totals), '', args.adminUrl].join('\n')

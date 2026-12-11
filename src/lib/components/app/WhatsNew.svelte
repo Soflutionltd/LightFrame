@@ -36,14 +36,47 @@
   let installedDateLabel = $derived(formatInstalledAt(installedAt));
 
   let panel = $state<HTMLDivElement | null>(null);
-  /** Vrai dès que l'enregistrement « version vue » est parti : il n'est envoyé qu'une fois par chargement. */
-  let marked = false;
+  /** Vrai dès que l'enregistrement serveur « version vue » a réussi pour la version courante. */
+  let persistedVersion = '';
+  let persisting = false;
   /** Élément qui avait le focus à l'ouverture, pour le lui rendre à la fermeture. */
   let opener: HTMLElement | null = null;
 
+  function persistSeen() {
+    const version = untrack(() => installed);
+    if (!version) return;
+    // Bloque aussitôt toute réouverture (retour de l'éditeur, changement de page, rechargement).
+    ui.markWhatsNewSeen(version);
+    if (persistedVersion === version || persisting) return;
+    persisting = true;
+    void fetch('/api/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ key: 'whatsNewSeen', value: version })
+    })
+      .then((res) => {
+        if (res.ok) persistedVersion = version;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        persisting = false;
+      });
+  }
+
+  function dismiss() {
+    persistSeen();
+    ui.closeWhatsNew();
+  }
+
   // Première visite après une mise à jour : la fenêtre s'ouvre d'elle-même, une seule fois.
   $effect(() => {
-    if (untrack(() => unseen)) ui.openWhatsNew();
+    const shouldAutoOpen = unseen && !ui.isWhatsNewSeen(installed);
+    if (!shouldAutoOpen) return;
+    untrack(() => {
+      persistSeen();
+      ui.openWhatsNew();
+    });
   });
 
   $effect(() => {
@@ -55,21 +88,14 @@
     if (!panel) return;
     if (!opener && document.activeElement instanceof HTMLElement) opener = document.activeElement;
     panel.focus();
-    if (!untrack(() => unseen) || marked) return;
-    marked = true;
-    // Envoyé une seule fois : en cas d'échec, la fenêtre se rouvrira simplement à la prochaine visite.
-    void fetch('/api/preferences', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: 'whatsNewSeen', value: untrack(() => installed) })
-    }).catch(() => undefined);
+    if (untrack(() => unseen)) persistSeen();
   });
 
   /** Échap ferme ; Tab reste dans la fenêtre tant qu'elle est ouverte. */
   function onKeydown(event: KeyboardEvent) {
     if (!ui.whatsNewOpen || !panel) return;
     if (event.key === 'Escape') {
-      ui.closeWhatsNew();
+      dismiss();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -95,7 +121,7 @@
     class="wn-backdrop"
     role="presentation"
     onclick={(e) => {
-      if (e.target === e.currentTarget) ui.closeWhatsNew();
+      if (e.target === e.currentTarget) dismiss();
     }}
   >
     <div class="wn-panel" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="wn-title" bind:this={panel}>
@@ -107,7 +133,7 @@
             {m.wn_installed({ version: installed })}{#if installedDateLabel} · {m.wn_installed_on({ date: installedDateLabel })}{/if}
           </p>
         </div>
-        <button type="button" class="wn-close" aria-label={m.common_close()} onclick={() => ui.closeWhatsNew()}>
+        <button type="button" class="wn-close" aria-label={m.common_close()} onclick={dismiss}>
           <X size={18} />
         </button>
       </div>
@@ -156,13 +182,11 @@
     width: 100%;
     max-width: 560px;
     max-height: min(720px, 100%);
-    background: var(--glass-bg-active);
-    border: 1px solid var(--glass-border);
+    background: var(--color-bg-solid, #ffffff);
+    border: 1px solid var(--color-border-hover);
     border-radius: var(--radius-2xl);
-    box-shadow: var(--shadow-xl), inset 0 1px 0 var(--glass-highlight);
+    box-shadow: var(--shadow-xl);
     overflow: hidden;
-    -webkit-backdrop-filter: blur(40px) saturate(190%);
-    backdrop-filter: blur(40px) saturate(190%);
   }
 
   .wn-panel:focus {

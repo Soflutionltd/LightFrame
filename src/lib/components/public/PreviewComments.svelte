@@ -13,11 +13,19 @@
 	import Close from 'phosphor-svelte/lib/XIcon';
 	import type { Block } from '#lib/types/index.js';
 	import { previewCommentsText, type PreviewCommentsTextKey } from '#lib/content-i18n/preview-comments-text.js';
+	import {
+		activeMentionAt,
+		filterMentionableMembers,
+		insertMention,
+		splitCommentMentions,
+		type ActiveMention,
+		type MentionableMember
+	} from '#lib/utils/comment-mentions.js';
 
 	interface Comment {
 		id: string;
 		authorName: string;
-		authorKind: 'member' | 'assistant';
+		authorKind: 'member' | 'assistant' | 'reviewer';
 		body: string;
 		createdAt: string;
 	}
@@ -39,7 +47,10 @@
 		pageId,
 		blocks,
 		lang,
-		version
+		version,
+		canResolve = true,
+		guest = false,
+		previewToken = null
 	}: {
 		pageId: string;
 		/** Blocs affichés : un fil dont le bloc n'y est plus le dit. */
@@ -47,9 +58,16 @@
 		lang: string;
 		/** Avance quand la salle de la page annonce un changement : la liste est relue. */
 		version: number;
+		/** Seuls les membres connectés peuvent marquer un fil comme réglé. */
+		canResolve?: boolean;
+		/** Relecteur externe via lien d'aperçu : demande son nom et masque la résolution. */
+		guest?: boolean;
+		/** Jeton signé transmis dans l'URL quand l'aperçu tourne sans cookie tiers. */
+		previewToken?: string | null;
 	} = $props();
 
 	const MAX_LENGTH = 2000;
+	const REVIEWER_NAME_KEY = 'lf-reviewer-name';
 	/** Place gardée au repère pour qu'il reste visible quand le haut du bloc a défilé. */
 	const MARKER_SIZE = 30;
 
@@ -58,6 +76,8 @@
 	let dateFormat = $derived(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }));
 
 	let threads = $state<Thread[]>([]);
+	let members = $state<MentionableMember[]>([]);
+	let reviewerName = $state('');
 	let loadError = $state('');
 	let actionError = $state('');
 	let panelOpen = $state(false);
@@ -73,6 +93,90 @@
 	let targetBox = $state<Box | null>(null);
 	let markers = $state<Array<{ blockId: string; count: number; box: Box }>>([]);
 	let draftField = $state<HTMLTextAreaElement | null>(null);
+
+	let mentionTarget = $state<string | null>(null);
+	let activeMention = $state<ActiveMention | null>(null);
+	let mentionIndex = $state(0);
+	let mentionSuggestions = $derived(
+		!guest && activeMention && members.length > 0 ? filterMentionableMembers(members, activeMention.query) : []
+	);
+
+	$effect(() => {
+		if (!guest) return;
+		try {
+			const stored = localStorage.getItem(REVIEWER_NAME_KEY);
+			if (stored && !reviewerName) reviewerName = stored;
+		} catch {
+			// Stockage indisponible (navigation privée stricte) : le champ reste utilisable.
+		}
+	});
+
+	function rememberReviewerName(value: string) {
+		reviewerName = value;
+		try {
+			if (value.trim()) localStorage.setItem(REVIEWER_NAME_KEY, value.trim());
+		} catch {
+			// Ignoré.
+		}
+	}
+
+	function authHeaders(extra?: Record<string, string>): Record<string, string> {
+		const headers: Record<string, string> = { ...extra };
+		if (previewToken) headers['x-lf-preview-token'] = previewToken;
+		return headers;
+	}
+
+	function updateMention(target: string, element: HTMLTextAreaElement) {
+		if (guest || members.length === 0) return;
+		const cursor = element.selectionStart ?? element.value.length;
+		const found = activeMentionAt(element.value, cursor);
+		if (found) {
+			mentionTarget = target;
+			activeMention = found;
+			mentionIndex = 0;
+		} else if (mentionTarget === target) {
+			closeMention();
+		}
+	}
+
+	function closeMention() {
+		mentionTarget = null;
+		activeMention = null;
+		mentionIndex = 0;
+	}
+
+	async function applyMention(target: string, member: MentionableMember, element: HTMLTextAreaElement | null) {
+		if (!activeMention) return;
+		const current = target === 'new' ? draft : (replies[target.slice(6)] ?? '');
+		const next = insertMention(current, activeMention, member.handle);
+		if (target === 'new') draft = next.value;
+		else replies[target.slice(6)] = next.value;
+		closeMention();
+		await tick();
+		if (element) {
+			element.focus();
+			element.setSelectionRange(next.cursor, next.cursor);
+		}
+	}
+
+	function onMentionKeydown(event: KeyboardEvent, target: string) {
+		if (mentionTarget !== target || mentionSuggestions.length === 0) return;
+		if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			mentionIndex = (mentionIndex + 1) % mentionSuggestions.length;
+		} else if (event.key === 'ArrowUp') {
+			event.preventDefault();
+			mentionIndex = (mentionIndex - 1 + mentionSuggestions.length) % mentionSuggestions.length;
+		} else if (event.key === 'Enter' || event.key === 'Tab') {
+			event.preventDefault();
+			const chosen = mentionSuggestions[mentionIndex] ?? mentionSuggestions[0];
+			if (chosen) void applyMention(target, chosen, event.currentTarget as HTMLTextAreaElement);
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closeMention();
+		}
+	}
 
 	let openThreads = $derived(threads.filter((thread) => thread.resolvedAt === null));
 	let openByBlock = $derived.by(() => {
@@ -120,11 +224,14 @@
 	async function load(id: string) {
 		const run = ++lastLoad;
 		try {
-			const response = await fetch(`/api/pages/${encodeURIComponent(id)}/comments`);
+			const response = await fetch(`/api/pages/${encodeURIComponent(id)}/comments`, {
+				headers: authHeaders()
+			});
 			if (!response.ok) throw new Error(await messageOf(response, text('unavailable')));
-			const body = (await response.json()) as { threads: Thread[] };
+			const body = (await response.json()) as { threads: Thread[]; members?: MentionableMember[] };
 			if (id !== pageId || run !== lastLoad) return;
 			threads = body.threads;
+			if (Array.isArray(body.members)) members = body.members;
 			loadError = '';
 		} catch (err) {
 			if (id !== pageId || run !== lastLoad) return;
@@ -146,7 +253,7 @@
 		try {
 			const response = await fetch(`/api/pages/${encodeURIComponent(pageId)}/comments${path}`, {
 				...init,
-				headers: { 'content-type': 'application/json' }
+				headers: authHeaders({ 'content-type': 'application/json' })
 			});
 			if (!response.ok) {
 				actionError = await messageOf(response, text('failed'));
@@ -162,10 +269,15 @@
 		}
 	}
 
+	let canSubmitIdentity = $derived(!guest || reviewerName.trim().length > 0);
+
 	async function sendNew(event: SubmitEvent) {
 		event.preventDefault();
-		if (!draft.trim()) return;
-		const sent = await act('new', '', { method: 'POST', body: JSON.stringify({ body: draft, block_id: targetBlockId }) });
+		if (!draft.trim() || !canSubmitIdentity) return;
+		const payload = guest
+			? { body: draft, block_id: targetBlockId, author_name: reviewerName.trim() }
+			: { body: draft, block_id: targetBlockId };
+		const sent = await act('new', '', { method: 'POST', body: JSON.stringify(payload) });
 		if (sent) {
 			draft = '';
 			targetBlockId = null;
@@ -175,8 +287,11 @@
 	async function sendReply(event: SubmitEvent, threadId: string) {
 		event.preventDefault();
 		const reply = replies[threadId] ?? '';
-		if (!reply.trim()) return;
-		const sent = await act(`reply:${threadId}`, '', { method: 'POST', body: JSON.stringify({ body: reply, thread_id: threadId }) });
+		if (!reply.trim() || !canSubmitIdentity) return;
+		const payload = guest
+			? { body: reply, thread_id: threadId, author_name: reviewerName.trim() }
+			: { body: reply, thread_id: threadId };
+		const sent = await act(`reply:${threadId}`, '', { method: 'POST', body: JSON.stringify(payload) });
 		if (sent) replies[threadId] = '';
 	}
 
@@ -316,14 +431,44 @@
 	></div>
 {/snippet}
 
+{#snippet mentionMenu(target: string, fieldId: string)}
+	{#if mentionTarget === target && mentionSuggestions.length > 0}
+		<ul class="lfpc-mention-menu" role="listbox" aria-label={text('mentionSuggestions')}>
+			{#each mentionSuggestions as member, index (member.id)}
+				<li>
+					<button
+						type="button"
+						class="lfpc-mention-opt"
+						class:lfpc-mention-selected={index === mentionIndex}
+						role="option"
+						aria-selected={index === mentionIndex}
+						onmousedown={(event) => {
+							event.preventDefault();
+							void applyMention(target, member, document.getElementById(fieldId) as HTMLTextAreaElement | null);
+						}}
+					>
+						<span>{member.name}</span>
+						<span class="lfpc-mention-handle">@{member.handle}</span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 {#snippet message(comment: Comment)}
 	<div class="lfpc-message">
 		<div class="lfpc-meta">
 			<span class="lfpc-author">{comment.authorName}</span>
 			{#if comment.authorKind === 'assistant'}<span class="lfpc-tag">{text('assistant')}</span>{/if}
+			{#if comment.authorKind === 'reviewer'}<span class="lfpc-tag">{text('reviewer')}</span>{/if}
 			<time datetime={comment.createdAt}>{dateFormat.format(new Date(comment.createdAt))}</time>
 		</div>
-		<p class="lfpc-body">{comment.body}</p>
+		<p class="lfpc-body">
+			{#each splitCommentMentions(comment.body) as segment, idx (idx)}
+				{#if segment.isMention}<span class="lfpc-mention">{segment.text}</span>{:else}{segment.text}{/if}
+			{/each}
+		</p>
 	</div>
 {/snippet}
 
@@ -377,9 +522,35 @@
 				{/if}
 				<button type="button" class="lfpc-link" onclick={startPicking}>{text('pick')}</button>
 			</div>
+			{#if guest}
+				<label class="lfpc-sr" for="lfpc-reviewer-name">{text('reviewerName')}</label>
+				<input
+					id="lfpc-reviewer-name"
+					type="text"
+					class="lfpc-name-input"
+					maxlength="80"
+					placeholder={text('reviewerNamePlaceholder')}
+					value={reviewerName}
+					oninput={(event) => rememberReviewerName(event.currentTarget.value)}
+				/>
+			{/if}
 			<label class="lfpc-sr" for="lfpc-draft">{text('placeholder')}</label>
-			<textarea id="lfpc-draft" rows="3" maxlength={MAX_LENGTH} placeholder={text('placeholder')} bind:value={draft} bind:this={draftField}></textarea>
-			<button type="submit" class="lfpc-send" disabled={busy !== null || !draft.trim()}>{text('send')}</button>
+			<div class="lfpc-field-wrap">
+				<textarea
+					id="lfpc-draft"
+					rows="3"
+					maxlength={MAX_LENGTH}
+					placeholder={text('placeholder')}
+					bind:value={draft}
+					bind:this={draftField}
+					oninput={(event) => updateMention('new', event.currentTarget)}
+					onclick={(event) => updateMention('new', event.currentTarget)}
+					onkeydown={(event) => onMentionKeydown(event, 'new')}
+					onblur={() => { if (mentionTarget === 'new') closeMention(); }}
+				></textarea>
+				{@render mentionMenu('new', 'lfpc-draft')}
+			</div>
+			<button type="submit" class="lfpc-send" disabled={busy !== null || !draft.trim() || !canSubmitIdentity}>{text('send')}</button>
 		</form>
 
 		{#if actionError}<p class="lfpc-error" role="alert">{actionError}</p>{/if}
@@ -399,16 +570,18 @@
 							{:else}
 								<span class="lfpc-where">{text('gone')}</span>
 							{/if}
-							<button
-								type="button"
-								class="lfpc-icon"
-								aria-label={text('resolve')}
-								title={text('resolve')}
-								disabled={busy !== null}
-								onclick={() => resolve(thread.id)}
-							>
-								<Check size={15} />
-							</button>
+							{#if canResolve}
+								<button
+									type="button"
+									class="lfpc-icon"
+									aria-label={text('resolve')}
+									title={text('resolve')}
+									disabled={busy !== null}
+									onclick={() => resolve(thread.id)}
+								>
+									<Check size={15} />
+								</button>
+							{/if}
 						</div>
 						{@render message(thread)}
 						{#each thread.replies as reply (reply.id)}
@@ -416,8 +589,21 @@
 						{/each}
 						<form class="lfpc-reply-form" onsubmit={(event) => sendReply(event, thread.id)}>
 							<label class="lfpc-sr" for="lfpc-reply-{thread.id}">{text('reply')}</label>
-							<textarea id="lfpc-reply-{thread.id}" rows="1" maxlength={MAX_LENGTH} placeholder={text('reply')} bind:value={replies[thread.id]}></textarea>
-							<button type="submit" class="lfpc-send" disabled={busy !== null || !(replies[thread.id] ?? '').trim()}>{text('reply')}</button>
+							<div class="lfpc-field-wrap">
+								<textarea
+									id="lfpc-reply-{thread.id}"
+									rows="1"
+									maxlength={MAX_LENGTH}
+									placeholder={text('reply')}
+									bind:value={replies[thread.id]}
+									oninput={(event) => updateMention(`reply:${thread.id}`, event.currentTarget)}
+									onclick={(event) => updateMention(`reply:${thread.id}`, event.currentTarget)}
+									onkeydown={(event) => onMentionKeydown(event, `reply:${thread.id}`)}
+									onblur={() => { if (mentionTarget === `reply:${thread.id}`) closeMention(); }}
+								></textarea>
+								{@render mentionMenu(`reply:${thread.id}`, `lfpc-reply-${thread.id}`)}
+							</div>
+							<button type="submit" class="lfpc-send" disabled={busy !== null || !(replies[thread.id] ?? '').trim() || !canSubmitIdentity}>{text('reply')}</button>
 						</form>
 					</li>
 				{/each}
@@ -435,6 +621,72 @@
 	}
 	.lfpc-ui :global(*) {
 		box-sizing: border-box;
+	}
+	.lfpc-name-input {
+		width: 100%;
+		padding: 7px 10px;
+		border: 1px solid rgba(255, 255, 255, 0.16);
+		border-radius: 8px;
+		background: rgba(255, 255, 255, 0.06);
+		color: #f4f1ea;
+		font: inherit;
+		font-size: 12px;
+	}
+	.lfpc-name-input::placeholder {
+		color: rgba(244, 241, 234, 0.52);
+	}
+	.lfpc-field-wrap {
+		position: relative;
+		width: 100%;
+		flex: 1;
+	}
+	.lfpc-mention {
+		padding: 0 4px;
+		border-radius: 4px;
+		background: rgba(255, 90, 31, 0.22);
+		color: #ffb194;
+		font-weight: 600;
+	}
+	.lfpc-mention-menu {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(100% + 4px);
+		z-index: 30;
+		list-style: none;
+		margin: 0;
+		padding: 4px;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		border-radius: 8px;
+		background: #1b1a18;
+		box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.lfpc-mention-opt {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 6px 8px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: #f4f1ea;
+		font: inherit;
+		font-size: 12px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.lfpc-mention-opt:hover,
+	.lfpc-mention-selected {
+		background: rgba(255, 255, 255, 0.1);
+	}
+	.lfpc-mention-handle {
+		font-size: 11px;
+		color: rgba(244, 241, 234, 0.6);
 	}
 	:global(html.lfpc-picking),
 	:global(html.lfpc-picking *) {

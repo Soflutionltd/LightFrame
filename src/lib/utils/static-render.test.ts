@@ -9,6 +9,9 @@ const PAGE = `<!doctype html>
 	<head>
 		<link href="./_app/immutable/entry/start.abc.js" rel="modulepreload">
 		<link href="./_app/immutable/assets/0.css" rel="stylesheet">
+		<link href="./_app/immutable/assets/LiveDraft.CZkTZAKc.css" rel="stylesheet">
+		<link href="./_app/immutable/assets/PreviewComments.Br0YxFT7.css" rel="stylesheet">
+		<link rel="stylesheet" href="./_app/immutable/assets/PreviewShell.DBfwzJIR.css">
 		<script type="application/ld+json">{"@type":"WebSite"}</script>
 	</head>
 	<body data-sveltekit-preload-data="hover">
@@ -52,8 +55,15 @@ describe('toStaticHtml', () => {
 
 	it('garde le contenu, les styles et les données structurées', () => {
 		expect(html).toContain('<main>Bonjour</main>');
+		expect(html).toContain('0.css');
 		expect(html).toContain('rel="stylesheet"');
 		expect(html).toContain('application/ld+json');
+	});
+
+	it('retire les feuilles CSS des composants d’aperçu jamais montés en statique', () => {
+		expect(html).not.toContain('LiveDraft.');
+		expect(html).not.toContain('PreviewComments.');
+		expect(html).not.toContain('PreviewShell.');
 	});
 
 	it('intègre le script du site tel quel, sans fermer la balise trop tôt', () => {

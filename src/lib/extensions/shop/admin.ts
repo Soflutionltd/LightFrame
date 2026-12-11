@@ -32,6 +32,13 @@ export const shopAdminManifest: ExtensionAdminManifest = {
 				},
 				{
 					get label() {
+						return m.shop_nav_subscriptions();
+					},
+					path: '/shop/subscriptions',
+					active: 'default'
+				},
+				{
+					get label() {
 						return m.shop_nav_settings();
 					},
 					path: '/shop/settings',

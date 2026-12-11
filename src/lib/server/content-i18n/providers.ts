@@ -18,7 +18,7 @@
  */
 import { textHash } from '#lib/content-i18n/strings.js';
 
-export type ProviderId = 'workers-ai' | 'google' | 'mymemory';
+export type ProviderId = 'lingojet-server' | 'workers-ai' | 'google' | 'mymemory';
 
 /** Moteur exécuté dans le navigateur de l'administrateur, et non par le Worker. */
 export const BROWSER_ENGINE = 'lingojet';
@@ -84,7 +84,7 @@ const NEURONS_PER_OUTPUT_TOKEN = 27273 / 1_000_000;
 /** Consigne envoyée à chaque appel, comptée dans l'estimation. */
 const PROMPT_OVERHEAD_TOKENS = 260;
 
-type AIBinding = { run: (model: string, input: unknown) => Promise<unknown> };
+type AIBinding = { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
 
 function systemPrompt(batch: TranslateBatch): string {
 	const rules = [
@@ -315,6 +315,63 @@ export function myMemoryProvider(email: string, fetcher: typeof fetch = fetch): 
 				texts.push(decodeText(translated));
 			}
 			return { texts, units: chars(batch.texts) };
+		}
+	};
+}
+
+// ---------- Lingojet Server (translate.soflution.com ou auto-hébergé) ----------
+
+export const DEFAULT_LINGOJET_SERVER_URL = 'https://translate.soflution.com';
+
+export interface LingojetServerOptions {
+	url?: string;
+	token?: string;
+	siteId: string;
+}
+
+/**
+ * Moteur de traduction backend Lingojet (Rust + SIMD natif, sans stockage ni journalisation
+ * de texte). Fonctionne de manière identique sur Cloudflare Workers et sur Node / VPS.
+ */
+export function lingojetServerProvider(options: LingojetServerOptions, fetcher: typeof fetch = fetch): Provider {
+	const baseUrl = (options.url || DEFAULT_LINGOJET_SERVER_URL).replace(/\/+$/, '');
+	const token = options.token?.trim() || '';
+	return {
+		id: 'lingojet-server',
+		scope: token ? `lingojet-server:priority:${textHash(token)}` : `lingojet-server:${options.siteId}`,
+		period: day,
+		cap: token ? 4_500_000 : 180_000,
+		estimate: chars,
+		maxBatch: { texts: 50, chars: 24_000 },
+		maxText: 12_000,
+		keepsMarks: true,
+		async translate(batch) {
+			const headers: Record<string, string> = {
+				'content-type': 'application/json',
+				'x-lightframe-site': options.siteId
+			};
+			if (token) headers.authorization = `Bearer ${token}`;
+			const response = await fetcher(`${baseUrl}/v1/translate`, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					source: batch.source,
+					target: batch.target,
+					format: batch.format,
+					texts: batch.texts
+				})
+			});
+			if (!response.ok) {
+				const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+				const detail = typeof body?.error === 'string' && body.error.length <= 120 ? ` ${body.error}` : '';
+				throw new ProviderError('lingojet-server', `HTTP ${response.status}${detail}`, response.status === 429);
+			}
+			const body = (await response.json()) as { translations?: unknown };
+			const list = body.translations;
+			if (!Array.isArray(list) || list.length !== batch.texts.length || !list.every((item): item is string => typeof item === 'string')) {
+				throw new ProviderError('lingojet-server', 'nombre de traductions différent');
+			}
+			return { texts: list, units: chars(batch.texts) };
 		}
 	};
 }

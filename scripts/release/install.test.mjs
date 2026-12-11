@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildCloudflareTokenTemplateUrl, provisionScopedUpdateToken } from './install.mjs';
+import { buildCloudflareTokenTemplateUrl, buildSetupUrl, provisionScopedUpdateToken } from './install.mjs';
+
+describe('buildSetupUrl', () => {
+	it('appends the encoded setup token to the /setup path', () => {
+		expect(buildSetupUrl('https://my-site.workers.dev/', 'tok_abc-123')).toBe(
+			'https://my-site.workers.dev/setup?token=tok_abc-123'
+		);
+		expect(buildSetupUrl('https://my-site.workers.dev', '')).toBe('https://my-site.workers.dev/setup');
+	});
+});
 
 describe('buildCloudflareTokenTemplateUrl', () => {
 	it('builds an official pre-filled Cloudflare account token template URL', () => {

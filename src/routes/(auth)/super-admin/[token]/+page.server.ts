@@ -25,7 +25,9 @@ import {
 	issueSuccessorCode
 } from '#lib/server/super-admin-transfer.js';
 import { m } from '#lib/paraglide/messages.js';
+import { authErrorText } from '#lib/utils/auth-errors.js';
 import { newPasswordError } from '#lib/utils/password-limits.js';
+import { MAX_USERNAME, MIN_USERNAME, validateUserIdentity } from '#lib/utils/user-identity.js';
 
 function contentDb(): MembersBatchDb {
 	const db = getServerD1();
@@ -66,8 +68,12 @@ export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
 	const { transfer, site } = found;
 	const details = { siteName: site.name, email: transfer.toEmail };
 	const user = sessionUser(locals);
-	const exists = await authDb().prepare('SELECT 1 FROM user WHERE lower(email) = ?').bind(transfer.toEmail).first();
-	if (!exists) return { state: 'create' as const, ...details };
+	const existing = await authDb()
+		.prepare('SELECT emailVerified FROM user WHERE lower(email) = ? LIMIT 1')
+		.bind(transfer.toEmail)
+		.first<{ emailVerified: number | null }>();
+	if (!existing) return { state: 'create' as const, ...details };
+	if (existing.emailVerified !== 1) return { state: 'verify' as const, ...details };
 	const next = `/super-admin/${params.token}`;
 	if (!user || user.email !== transfer.toEmail) {
 		return {
@@ -98,9 +104,13 @@ export const actions: Actions = {
 		const found = await loadTransfer(params.token);
 		if (!found) return fail(400, { message: m.sa_err_none() });
 		const form = await request.formData();
-		const name = String(form.get('name') ?? '').trim();
+		const identity = validateUserIdentity({
+			username: form.get('username'),
+			firstName: form.get('firstName'),
+			lastName: form.get('lastName')
+		});
+		if (!identity.ok) return fail(400, { message: identity.message });
 		const password = String(form.get('password') ?? '');
-		if (!name || name.length > 80) return fail(400, { message: m.auth_name_required({ max: 80 }) });
 		const weak = newPasswordError(password);
 		if (weak) return fail(400, { message: weak });
 		if (password !== String(form.get('confirm') ?? '')) return fail(400, { message: m.auth_passwords_mismatch() });
@@ -109,7 +119,15 @@ export const actions: Actions = {
 		if (!auth) throw error(503, m.auth_unavailable());
 		try {
 			const created = await auth.api.signUpEmail({
-				body: { name, email: found.transfer.toEmail, password },
+				body: {
+					name: identity.value.fullName,
+					email: found.transfer.toEmail,
+					password,
+					username: identity.value.username,
+					displayUsername: identity.value.displayUsername,
+					first_name: identity.value.firstName,
+					last_name: identity.value.lastName
+				},
 				headers: new Headers({ [INVITATION_HEADER]: params.token })
 			});
 			// Pas de session ouverte d'office : la connexion passe par la page habituelle.
@@ -117,12 +135,69 @@ export const actions: Actions = {
 		} catch (err) {
 			if (err instanceof APIError) {
 				const code = err.body?.code;
-				const exists = code === 'USER_ALREADY_EXISTS' || code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL';
-				return fail(400, { message: exists ? m.auth_invite_account_exists() : m.auth_invite_create_failed() });
+				if (code === 'USER_ALREADY_EXISTS' || code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+					return fail(400, { message: m.auth_invite_account_exists() });
+				}
+				if (code === 'USERNAME_IS_ALREADY_TAKEN' || code === 'DISPLAY_USERNAME_IS_ALREADY_TAKEN') {
+					return fail(400, { message: m.auth_err_username_taken() });
+				}
+				if (
+					code === 'USERNAME_TOO_SHORT' ||
+					code === 'USERNAME_TOO_LONG' ||
+					code === 'INVALID_USERNAME' ||
+					code === 'INVALID_DISPLAY_USERNAME'
+				) {
+					return fail(400, { message: m.auth_err_username_invalid({ min: MIN_USERNAME, max: MAX_USERNAME }) });
+				}
+				return fail(400, { message: m.auth_invite_create_failed() });
 			}
 			throw err;
 		}
 		return { created: true };
+	},
+
+	verifyEmail: async ({ params, request, url }) => {
+		const found = await loadTransfer(params.token);
+		if (!found) return fail(400, { message: m.sa_err_none() });
+		const form = await request.formData();
+		const code = String(form.get('code') ?? '').replace(/\s+/g, '');
+		if (!/^\d{6}$/.test(code)) return fail(400, { message: m.auth_err_code_invalid() });
+
+		const auth = getAuth(url.origin);
+		if (!auth) throw error(503, m.auth_unavailable());
+		try {
+			await auth.api.verifyEmailOTP({
+				body: { email: found.transfer.toEmail, otp: code }
+			});
+		} catch (err) {
+			if (err instanceof APIError) {
+				return fail(400, {
+					message: authErrorText({ code: err.body?.code, message: err.message, status: err.statusCode })
+				});
+			}
+			throw err;
+		}
+		return { created: true };
+	},
+
+	resendEmailCode: async ({ params, url }) => {
+		const found = await loadTransfer(params.token);
+		if (!found) return fail(400, { message: m.sa_err_none() });
+		const auth = getAuth(url.origin);
+		if (!auth) throw error(503, m.auth_unavailable());
+		try {
+			await auth.api.sendVerificationOTP({
+				body: { email: found.transfer.toEmail, type: 'email-verification' }
+			});
+		} catch (err) {
+			if (err instanceof APIError) {
+				return fail(400, {
+					message: authErrorText({ code: err.body?.code, message: err.message, status: err.statusCode })
+				});
+			}
+			throw err;
+		}
+		return { codeResent: true };
 	},
 
 	sendCode: async (event) => {
