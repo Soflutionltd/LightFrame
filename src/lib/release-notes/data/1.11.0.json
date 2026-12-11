@@ -1,0 +1,60 @@
+{
+	"version": "1.11.0",
+	"date": "2026-12-11",
+	"items": [
+		{
+			"title": {
+				"fr": "Chat IA latéral multi-conversations et connecteurs MCP distants",
+				"en": "Left-sidebar multi-thread AI chat and remote MCP connectors",
+				"de": "Seitenleisten-KI-Chat mit mehreren Threads und entfernte MCP-Konnektoren",
+				"it": "Chat IA laterale multi-conversazione e connettori MCP remoti",
+				"es": "Chat de IA lateral multihilo y conectores MCP remotos",
+				"pt": "Chat de IA lateral multi-conversa e conectores MCP remotos"
+			},
+			"text": {
+				"fr": "L'assistant IA de l'éditeur s'installe dans un onglet dédié du panneau gauche avec historique multi-conversations par page, tandis que chaque site peut connecter des serveurs MCP HTTP externes chiffrés en AES-GCM et surveiller ses erreurs dans une console intégrée.",
+				"en": "The editor AI assistant now lives in a dedicated left-sidebar tab with multi-thread history per page, while every site can connect external HTTP MCP servers encrypted with AES-GCM and inspect live errors in a built-in console.",
+				"de": "Der KI-Assistent des Editors befindet sich nun in einem eigenen Tab in der linken Seitenleiste mit mehrfachem Verlauf pro Seite; zusätzlich kann jede Website AES-GCM-verschlüsselte externe HTTP-MCP-Server verbinden und Fehler in einer integrierten Konsole prüfen.",
+				"it": "L'assistente IA dell'editor ora vive in una scheda dedicata del pannello sinistro con cronologia multi-conversazione per pagina, mentre ogni sito può collegare server MCP HTTP esterni cifrati con AES-GCM e monitorare gli errori nella console integrata.",
+				"es": "El asistente de IA del editor pasa a una pestaña dedicada en el panel izquierdo con historial multihilo por página, mientras cada sitio puede conectar servidores MCP HTTP externos cifrados con AES-GCM y revisar errores en la consola integrada.",
+				"pt": "O assistente de IA do editor passa para um separador dedicado no painel esquerdo com histórico multi-conversa por página, enquanto cada site pode ligar servidores MCP HTTP externos cifrados em AES-GCM e consultar erros na consola integrada."
+			}
+		},
+		{
+			"title": {
+				"fr": "Annuaire des extensions signées Ed25519, édition de code IA et abonnements boutique",
+				"en": "Ed25519 signed extension directory, AI code bridge and shop subscriptions",
+				"de": "Ed25519-signiertes Erweiterungsverzeichnis, KI-Code-Brücke und Shop-Abos",
+				"it": "Directory estensioni firmate Ed25519, ponte codice IA e abbonamenti negozio",
+				"es": "Directorio de extensiones firmadas con Ed25519, puente de código IA y suscripciones",
+				"pt": "Diretório de extensões assinadas Ed25519, ponte de código IA e subscrições de loja"
+			},
+			"text": {
+				"fr": "Les extensions profitent de signatures cryptographiques Ed25519, d'un annuaire public avec avis et compteurs d'installation, d'un pont GitHub pour proposer des modifications par PR, d'abonnements récurrents dans la boutique et d'un bus d'événements signé.",
+				"en": "Extensions gain Ed25519 manifest signatures, a public directory with ratings and install counts, a GitHub code bridge for AI pull-request previews, recurring shop subscriptions, and a signed site event bus.",
+				"de": "Erweiterungen erhalten Ed25519-Manifestsignaturen, ein öffentliches Verzeichnis mit Bewertungen und Installationszählern, eine GitHub-Code-Brücke für KI-Pull-Requests, wiederkehrende Shop-Abos und einen signierten Ereignisbus.",
+				"it": "Le estensioni ottengono firme Ed25519, una directory pubblica con recensioni e contatori di installazione, un ponte GitHub per anteprime di modifiche IA via PR, abbonamenti ricorrenti per il negozio e un bus eventi firmato.",
+				"es": "Las extensiones suman firmas Ed25519, un directorio público con valoraciones y recuentos de instalación, un puente GitHub para previsualizar cambios de IA mediante PR, suscripciones recurrentes en la tienda y un bus de eventos firmado.",
+				"pt": "As extensões ganham assinaturas Ed25519, um diretório público com avaliações e contadores de instalação, uma ponte GitHub para pré-visualizar alterações de IA por PR, subscrições recorrentes na loja e um barramento de eventos assinado."
+			}
+		},
+		{
+			"title": {
+				"fr": "Clonage de site par IA, traduction automatique Lingojet et connexion Hub en un clic",
+				"en": "AI site cloning, Lingojet auto-translation and one-click Hub pairing",
+				"de": "KI-Website-Klonen, automatische Lingojet-Übersetzung und 1-Klick-Hub-Kopplung",
+				"it": "Clonazione siti con IA, traduzione automatica Lingojet e collegamento Hub in un clic",
+				"es": "Clonación de sitios con IA, traducción automática Lingojet y conexión al Hub en un clic",
+				"pt": "Clonagem de sites com IA, tradução automática Lingojet e ligação ao Hub num clique"
+			},
+			"text": {
+				"fr": "Importez un site existant grâce au clonage IA avec barre de progression, activez la traduction automatique Lingojet avec détection de langue, liez vos instances à l'Agency Hub en un clic et profitez d'une navigation admin instantanée avec cache R2 en périphérie.",
+				"en": "Import an existing website with AI-powered cloning and live progress, enable Lingojet auto-translation with visitor language detection, link instances to Agency Hub in one click, and enjoy instant admin navigation with R2 edge caching.",
+				"de": "Importieren Sie bestehende Websites per KI-Klonen mit Live-Fortschritt, aktivieren Sie automatische Lingojet-Übersetzungen mit Spracherkennung, verbinden Sie Instanzen per 1-Klick mit dem Agency Hub und nutzen Sie sofortige Admin-Navigation mit R2-Edge-Caching.",
+				"it": "Importa un sito esistente con la clonazione IA in tempo reale, attiva la traduzione automatica Lingojet con rilevamento lingua, collega le istanze all'Agency Hub in un clic e naviga istantaneamente nell'admin con cache R2 all'edge.",
+				"es": "Importa un sitio existente mediante clonación con IA y progreso en vivo, activa la traducción automática con Lingojet y detección de idioma, vincula instancias al Agency Hub en un clic y disfruta de navegación instantánea con caché R2 en el edge.",
+				"pt": "Importe um site existente com clonagem por IA e progresso em direto, ative a tradução automática Lingojet com deteção de idioma, ligue instâncias ao Agency Hub num clique e desfrute de navegação instantânea no admin com cache R2 na edge."
+			}
+		}
+	]
+}

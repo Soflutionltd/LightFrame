@@ -1,0 +1,24 @@
+{
+	"version": "1.11.1",
+	"date": "2026-12-11",
+	"items": [
+		{
+			"title": {
+				"fr": "Notes de version 1.11 complètes dans les six langues",
+				"en": "Complete 1.11 release notes in all six languages",
+				"de": "Vollständige Versionshinweise 1.11 in allen sechs Sprachen",
+				"it": "Note di rilascio 1.11 complete in tutte e sei le lingue",
+				"es": "Notas de la versión 1.11 completas en los seis idiomas",
+				"pt": "Notas da versão 1.11 completas nos seis idiomas"
+			},
+			"text": {
+				"fr": "Ajoute les notes de version complètes pour la gamme 1.11 afin d'alimenter la fenêtre « Nouveautés » de l'administration, le journal public jour par jour et le paquet signé des installations auto-hébergées.",
+				"en": "Adds the complete release notes for the 1.11 series to power the admin What's New modal, the public day-by-day changelog, and the signed archive for self-hosted deployments.",
+				"de": "Ergänzt die vollständigen Versionshinweise der Reihe 1.11 für das Neuigkeiten-Fenster im Admin, das öffentliche Tages-Changelog und das signierte Archiv für selbst gehostete Instanzen.",
+				"it": "Aggiunge le note di rilascio complete per la serie 1.11 a supporto della finestra Novità nell'admin, del changelog pubblico giorno per giorno e dell'archivio firmato per le installazioni self-hosted.",
+				"es": "Añade las notas completas de la serie 1.11 para alimentar la ventana de Novedades del panel, el registro público día a día y el archivo firmado para instalaciones autoalojadas.",
+				"pt": "Adiciona as notas de versão completas da série 1.11 para alimentar a janela de Novidades da administração, o registo público dia a dia e o arquivo assinado para instalações auto-hospedadas."
+			}
+		}
+	]
+}

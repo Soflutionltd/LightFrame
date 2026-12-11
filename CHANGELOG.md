@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/Soflutionltd/lightframe-internal/compare/v1.11.0...v1.11.1) (2026-12-11)
+
+
+### Corrections
+
+* **release-notes:** add 1.11.0 and 1.11.1 six-language release notes ([9007ee5](https://github.com/Soflutionltd/lightframe-internal/commit/9007ee5f015c32dcc293b47116a9c70998da450f))
+
 ## [1.11.0](https://github.com/Soflutionltd/lightframe-internal/compare/v1.10.1...v1.11.0) (2026-12-11)
 
 
